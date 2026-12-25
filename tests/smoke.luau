@@ -86,6 +86,14 @@ local function run(seed, pick, setup)
 	local m = Engine.new(seed, 0, 4)
 	if setup then
 		setup(m)
+		-- Engine.new rolled its opening offers before the test equipped a
+		-- recipe. Re-deal against the actual starting inventory.
+		Engine.ShopService.startDraft1(m, 0)
+		for _, p in ipairs(m.players) do
+			for _, offer in ipairs(p.offer) do
+				assert(not p.owned[offer.id], "duplicate opening offer "..offer.id)
+			end
+		end
 	end
 	local now, steps = 0, 0
 	while m.phase ~= "over" do
