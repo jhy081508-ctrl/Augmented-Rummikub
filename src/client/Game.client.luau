@@ -1365,7 +1365,6 @@ local function rack(parent, x, y, w, h, check, selection)
 	local extraInfo = ""
 	if (s.pendingFreeConvert or 0) > 0 then extraInfo ..= "자유변환 " .. s.pendingFreeConvert .. "  " end
 	if (s.pendingHalfConvert or 0) > 0 then extraInfo ..= "반자유변환 " .. s.pendingHalfConvert .. "  " end
-	if (s.pendingScryTokens or 0) > 0 then extraInfo ..= "탐색권 " .. s.pendingScryTokens .. "  " end
 	if extraInfo == "" then
 		extraInfo = if selection > 0 then selection .. "장 선택 · 테이블로 드래그" elseif #me.names > 0 then table.concat(me.names, " · ") else "증강 " .. #me.build .. "개 · 우클릭 자동 붙이기"
 	end
