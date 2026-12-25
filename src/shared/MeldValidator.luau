@@ -79,8 +79,9 @@ end
 
 local function sameBindings(a, b, jokerIds)
 	for _, id in ipairs(jokerIds) do
-		local ba = a and a[id]
-		local bb = b and b[id]
+		-- RemoteEvents turn the numeric keys into strings.
+		local ba = a and (a[id] or a[tostring(id)])
+		local bb = b and (b[id] or b[tostring(id)])
 		if not ba or not bb or ba.n ~= bb.n or ba.c ~= bb.c then
 			return false
 		end
