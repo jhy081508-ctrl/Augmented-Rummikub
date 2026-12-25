@@ -236,6 +236,47 @@ local function distinctIds(list)
 	return true
 end
 
+-- One purchase per round. Only the server chooses the price. Ordinary
+-- conversion credits and shop counters stay independent of the vault.
+function EffectQueue.openVault(m, p, action)
+	local mode, tid = action.mode, action.tile
+	local price = m.C.vaultPrices[mode]
+	if not price or p.vaultUsed or p.pendingDrawPick then return "지금은 금고를 열 수 없어요." end
+	if p.seat == m.active and (m.isExtraTurn or p.turnEdited or p.retryActive) then
+		return "기본 턴에 금고를 열어 주세요."
+	end
+	if p.gold < price then return "골드가 부족해요." end
+	if not isNormalInHand(m,p,tid) then return "손에 있는 일반 패를 선택하세요." end
+	local label
+	if mode == "polish" then
+		local tile = m.tiles[tid]
+		local n = if action.number == nil then tile.n else action.number
+		local c = if action.color == nil then tile.c else action.color
+		if not validNum(n) or not validColor(c) or (n == tile.n) == (c == tile.c) then
+			return "숫자 또는 색 하나를 바꿔 주세요."
+		end
+		m.TilePool.convertTile(m.tiles,tid,n,c,false)
+		label = "반자유 변환"
+	elseif mode == "discard" then
+		local err = MatchState.returnChosen(m,p,{tid},1,"vault")
+		if err then return err end
+		label = "선택 반납"
+	elseif mode == "wild" then
+		m.TilePool.convertTile(m.tiles,tid,0,0,true)
+		label = "황금 조커"
+	else
+		return "금고 선택을 확인해 주세요."
+	end
+	p.gold -= price
+	p.vaultUsed = true
+	if mode ~= "discard" then m.revision += 1 end
+	local msg = label.." · 금고 -"..price.."G"
+	MatchState.addEvent(m,if mode=="wild" then "joker" else "effect",{seat=p.seat,source="vault",text=msg})
+	MatchState.logHistory(m,p.seat.."번 "..msg)
+	Midnight.onSpend(m,p)
+	return nil
+end
+
 function EffectQueue.executeConvert(m:MatchState.RoundState, seat, action)
 	local p = m.players[seat]
 	if m.phase ~= "turn" then
@@ -780,7 +821,8 @@ end
 type CommitStats = {
 	handRun:number, placedIds:{[number]:boolean}, usedCount: number, usedIds: {[number]:boolean}, specialSpent: {[string]:number}, newSpecialRules: {string},
 	has4ColorSet:boolean, maxPureRun:number, hasPure4Color:boolean, newNormalMelds:number, maxNormalRun:number,
-	jokerRecovered:boolean, existingMovedCount:number
+	jokerRecovered:boolean, existingMovedCount:number, mixed:boolean?, bridge:number?, tollOwners:{[number]:boolean}?,
+	houseBreak:boolean?, houseGold:number?
 }
 function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:CommitStats, isExtraTurn:boolean)
 	local p = m.players[seat]
@@ -1044,12 +1086,14 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		end
 		markR1(m,p)
 	end
-	if MatchState.hasAugment(p,"A067") and not isExtraTurn and stats.usedCount>=3 and not p.roundUses.A067 then
+	Midnight.scoreTwentyOne(m,p,stats,isExtraTurn)
+	if MatchState.hasAugment(p,"A067") and not isExtraTurn and (stats.usedCount>=3 or stats.houseBreak) and not p.roundUses.A067 then
 		p.jackpotRolls += 1
 		local odds = ({25,50,100})[p.jackpotRolls]
-		if stats.maxPureRun>=5 or odds==100 or MatchState.rand(m,100)<=odds then
+		if stats.houseBreak or stats.maxPureRun>=5 or odds==100 or MatchState.rand(m,100)<=odds then
 			MatchState.recordUsed(p,"A067")
 			local gold = MatchState.addGold(m,p,5)
+			if stats.houseBreak then stats.houseGold = (stats.houseGold or 0) + gold end
 			p.pendingFreeConvert+=1
 			local credits = MatchState.grantReturn(m,p,1,"A067",true)
 			local msg = "+"..gold.."G · 자유 변환 +1"..(if credits>0 then " · 반납 +1" else "")

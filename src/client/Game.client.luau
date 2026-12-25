@@ -2277,7 +2277,7 @@ end
 local tips = {
 	{ "판과 승점", "2~4명이 12장씩 받습니다. 첫 제출 점수 제한은 없어요. 손패를 비우면 기본 1점, 먼저 3점(테스트 2점)이면 우승입니다." },
 	{ "직접 배치", "같은 색 연속 숫자 3장 이상, 또는 같은 숫자 다른 색 3~4장을 고르고 묶으세요. 표의 모든 묶음이 유효하고 내 패를 1장 이상 썼으면 제출할 수 있어요." },
-	{ "증강과 골드", "무료 증강은 총 " .. C.freePicks .. "개입니다. 골드는 카드에 '골드 수급'이 적힌 증강으로만 벌 수 있고, 상점 리롤과 증강 구매에만 씁니다. 구매하면 최대 " .. C.limit .. "개까지 보유합니다." },
+	{ "증강과 골드", "무료 증강은 총 " .. C.freePicks .. "개입니다. 골드는 카드에 '골드 수급'이 적힌 증강으로만 벌 수 있고, 상점 외에 내 능력의 금고에서도 판당 한 번 쓸 수 있습니다. 구매하면 최대 " .. C.limit .. "개까지 보유합니다." },
 	{ "콜라보", "정해진 증강을 모두 모으면 완성됩니다. 모으기 어려운 대신 판을 뒤집을 만큼 강합니다. 골드를 버는 플레이어에게는 부족한 재료가 더 자주 나옵니다." },
 	{ "자유 패 조작", "타일(또는 왼쪽 ⋮⋮ 손잡이로 조합 전체)을 끌어 빈 테이블·다른 조합·손패로 자유롭게 이동하세요! 우클릭 시 손패는 한 장 내려놓기, 테이블 타일은 복귀·떼어놓기." },
 	{ "떼기/쪼개기", "나누기를 누르고 오른쪽 묶음의 첫 타일을 탭하세요. 타일을 선택한 뒤 끼워 넣기를 누르면 기준 타일 앞에 들어갑니다. ＋는 끝에 붙입니다." },
@@ -2343,6 +2343,20 @@ local function buildView(v, w, h)
 		end
 		yOff += 46
 	end
+	if use and s.phase=="turn" then
+		local prices=C.vaultPrices
+		local available=canUseManual() and not s.vaultUsed
+		local bw=(w-166)/3
+		text(v,23,yOff,100,42,if s.vaultUsed then "금고 사용함" else "금고 · 판 1회",14,c.gold)
+		for i,entry in ipairs({{"polish","숫자/색 변경"},{"discard","선택 반납"},{"wild","조커 변환"}}) do
+			local mode,label=entry[1],entry[2]
+			local cost=prices[mode]
+			local ok=available and p.gold>=cost and (mode~="discard" or #s.hand>1)
+			btn(v,127+(i-1)*(bw+8),yOff,bw,42,label.." · "..cost.."G",if mode=="wild" then "primary" else "secondary",
+				if ok then function() startCast(nil,mode) end else nil,14)
+		end
+		yOff+=50
+	end
 	local listIds = table.clone(p.build)
 	if p.tempAugment then table.insert(listIds, p.tempAugment) end
 	if p.stolen then table.insert(listIds,1,p.stolen) end
@@ -2354,7 +2368,7 @@ local function buildView(v, w, h)
 		local row = box(area, 4, 4 + (i - 1) * rowH, w - 50, rowH - 8, c.tile, 12)
 		local accent = K.grades[card.tier]
 		K.emblem(row, 8, 10, 56, card, accent)
-		text(row, 74, 8, 220, 26, card.name .. (if isTemp then " (임시)" elseif p.stolen==id then " (탈취)" elseif id=="A121" and p.luckyNumber then " · "..p.luckyNumber else ""), 16, accent)
+		text(row, 74, 8, 220, 26, card.name .. (if isTemp then " (임시)" elseif p.stolen==id then " (탈취)" elseif id=="A154" and use and s.eggNumber then " · "..s.eggNumber.."번 "..s.eggGold.."G" elseif id=="A121" and p.luckyNumber then " · "..p.luckyNumber else ""), 16, accent)
 		text(row, 74, 34, 220, 20, C.tierCodes[card.tier] .. " · " .. (C.categories[card.category] or "") .. " · " .. (if card.kind == "passive" then "자동" else "수동"), 11, c.dim)
 		text(row, 290, 6, w - 455, 64, card.desc, 12, c.sub, nil, "regular", true)
 		if use and card.kind ~= "passive" then
@@ -2430,13 +2444,19 @@ end
 local function castView(v, w, h)
 	local card = if skill then C.byId[skill] else nil
 	local returning = castMode=="return"
-	local kind = if returning then "return" elseif castMode == "free" then "manual_free"
+	local price = castMode and C.vaultPrices[castMode]
+	local kind = if castMode=="polish" then "manual_half" elseif price then "manual_single" elseif returning then "return" elseif castMode == "free" then "manual_free"
 		elseif castMode == "half" then "manual_half"
 		else (card and card.kind)
 
 	local heading, subDesc
 	if card then
 		heading, subDesc = card.name, card.desc
+	elseif price then
+		heading = "금고  ·  "..price.."G  /  보유 "..me.gold.."G"
+		subDesc = (if castMode=="wild" then "고른 일반 패를 조커로 바꿉니다."
+			elseif castMode=="discard" then "고른 일반 패 한 장을 더미로 돌려보냅니다. 한 장은 남겨야 합니다."
+			else "고른 일반 패의 숫자 또는 색 하나를 바꿉니다.").." 확정하면 이번 판의 금고가 닫힙니다."
 	elseif returning then
 		heading, subDesc = "선택 반납권  ×  "..s.pendingReturn, "더미에 돌려보낼 일반 패를 고르세요. 한 장은 남겨야 하며 반납권은 이번 판에만 쓸 수 있어요."
 	elseif castMode == "free" then
@@ -2486,7 +2506,7 @@ local function castView(v, w, h)
 				table.insert(candidates,id)
 			end
 		end
-		local large = partial or skill=="A149" or needsTarget or skill=="A051" or skill=="A143"
+		local large = castMode=="wild" or castMode=="discard" or partial or skill=="A149" or needsTarget or skill=="A051" or skill=="A143"
 		local dx,dy = if large then 78 else 58, if large then 94 else 72
 		local cols = math.max(1,math.floor((w-58)/dx))
 		local handArea = K.scroll(v,22,170+offset,w-44,if large then h-258-offset else 120,math.ceil(#candidates/cols)*dy+4,positions,"castHand")
@@ -2567,14 +2587,20 @@ local function castView(v, w, h)
 	elseif picked and kind == "manual_color" then
 		unchanged = color == picked.c
 	end
-	local readyCast = (if returning then canPlan() and not s.retryActive else canUseManual()) and not unchanged and (not needsTarget or target ~= nil)
+	local readyCast = (if returning then canPlan() and not s.retryActive else canUseManual()) and (not price or (not s.vaultUsed and me.gold>=price and (castMode~="discard" or #s.hand>1))) and not unchanged and (not needsTarget or target ~= nil)
 		and (if partial then #chosenTiles>0 and #chosenTiles<=maxTilePick else maxTilePick == 0 or #chosenTiles == maxTilePick)
 		and (not needsRef or refTile ~= nil)
 
 	btn(v, 22, h - 74, 150, 50, "뒤로", "quiet", function() Audio.play("click"); show("skills") end, 16)
-	btn(v, 186, h - 74, w - 208, 50, if readyCast and partial then #chosenTiles.."장 반납" elseif readyCast then "능력 사용" else "선택 완료 필요", "ability", if readyCast then function()
+	btn(v, 186, h - 74, w - 208, 50, if readyCast and price then price.."G 사용 확정" elseif readyCast and partial then #chosenTiles.."장 반납" elseif readyCast then "능력 사용" else "선택 완료 필요", "ability", if readyCast then function()
 		local payload = {}
-		if returning then
+		if price then
+			payload.mode=castMode
+			payload.tile=chosenTiles[1]
+			if castMode=="polish" then payload.number,payload.color=number,color end
+			show(nil)
+			send("vault",payload)
+		elseif returning then
 			send("returnChosen",{tiles=chosenTiles})
 			show(nil)
 			Audio.play("tilePlace")

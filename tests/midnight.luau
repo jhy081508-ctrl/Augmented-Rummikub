@@ -212,9 +212,84 @@ do
 	check(m)
 end
 
+do
+	local m,p,q=fresh({"A156"})
+	local id=set(m,p,1,3,1)
+	refuse(m,1,{op="vault",mode="wild",tile=id,cost=0})
+	refuse(m,1,{op="vault",mode="polish",tile=q.hand[1],number=7})
+	refuse(m,1,{op="vault",mode="polish",tile=id,number=3})
+	refuse(m,1,{op="vault",mode="polish",tile=id,number=2,color=4})
+	assert(p.gold==2 and not p.vaultUsed)
+	send(m,1,{op="vault",mode="polish",tile=id,number=7})
+	assert(p.gold==0 and m.tiles[id].n==7 and p.pendingReturn==1 and p.pendingHalfConvert==1)
+	p.gold=14
+	refuse(m,1,{op="vault",mode="wild",tile=id})
+	assert(m:view(1).vaultUsed and not m:view(2).vaultUsed and p.gold==14)
+	m:startRound(3)
+	local wild=set(m,p,1,5,4)
+	send(m,1,{op="vault",mode="wild",tile=wild})
+	assert(m.tiles[wild].joker and p.gold==9)
+	q.gold=4
+	local out=set(m,q,1,2,2)
+	send(m,2,{op="vault",mode="discard",tile=out})
+	assert(q.gold==0 and not has(q.hand,out) and has(m.pile,out))
+end
+do
+	local m,p,q=fresh(C.comboById.C049.requiredIds)
+	meld(m,p,{{6,2},{7,2},{8,2}})
+	assert(m.active==1 and m.isExtraTurn and p.gold==12 and p.pendingFreeConvert==2)
+	assert(p.roundUses.A067 and contains(m,"C049","combo") and #q.hand==15)
+	for _,ev in ipairs(m.events) do
+		if ev.source=="C049" and ev.kind=="combo" then assert(string.find(ev.text,"+12G",1,true)) end
+	end
+end
+do
+	local m,p,q=fresh(C.comboById.C050.requiredIds,{"A157"})
+	send(m,1,{op="draw"})
+	local function row(i,n)
+		return {ids={set(m,q,i,n,2),set(m,q,i+1,n+1,2),set(m,q,i+2,n+2,2)}}
+	end
+	send(m,2,{op="play",board={row(1,1),row(4,5)}})
+	local ids=table.clone(m.board[1].ids)
+	table.insert(ids,set(m,p,1,4,2))
+	for _,id in ipairs(m.board[2].ids) do table.insert(ids,id) end
+	send(m,1,{op="play",board={{ids=ids}}})
+	assert(p.gold==7 and p.pendingFreeConvert==1 and p.pendingReturn==2 and contains(m,"C050","combo"))
+	assert(#q.hand==10 and q.gold==2 and #p.hand==13)
+end
+do
+	local m,p,q=fresh({"A154","A155","A158"})
+	local id=set(m,p,1,2,1)
+	send(m,1,use("A154",{tile=id}))
+	assert(m:view(1).eggNumber==2 and not m:view(2).eggNumber)
+	p.gold=7
+	send(m,1,{op="draw"})
+	send(m,2,{op="draw"})
+	assert(m:view(1).eggGold==5 and p.pendingFreeConvert==1)
+	meld(m,p,{{1,1},{2,1},{3,1}})
+	assert(p.gold==12 and not p.eggNumber and p.pendingReturn==1 and #q.hand==15)
+end
+do
+	local m,p,q=fresh(C.comboById.C049.requiredIds)
+	p.roundUses.A067=1
+	p.extraTurnsUsed=C.maxExtraPerRound
+	meld(m,p,{{7,1},{7,2},{7,3}})
+	assert(p.gold==7 and p.pendingFreeConvert==2 and not m.isExtraTurn and #q.hand==15)
+	assert(not contains(m,"A067","luck"))
+end
+do
+	local m,p=fresh({"A151"})
+	meld(m,p,{{5,1},{5,2},{5,3},{5,4}})
+	assert(p.gold==2 and not p.roundUses.A151)
+	send(m,2,{op="draw"})
+	meld(m,p,{{6,2},{7,2},{8,2}})
+	assert(p.gold==9 and p.pendingFreeConvert==1)
+end
+print("PASS vault prices and reset, 21 jackpot, seven-tile bridge and toll, egg growth, low ranks")
+
 -- Every catalogue entry can be equipped on its own in a private lab. Exercise each
 -- manual command, its prerequisites, resolution and the no-replay guarantee.
-assert(#C.items == 150 and #C.combos == 27)
+assert(#C.items == 158 and #C.combos == 29)
 local manual, seen = 0, {}
 for index, def in ipairs(C.items) do
 	local id = def.id

@@ -395,7 +395,10 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 		return nil
 	end
 
-	if op == "use" then
+	if op == "vault" then
+		if now >= m.deadline then return "턴이 끝났어요." end
+		return EffectQueue.openVault(m,p,action)
+	elseif op == "use" then
 		if p.pendingDrawPick or (seat == m.active and p.retryActive) then
 			return "지금은 능력을 쓸 수 없어요."
 		end

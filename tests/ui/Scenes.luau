@@ -294,6 +294,20 @@ show("settings")
 capture("settings")
 show("skills")
 capture("skills")
+do
+	local balance=me.gold
+	me.gold=7
+	show("skills")
+	click(popup,"조커 변환 · 7G")
+	assert(castMode=="wild")
+	local id
+	for _,tid in ipairs(s.hand) do if not tiles[tid].joker then id=tid break end end
+	togglePickTile(id,1)
+	click(popup,"7G 사용 확정")
+	local req=requests[#requests]
+	assert(req.op=="vault" and req.mode=="wild" and req.tile==id)
+	me.gold=balance
+end
 for _, item in ipairs(C.items) do
 	if item.kind ~= "passive" then
 		startCast(item.id)
@@ -317,7 +331,7 @@ end
 move(0)
 assert(currentCheck.valid and currentCheck.count == 3)
 capture("meld")
-for _,cid in ipairs({"C047","C048"}) do
+for _,cid in ipairs({"C047","C048","C049","C050"}) do
 	local recipe=C.comboById[cid]
 	Vfx.finale(vfxLayer,W,H,{kind="combo",isCollab=true,source=cid,text=recipe.summary},recipe,"루나",false,C)
 	advance(2.5)

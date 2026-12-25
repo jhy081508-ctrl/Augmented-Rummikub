@@ -258,6 +258,7 @@ local glyphs = {
 	4,
 	15,
 	17, 32, 41, 33, 29, 20,
+	7, 24, 14, 35, 42, 33, 19, 8,
 }
 -- Each recipe gets its own central relic. Small ingredients orbit it in the finale.
 local recipeGlyphs = {
@@ -288,6 +289,8 @@ local recipeGlyphs = {
 	C046 = 29,
 	C047 = 1,
 	C048 = 42,
+	C049 = 7,
+	C050 = 24,
 }
 function Art.card(p, card, x, y, d)
 	local index = if not card
