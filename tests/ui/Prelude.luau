@@ -384,7 +384,7 @@ local function setSize(w, h)
 		},
 	}
 	services.UserInputService.GetFocusedTextBox = noop
-	services.UserInputService.TouchEnabled = w == 680 or w == 1200
+	services.UserInputService.TouchEnabled = w == 680 or w == 1200 or w == 1364
 	modules.Audio = setmetatable({
 		isBgmEnabled = function()
 			return true

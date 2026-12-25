@@ -1,7 +1,7 @@
 -- Logical sizes use the player's safe area. Landscape opens a side rail, portrait stacks it.
 local Layout = {}
 
-function Layout.screen(w, h)
+function Layout.screen(w, h, touch)
 	w, h = math.max(w, 1), math.max(h, 1)
 	local ratio = w / h
 	local portrait = ratio < 1.06
@@ -11,12 +11,16 @@ function Layout.screen(w, h)
 		then math.clamp(math.round(W / ratio), 960, 1430)
 		elseif narrow then 604
 		else math.clamp(math.round(W / ratio), 670, 900)
+	local scale = math.min(w / W, h / H)
+	if touch then
+		W, H = math.round(w / scale), math.round(h / scale)
+	end
 	return {
 		w = W,
 		h = H,
 		portrait = portrait,
 		compact = narrow,
-		scale = math.min(w / W, h / H),
+		scale = scale,
 		pad = if portrait then 16 else 24,
 	}
 end
@@ -47,7 +51,7 @@ function Layout.pack(groups, width, preferred, touch)
 	return result, y + rowHeight
 end
 
-function Layout.order(hand, placed, tiles, byNumber)
+function Layout.order(hand, placed, tiles, byNumber, recent)
 	local result = {}
 	for _, id in ipairs(hand) do
 		if not placed[id] then
@@ -55,6 +59,9 @@ function Layout.order(hand, placed, tiles, byNumber)
 		end
 	end
 	table.sort(result, function(a, b)
+		if recent and (recent[a] or recent[b]) then
+			return (recent[a] or 0) < (recent[b] or 0)
+		end
 		local x, y = tiles[a], tiles[b]
 		local xj = x.joker == true or x.n == 0
 		local yj = y.joker == true or y.n == 0

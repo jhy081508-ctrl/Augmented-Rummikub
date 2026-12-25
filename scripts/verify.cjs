@@ -26,7 +26,7 @@ for (const folder of ["shared", "server", "client"]) {
     const code = read("src/" + folder + "/" + file);
     assert(scripts.get(name) === code, "missing or outdated script " + name);
     assert(
-      !/추천|HintSolver|BotRules|Enum\.KeyCode\.H\b|timeCurse|savedTime/.test(code),
+      !/HintSolver|BotRules|Enum\.KeyCode\.H\b|timeCurse|savedTime/.test(code),
       "retired feature in " + name,
     );
     scripts.delete(name);
