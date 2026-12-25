@@ -1,0 +1,113 @@
+# RUMMY CHAOS 4.0 · 달빛 옥상
+
+[플레이와 조작](../README.md) · [전체 도감](../CATALOG.md) · [Studio 장소 파일](../play/RummyChaos.rbxl)
+
+## 이번 업데이트
+
+증강 32종을 추가하고 기존 5개와 개발 중이던 A120의 시간 변경 효과를 교체했습니다. 전체 증강 144종 중 41종은 직접 사용하고 103종은 자동 발동합니다. 콜라보는 2개만 추가해 골드 8종, 프리즘 9종, 초월 8종입니다.
+
+| 번호 | 증강 | 새 효과 |
+| --- | --- | --- |
+| A045 | 반송 딱지 | 다음 직접 공격에서 한 장을 빼서 공격자에게 돌려줍니다. |
+| A051 | 짝패 자석 | 고른 패를 남겨 두고 다른 일반 패를 같은 숫자, 다른 색 패로 교환합니다. |
+| A055 | 위조 전문가 | 내 일반 패를 상대의 무작위 일반 패와 같은 숫자·색으로 바꿉니다. |
+| A056 | 와신상담 | 두 번 연속 기본 턴에 패를 내지 못하면 자유 변환권을 받습니다. |
+| A058 | 불꽃놀이 | 조커 없이 같은 색 5연속 이상을 내면 조커 변환과 반자유 변환권을 받습니다. |
+| A120 | 동전의 뒷면 | 첫 기본 턴 패스 때 반자유 변환권과 한 장 공격 중 하나가 50%씩 나옵니다. |
+
+- 패를 직접 맞바꾸는 **소매 속 한 수**, 높은 패를 교환하는 **야시장 바꿔치기**, 숫자만 바꾸는 **가면 무도회**와 첫 교란을 무효화하는 **빈 소매**을 추가했습니다. **장발장**은 상대 수동 능력 한 번의 사용 가능 횟수만 이전합니다. 대상이 없으면 반자유 변환권을 받습니다.
+- **폭탄 배송**은 기본 턴에만 판당 두 번 발동합니다. **색맹**과 **2장 콤보**의 단독 사용은 턴당 한 묶음, 판당 두 묶음으로 제한합니다. 조커의 축복 → 광대 형제 → 조커 군단은 판 시작 시 일반 패를 각각 1장, 2장, 4장 조커로 바꿉니다. 상위 조합이 앞 단계를 대체합니다.
+- **달빛 강탈단**과 **열세 시의 종**은 각각 3개, 4개의 증강이 있어야 발동합니다. 재료 아이콘이 모인 뒤 아이콘과 파동이 퍼지고, 실제로 받은 타일 수는 상대 점수판에 표시합니다. 모션 줄이기 설정에서는 짧은 배너를 사용합니다.
+- 기본 턴은 60초, 추가 턴은 30초로 고정했습니다. 판 전체 제한은 480초입니다. 추천 등록 버튼과 단축키, 자동 배치 탐색을 제거했습니다. 패 조합 탐색기는 [테스트 디렉터리](../tests)에만 있습니다.
+
+## 화면과 참고 자료
+
+카드의 광택, 테두리, 발동 입자를 분리하고 타일·테이블·프로필을 따로 입히도록 만들었습니다. 마감과 효과를 조합하는 방식을 [MARVEL SNAP의 카드 업그레이드 안내](https://marvelsnap.com/fntyspltlglpg/)에서 참고했습니다. 완성하기 어려운 조합에 큰 보상을 두고 발동 난도와 효과량을 따로 조절하는 방향은 [전략적 팀 전투 19.2 패치의 프리즘 특성 조정](https://teamfighttactics.leagueoflegends.com/en-ph/news/game-updates/teamfight-tactics-patch-19-2/)을 참고했습니다.
+
+옥상 배경, 48개 심벌, 고양이 표정 16개, 장식 프레임 18개는 이 프로젝트용으로 새로 제작했습니다. 내장 이미지 도구로 만든 [PNG 원본 7장](../assets/original)과 [프롬프트](../assets/prompts.md)를 보관합니다. 테마별로 색과 문양이 달라져도 타일의 네 가지 게임 색과 기호는 유지합니다.
+
+[모바일 입력](../src/client/Mobile.luau)은 한 번에 포인터 하나만 추적합니다. 스크롤이 필요한 곳에서는 0.23초간 누른 뒤 끌면 이동하고 먼저 쓸면 스크롤합니다. 손을 떼거나 화면이 바뀌면 잠근 스크롤을 복원합니다. 기기 방향을 따라 화면을 다시 배치하고 이동용 가상 조이스틱을 숨깁니다. [Roblox 화면 방향](https://create.roblox.com/docs/reference/engine/enums/ScreenOrientation)과 [GuiService](https://create.roblox.com/docs/reference/engine/classes/GuiService)를 사용합니다.
+
+## 게시와 권한
+
+이 저장소는 빌드된 장소 파일을 제공합니다. GitHub 머지는 Roblox 경험 게시나 판매 개시를 수행하지 않습니다.
+
+1. **그림 표시**. [Art](../src/client/Art.luau)가 내장된 7개 이미지의 56개 저장 값을 읽습니다. [EncodingService](https://create.roblox.com/docs/reference/engine/classes/EncodingService)로 압축을 풀고 클라이언트에서 필요한 이미지만 한 번씩 만듭니다. 게시 환경의 기본 설정에서는 이미지 생성이 제한됩니다. 경험의 사용 자격과 약관을 확인한 후 Creator Dashboard의 Configure → Settings → Enable Mesh / Image APIs 또는 Studio의 Experience Settings → Security → Allow Mesh / Image APIs 설정을 확인하세요. [Roblox EditableImage 안내](https://create.roblox.com/docs/reference/engine/classes/EditableImage)
+2. **호스팅 이미지**. 승인된 Roblox 이미지 ID를 사용하는 경우 `node scripts/atlas.cjs --hosted`로 `tools/hosted`에 같은 크기의 업로드용 PNG를 내보냅니다. 이미지마다 [Art의 hosted](../src/client/Art.luau)에 해당 ID를 지정합니다. 내장 이미지를 만들 수 없으면 기본 도형과 텍스트로 조작을 유지합니다.
+3. **관리자**. Studio에서는 전부 체험 가능합니다. 비공개·예약 서버에서는 개인 소유 경험의 제작자 또는 [CommerceConfig](../src/server/CommerceConfig.luau)의 `admins`에 등록한 사용자 ID만 허용합니다. 그룹 소유 경험은 사용자 ID를 명시합니다. 공개 서버에서는 허용 목록과 무관하게 차단합니다. [연습실](../src/server/Lab.luau)의 경기, 이모티콘, 스킨은 본 경기와 분리하며 관리자 착용은 저장하지 않습니다.
+4. **모바일 접속**. 게시할 경험에서 휴대폰·태블릿을 지원 장치로 지정합니다. 기기별 여백, 회전 전환, 스크롤과 길게 누르기는 실기기에서 확인할 항목입니다.
+
+## 외형과 판매
+
+- 여섯 팩은 각각 타일 3종, 테이블 3종, 프로필 3종, 이모티콘 2종으로 구성이 고정됩니다. 기본 4개 테마와 이모티콘 4종은 무료입니다. 일반 사용자는 판매 준비 중인 외형을 미리 볼 수 있습니다.
+- 현재 `salesEnabled = false`이고 여섯 패스 ID가 모두 0입니다. Roblox 구매창이 열리지 않습니다. 나중에 판매하려면 해당 경험의 각 패스 ID를 설정하고 스테이징 경험에서 가격, 권한, 재접속을 확인합니다. [Roblox 패스 안내](https://create.roblox.com/docs/production/monetization/passes)
+- 구매 버튼은 판매를 켰을 때 대기실에만 나타납니다. 클라이언트가 현재 가격을 조회하고 [서버](../src/server/Dressing.luau)가 소유 여부를 다시 확인합니다. 일반 계정의 저장 데이터에는 착용한 외형 ID만 기록합니다. [MarketplaceService](https://create.roblox.com/docs/reference/engine/classes/MarketplaceService)
+- 골드 구매, 유료 증강, 유료 추첨 경로는 없습니다. 미스터리 팩의 재화는 경기에서 벌어야 합니다. 유료 재화를 추가할 경우 간접 구매까지 포함하는 [Roblox 유료 무작위 아이템 정책](https://create.roblox.com/docs/production/monetization/paid-random-items)을 다시 검토해야 합니다.
+
+## 자동 검사 결과
+
+| 범위 | 결과 |
+| --- | --- |
+| 게임 로직 | 증강 144종 장착, 41종 수동 사용, 콜라보 25종, 시작 선택 1,800세트 통과 |
+| 승리 판정 | 2·3·4인 마지막 제출 513건 통과. 반사로 승리가 취소되는 경우 포함 |
+| 흐름 | 4인 봇 매치 37회, 조합 회귀 26건, 무작위 테이블 120개 완전 탐색 대조 통과 |
+| 서버 | 공개·비공개·Studio 권한, 결제 잠금, 저장·재접속, 관전, 관리자 격리, 꾸미기와 이모티콘 검사 통과 |
+| 화면 | 모바일 탭, 전체 조합 선택, 합치기, 스크롤, 포커스 해제, 확대, 데스크톱 배치 검사 통과 |
+| 카드 | 6개 크기에서 1,728개 배치와 문구 14,439개를 근사 측정했습니다. 글자 자동 축소 적용 후 넘침 0건 |
+| 패키지 | Rojo XML 빌드에서 런타임 소스 26개 대조, 텍스처 7장 총 2,080,768픽셀 복원 |
+
+위 결과는 Luau CLI와 모의 Roblox 서비스에 기반합니다. UI 이미지는 실제 위젯 트리와 패키지 픽셀로 다시 그렸습니다. [4.8초 연출](combos.webp)은 4인 예시 경기의 실제 이벤트를 20fps로 샘플링한 것입니다. Studio 화면, 실기기, 공개 서버, 실제 DataStore와 결제는 검증 범위에서 제외했습니다.
+
+## 밸런스 비교
+
+[비교 스크립트](../tests/balance.luau)는 48개 시드에서 2인 좌석을 맞바꿔 구성마다 96판을 실행합니다. 상대는 증강 없이 시작합니다. 상점 없이 한 판씩, 정해진 행동을 하는 단순 봇으로 비교했습니다.
+
+| 시작 구성 | 행동당 12초 가정, 96판 중 승리 | 행동당 2초 가정, 96판 중 승리 |
+| --- | ---: | ---: |
+| 증강 없음 | 48 | 48 |
+| A003 | 59 | 55 |
+| A013 | 54 | 45 |
+| A083 | 65 | 45 |
+| A111 | 60 | 43 |
+| A101 | 46 | 48 |
+| A123 | 53 | 52 |
+| A139 | 48 | 47 |
+| C004 | 67 | 49 |
+| C045 | 69 | 43 |
+| C046 | 71 | 49 |
+
+두 설정은 봇의 행동 간격만 바꿉니다. 게임 턴 제한은 같습니다. 12초 설정 1,056판 중 1,052판은 시간으로, 2초 설정에서는 대부분 더미 소진으로 끝났습니다. 봇이 복잡한 재배치와 변환권 사용을 충분히 하지 못해 사람의 승률로 해석하기 어렵습니다. 12초 설정에서 광대 형제의 조커 변환을 4장, 3장, 2장으로 바꿨을 때 각각 83승, 77승, 67승이었습니다. 최종 빌드는 광대 형제 2장, 상위 조커 군단 4장을 적용합니다.
+
+## 빌드 재현
+
+Rojo 7.8.1, Luau CLI 0.751, Node.js 26으로 작업했습니다. 저장된 텍스처가 있으므로 장소 파일만 빌드할 때는 Rojo만 필요합니다. 명령은 저장소 루트에서 실행합니다.
+
+```sh
+rojo build -o play/RummyChaos.rbxl
+luau-compile --null src scripts tests
+luau tests/midnight.luau
+luau tests/hint.luau
+luau tests/smoke.luau
+luau tests/balance.luau -a 48 12
+luau tests/balance.luau -a 48 2
+node scripts/server.cjs
+node scripts/ui.cjs
+node scripts/ui.cjs --fallback
+rojo build -o tools/check.rbxlx
+node scripts/verify.cjs
+luau scripts/catalog.luau > CATALOG.md
+```
+
+명령을 실행하기 전에 `tools` 폴더가 없으면 만드세요. Luau 실행 파일이 PATH에 없으면 서버와 화면 검사 스크립트 첫 인자로 파일 경로를 넘길 수 있습니다. 일부 Windows용 Luau CLI에서 한글 경로를 읽지 못하면 같은 소스의 영문 경로 복사본에서 실행합니다.
+
+아래 명령은 원본 그림을 바꾸거나 화면 미리보기를 다시 만들 때만 사용합니다. `--fallback`은 이미지 할당 실패를 의도적으로 재현하므로 텍스처 경고가 출력됩니다.
+
+```sh
+npm install --no-save --package-lock=false pngjs@7.0.0 @napi-rs/canvas@0.1.80
+node scripts/atlas.cjs --hosted
+node scripts/ui.cjs --audit
+node scripts/ui.cjs --clip
+node scripts/preview.cjs
+```
+
+미리보기는 `tools/preview`에 생성됩니다. 카드 글꼴 검사는 Windows의 Arial과 맑은 고딕을 기준으로 하므로 다른 환경에서는 결과가 달라질 수 있습니다.

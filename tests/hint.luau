@@ -1,5 +1,5 @@
 -- Hint coverage: known misses, then random tables checked by brute force.
-local Rules = require("../src/shared/Rules")
+local Rules = require("./BotRules")
 local tiles, nextId = {}, 0
 local function make(list)
 	local ids = {}

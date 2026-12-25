@@ -1,7 +1,22 @@
--- RUMMY CHAOS v3.0 MatchState: persistent/round state, helpers, ranking, target selection.
+-- RUMMY CHAOS MatchState: persistent/round state, helpers, ranking, target selection.
 -- Zero Roblox globals.
 
 local MatchState = {}
+
+-- Stable fields shared by the turn and effect services. Service-specific counters
+-- remain extensible, so adding a perk need not create a second copy of the state.
+export type RoundPlayer = {
+	seat:number, hand:{number}, build:{string}, owned:{[string]:boolean}, combos:{[string]:boolean},
+	roundUses:{[string]:number}, turnManualUsed:{[string]:number}, gold:number, vp:number,
+	pendingFreeConvert:number, pendingHalfConvert:number, [string]:any,
+}
+export type RoundState = {
+	round:number, turnId:number, active:number, players:{RoundPlayer}, pile:{number},
+	tiles:{{id:number, n:number, c:number, joker:boolean, [string]:any}},
+	isExtraTurn:boolean, roundDeadline:number, deadline:number, [string]:any,
+}
+
+
 
 local function newPlayer(seat, startingGold)
 	return {
@@ -56,8 +71,9 @@ local function newPlayer(seat, startingGold)
 		artisanGold = 0,
 		absorbGold = 0,
 		goldArmorGain = 0,
-		savedTime = 0,
-		timeCurse = 0,
+		returnStamp = false,
+		missStreak = 0,
+		sevens = 0,
 		extraTurnsUsed = 0,
 		extraQueued = nil,
 		nextTurnFreeConvert = 0,
@@ -79,7 +95,6 @@ local function newPlayer(seat, startingGold)
 		retryActive = false,
 		pendingDrawPick = nil,
 		pendingDrawPickMeta = nil,
-		turnUsedA107 = false,
 		turnEdited = false,
 		turnManualUsed = {},
 		turnSpecialUsed = {},
@@ -89,9 +104,12 @@ local function newPlayer(seat, startingGold)
 	}
 end
 
+local sequence = 0
+
 function MatchState.new(C, Rules, TilePool, rngOrSeed, now, seatCount, opts)
 	local seats = seatCount or C.seats
 	assert(seats >= C.minSeats and seats <= C.seats, "Invalid seat count: " .. tostring(seats))
+	sequence += 1
 	local prng = TilePool.makeRng(rngOrSeed)
 	local tiles = TilePool.newDeck()
 	local players = {}
@@ -103,7 +121,7 @@ function MatchState.new(C, Rules, TilePool, rngOrSeed, now, seatCount, opts)
 		C = C,
 		Rules = Rules,
 		TilePool = TilePool,
-		matchId = string.format("m%d_%d", prng.seed, math.floor((now or 0) * 1000)),
+		matchId = string.format("m%d_%d", sequence, math.floor((now or 0) * 1000)),
 		seed = prng.seed,
 		rng = prng.nextInt,
 		targetVP = targetVP,
@@ -154,7 +172,7 @@ function MatchState.rand(m, n)
 end
 
 function MatchState.hasAugment(p, id)
-	return p.owned[id] == true or p.tempAugment == id
+	return p.owned[id] == true or p.tempAugment == id or p.stolen == id
 end
 
 function MatchState.hasCollab(p, cid)
@@ -174,6 +192,7 @@ end
 
 -- Uses per round of a manual augment.
 function MatchState.maxUses(m, p, id)
+	if p.stolen == id then return 1 end
 	if id == "A102" and MatchState.hasCollab(p, "C042") then
 		return 4
 	end
@@ -183,9 +202,10 @@ end
 -- Sends random normal hand tiles back to the pile. The last tile always stays.
 function MatchState.returnTiles(m, p, count, source)
 	local normals = {}
+	local reserved = p.pendingDrawPickMeta and p.pendingDrawPickMeta.replaceHandId
 	for _, id in ipairs(p.hand) do
 		local t = m.tiles[id]
-		if not t.joker and t.n ~= 0 then
+		if id ~= reserved and not t.joker and t.n ~= 0 then
 			table.insert(normals, id)
 		end
 	end
@@ -378,6 +398,13 @@ end
 function MatchState.resetPlayerRound(p)
 	p.hand = {}
 	p.tempAugment = nil
+	p.stolen = nil
+	p.luckyNumber = nil
+	p.fuse = false
+	p.guarding = false
+	p.returnStamp = false
+	p.missStreak = 0
+	p.sevens = 0
 	p.roundUses = {}
 	p.roundUsedTotal = 0
 	p.bombFactoryAcc = 0
@@ -385,8 +412,6 @@ function MatchState.resetPlayerRound(p)
 	p.artisanGold = 0
 	p.absorbGold = 0
 	p.goldArmorGain = 0
-	p.savedTime = 0
-	p.timeCurse = 0
 	p.extraTurnsUsed = 0
 	p.extraQueued = nil
 	p.nextTurnFreeConvert = 0
@@ -407,7 +432,6 @@ function MatchState.resetPlayerRound(p)
 	p.retryActive = false
 	p.pendingDrawPick = nil
 	p.pendingDrawPickMeta = nil
-	p.turnUsedA107 = false
 	p.turnEdited = false
 	p.turnManualUsed = {}
 	p.turnSpecialUsed = {}
@@ -431,7 +455,7 @@ function MatchState.specialRemaining(m, p)
 	local rem = {}
 	for rid, q in pairs(m.Rules.SPECIAL_QUOTA) do
 		local used = if q.scope == "turn" then (p.turnSpecialUsed[rid] or 0) else (p.roundUses[rid] or 0)
-		rem[rid] = math.max(0, q.max - used)
+		rem[rid] = math.clamp(q.max - used, 0, q.perTurn or q.max)
 	end
 	return rem
 end
@@ -446,10 +470,8 @@ function MatchState.snapshotTurnStart(m, p)
 	p.turnEdited = false
 	p.turnManualUsed = {}
 	p.turnSpecialUsed = {}
-	p.turnUsedA107 = false
 	p.retryActive = false
-	p.pendingDrawPick = nil
-	p.pendingDrawPickMeta = nil
+	-- An off-turn discovery still owns its reserved pile tiles when this turn starts.
 end
 
 function MatchState.recordUsed(p, id)

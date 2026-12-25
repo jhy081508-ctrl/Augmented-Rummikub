@@ -1,4 +1,4 @@
--- RUMMY CHAOS v3.0 TilePool: 106 unique IDs, seeded PRNG, draw/exchange/convert/jokerize.
+-- RUMMY CHAOS TilePool: 106 unique IDs, seeded PRNG, draw/exchange/convert/jokerize.
 -- Zero Roblox globals.
 
 local TilePool = {}
@@ -86,6 +86,7 @@ function TilePool.resetRound(tiles, rng)
 		t.c = t.baseC
 		t.joker = t.baseJoker
 		t.converted = false
+		t.placedBy = nil
 		pile[id] = id
 	end
 	return TilePool.shuffle(pile, rng)

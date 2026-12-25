@@ -7,3 +7,4 @@ sourcemap.json
 .env*
 tools/
 !play/RummyChaos.rbxl
+node_modules/

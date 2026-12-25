@@ -1,4 +1,4 @@
--- RUMMY CHAOS v3.0 server-authoritative meld validator & event snapshot extractor.
+-- RUMMY CHAOS server-authoritative meld validator & event snapshot extractor.
 -- Zero Roblox globals; runs identically in Studio and standalone Luau CLI tests.
 
 local MeldValidator = {}
@@ -12,11 +12,11 @@ end
 -- Special meld rules and their ownership/quota constraints.
 local SPECIAL_QUOTA = {
 	A081 = { scope = "round", max = 1 },
-	A083 = { scope = "turn", max = 1 },
+	A083 = { scope = "round", max = 2, perTurn = 1 },
 	A085 = { scope = "round", max = 2 },
 	A087 = { scope = "round", max = 1 },
 	A090 = { scope = "round", max = 1 },
-	A111 = { scope = "turn", max = 1 },
+	A111 = { scope = "round", max = 2, perTurn = 1 },
 	C030 = { scope = "turn", max = 3 },
 }
 MeldValidator.SPECIAL_QUOTA = SPECIAL_QUOTA
@@ -420,11 +420,11 @@ function MeldValidator.checkSpecial(ruleId, ids, jokers, tiles)
 		end
 		return nil, "순환 숫자는 같은 색 12-13-1 또는 13-1-2여야 해요."
 	elseif ruleId == "A083" then
-		local ok, order = isConsecutiveAnyColor(eff, 3, 13)
+		local ok, order = isConsecutiveAnyColor(eff, 3, 5)
 		if ok then
 			return { kind = "special", orderedIds = order, jokers = normJokers, hasJoker = #jokerIds > 0, len = #eff, ruleId = "A083" }
 		end
-		return nil, "색맹은 연속 숫자 3~13개여야 해요."
+		return nil, "색맹은 연속 숫자 3~5개여야 해요."
 	elseif ruleId == "A084" then
 		if #eff >= 3 then
 			local color = eff[1].c
@@ -703,8 +703,46 @@ function MeldValidator.listBindings(ids, tiles, owned, activeCombos, preferRuleI
 		end
 		return results
 	end
-	if #jokerIds > 2 then
+	if #jokerIds > 2 or (#jokerIds == 2 and (not owned or not owned.A018 or #ids < 4)) then
 		return {}
+	end
+	-- A normal group with one joker is either missing a color in a set or
+	-- missing a number in a single-color interval. Avoid trying all 52 bindings.
+	local onlyNormal = not (activeCombos and activeCombos.C030)
+	if onlyNormal and owned then
+		for _,rid in ipairs(SPECIAL_ORDER) do
+			if owned[rid] then onlyNormal=false;break end
+		end
+	end
+	if onlyNormal and #jokerIds==1 then
+		if #ids<3 or #ids>13 then return {} end
+		local seenC,seenN={},{}
+		local color,lowest,highest=nil,14,0
+		local set,run=#ids<=4,true
+		for _,id in ipairs(ids) do
+			if id~=jokerIds[1] then
+				local t=tiles[id]
+				if seenC[t.c] then set=false end
+				if seenN[t.n] or (color and color~=t.c) then run=false end
+				seenC[t.c],seenN[t.n]=true,true
+				color=t.c
+				lowest,highest=math.min(lowest,t.n),math.max(highest,t.n)
+			end
+		end
+		local function bind(n,c)
+			if #results<limit then
+				local res=MeldValidator.checkNormal(ids,{[jokerIds[1]]={n=n,c=c}},tiles)
+				if res then table.insert(results,res) end
+			end
+		end
+		if set and lowest==highest then
+			for c=1,4 do if not seenC[c] then bind(lowest,c) end end
+		elseif run and highest-lowest<#ids then
+			for n=math.max(1,lowest-1),math.min(13,highest+1) do
+				if not seenN[n] and math.max(n,highest)-math.min(n,lowest)<#ids then bind(n,color) end
+			end
+		end
+		return results
 	end
 	local seenKeys = {}
 	-- First pass: prefer normal (unless preferRuleId given).
@@ -798,7 +836,7 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 		if remain == nil then
 			remain = q.max
 		end
-		return already + 1 <= remain
+		return already + 1 <= math.min(remain, q.perTurn or q.max)
 	end
 
 	for _, raw in ipairs(proposalBoard) do

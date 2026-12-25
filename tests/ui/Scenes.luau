@@ -1,0 +1,449 @@
+local function colorText(color)
+	if not color then
+		return ""
+	end
+	if type(color) == "number" then
+		return tostring(color)
+	end
+	return string.format(
+		"%02x%02x%02x",
+		math.round(color.R * 255),
+		math.round(color.G * 255),
+		math.round(color.B * 255)
+	)
+end
+local function sequence(seq)
+	if not seq then
+		return ""
+	end
+	local parts = {}
+	for _, stop in ipairs(seq) do
+		table.insert(parts, tostring(stop.Time) .. ":" .. colorText(stop.Value))
+	end
+	return table.concat(parts, ",")
+end
+local function capture(name)
+	local count = 0
+	if dump then
+		print("FRAME", name .. "_" .. w .. "x" .. h, W, H)
+	end
+	local function draw(node, depth)
+		if not node.Visible or not node:IsA("GuiObject") then
+			return
+		end
+		count += 1
+		local at, size = node.Position, node.Size
+		local ww, hh = size.X.Offset, size.Y.Offset
+		assert(ww >= 0 and hh >= 0, name .. " negative UI size " .. node.Name .. " " .. ww .. "x" .. hh)
+		assert(not (node.Text or ""):find("추천"), "recommendations are gone")
+		if dump then
+			local stroke = node:FindFirstChildOfClass("UIStroke") or {}
+			local grad = node:FindFirstChildOfClass("UIGradient") or {}
+			local corner = node:FindFirstChildOfClass("UICorner")
+			local safe = (node.Text or ""):gsub("\n", "|"):gsub("\t", " ")
+			print(
+				"F",
+				depth,
+				node.Name,
+				at.X.Offset,
+				at.Y.Offset,
+				ww,
+				hh,
+				node.Rotation or 0,
+				colorText(node.BackgroundColor3),
+				node.BackgroundTransparency,
+				corner and corner.CornerRadius.Offset or 0,
+				colorText(stroke.Color),
+				stroke.Thickness or 0,
+				stroke.Transparency or 0,
+				safe,
+				node.TextSize or 0,
+				colorText(node.TextColor3),
+				node.Font or "",
+				node.TextXAlignment or "",
+				node.TextWrapped or false,
+				sequence(grad.Color),
+				grad.Rotation or 0,
+				sequence(grad.Transparency),
+				node.ClipsDescendants or node.ClassName == "ScrollingFrame",
+				node.ImageTransparency or 0,
+				node.TextYAlignment or "",
+				node.ZIndex,
+				node.ClassName,
+				grad.Offset and grad.Offset.X or 0,
+				grad.Offset and grad.Offset.Y or 0,
+				(node:FindFirstChildOfClass("UIScale") or {}).Scale or 1,
+				node.AnchorPoint and node.AnchorPoint.X or 0,
+				node.AnchorPoint and node.AnchorPoint.Y or 0
+			)
+		end
+		local children = node:GetChildren()
+		for i, kid in ipairs(children) do
+			kid.order = i
+		end
+		table.sort(children, function(a, b)
+			if a.ZIndex == b.ZIndex then
+				return a.order < b.order
+			end
+			return a.ZIndex < b.ZIndex
+		end)
+		for _, kid in ipairs(children) do
+			draw(kid, depth + 1)
+		end
+	end
+	for _, n in ipairs(root:GetChildren()) do
+		if n ~= vfxLayer then
+			draw(n, 0)
+		end
+	end
+	draw(vfxLayer, 0)
+	assert(count > 40, name)
+end
+
+local function click(parent, label)
+	for _, element in ipairs(parent:GetDescendants()) do
+		if element.Name == "Action · " .. label and element.Activated.fn then
+			element.Activated.fn()
+			return
+		end
+	end
+	error("missing active button " .. label)
+end
+local function choose(id)
+	for _, el in ipairs(popup:GetDescendants()) do
+		if el.Name == "Preview " .. id then
+			assert(el.Activated.fn)
+			el.Activated.fn()
+			return
+		end
+	end
+	error("Missing cosmetic " .. id)
+end
+local profile = { wear = { tile = "ivory", felt = "ivory", aura = "ivory" }, owned = {}, admin = true, passes = {} }
+for _, pack in ipairs(Wardrobe.packs) do
+	profile.owned[pack.key] = true
+end
+local lobbyState =
+	{ phase = "lobby", seat = 1, count = 1, players = { { name = "루나" }, {}, {}, {} }, profile = profile, session = 1 }
+local function update(snapshot, session)
+	snapshot.session = session or 1
+	snapshot.profile = profile
+	for i, p in ipairs(snapshot.players) do
+		p.name = if i == 1 then "루나" elseif i == 2 then "밤의 경비원" else "PLAYER " .. i
+		p.wear = if i == 1 then profile.wear else { aura = Wardrobe.styles[i * 4].id, tile = "ivory" }
+	end
+	remote.OnClientEvent.fn(snapshot)
+end
+assert(requests[1].op == "hello")
+assert(W == w and H == h, "bad safe area")
+update(lobbyState)
+capture("lobby")
+click(page, "컬렉션")
+capture("closet")
+choose("quasar")
+capture("purple")
+click(popup, "퀘이사 착용")
+assert(requests[#requests].op == "equip" and requests[#requests].id == "quasar" and requests[#requests].slot == "tile")
+profile.wear.tile = "quasar"
+profile.wear.felt = "orion"
+profile.wear.aura = "lilac"
+for _, label in ipairs({ "프로필", "테이블", "타일", "이모티콘" }) do
+	click(popup, label)
+	capture("switch" .. label)
+	if label == "이모티콘" then
+		choose("16")
+		click(popup, "감정 표현 보내기")
+		assert(requests[#requests].op == "emote" and requests[#requests].id == 16)
+	end
+end
+show(nil)
+click(page, "감정 표현")
+capture("stickers")
+reactions.OnClientEvent.fn(s.session, 1, 3)
+advance(3)
+show(nil)
+click(page, "관리자 연습실")
+click(popup, "신규")
+local function searchLab(query)
+	for _, el in ipairs(popup:GetDescendants()) do
+		if el.Name == "LabSearch" then
+			el.Text = query
+			el.FocusLost.fn(true)
+			return
+		end
+	end
+	error("missing search field")
+end
+searchLab("위조")
+click(popup, "추가")
+click(popup, "봇과 연습 시작")
+assert(requests[#requests].ids[1] == "A055")
+searchLab("a114")
+click(popup, "추가")
+click(popup, "봇과 연습 시작")
+assert(requests[#requests].ids[2] == "A114")
+click(popup, "전체")
+click(popup, "다음")
+click(popup, "콜라보")
+capture("lab")
+click(popup, "연출")
+advance(0.5)
+capture("finale")
+advance(3)
+click(popup, "세트")
+click(popup, "봇과 연습 시작")
+assert(requests[#requests].op == "labStart")
+local practice = TestLab.new(TestEngine, C, requests[#requests].ids, 4242, 0)
+assert(practice and practice.match.players[1].combos.C001)
+local match = TestEngine.new(16, 0, 4)
+local function snapshot()
+	local state = match:view(1)
+	state.lab = false
+	update(state, 2)
+end
+snapshot()
+capture("draft")
+local function measureCard(name, host)
+	for _, el in ipairs(host:GetDescendants()) do
+		local lab = el.Text
+		if lab and lab ~= "" then
+			local constraint = el:FindFirstChildOfClass("UITextSizeConstraint")
+			print(
+				"TEST",
+				name,
+				el.Size.X.Offset,
+				el.Size.Y.Offset,
+				el.Font,
+				el.TextSize,
+				el.TextWrapped,
+				el.TextScaled or false,
+				constraint and constraint.MinTextSize or el.TextSize,
+				(lab:gsub("\n", "|"))
+			)
+		end
+	end
+end
+local function checkCards(draft)
+	local w, h
+	for _, item in ipairs(page:GetDescendants()) do
+		if item.Name == "OfferCard" then
+			w = item.Size.X.Offset
+			h = item.Size.Y.Offset
+			break
+		end
+	end
+	assert(w and h)
+	for _, card in ipairs(C.items) do
+		local host = box(page, 0, 0, w, h, c.base, 18)
+		cardView(host, w, h, { id = card.id, cost = C.prices[card.tier], slot = 1 }, draft)
+		measureCard(card.id .. "-" .. (if draft then "D" else "S") .. W .. "x" .. H, host)
+		host:Destroy()
+	end
+end
+if audit then
+	checkCards(true)
+end
+for _, id in ipairs({ "A113", "A114", "A116", "A124", "A119", "A122", "A139" }) do
+	assert(TestEngine.ShopService.grantAugment(match, match.players[1], id))
+end
+match:startRound(0)
+snapshot()
+advance(3)
+advance(3)
+vfxLayer:ClearAllChildren()
+capture("turn")
+if touch then
+	assert(gui.Parent.ScreenOrientation == "Sensor" and services.GuiService.TouchControlsEnabled == false)
+	click(page, "메뉴")
+	assert(modal == "mobileMenu")
+	show(nil)
+	click(page, "확대")
+	assert(boardFocus)
+	click(page, "원래대로")
+	assert(not boardFocus)
+end
+show("settings")
+capture("settings")
+show("skills")
+capture("skills")
+for _, item in ipairs(C.items) do
+	if item.kind ~= "passive" then
+		startCast(item.id)
+		assert(modal == "cast")
+		if item.id == "A113" then
+			capture("trade")
+		end
+	end
+end
+show(nil)
+local selectedIds = {}
+for i = 1, 3 do
+	local id = s.hand[i]
+	TestEngine.TilePool.convertTile(match.tiles, id, 4 + i, 2, false)
+	table.insert(selectedIds, id)
+end
+snapshot()
+for _, id in ipairs(selectedIds) do
+	toggle(id)
+end
+move(0)
+assert(currentCheck.valid and currentCheck.count == 3)
+capture("meld")
+if touch then
+	local function findButton(label)
+		for _, el in ipairs(page:GetDescendants()) do
+			if el.Name == label then
+				return el
+			end
+		end
+		error("missing touch target " .. label)
+	end
+	local function tap(label)
+		local input = { UserInputType = "Touch", Position = Vector2.new(100, 180) }
+		findButton(label).InputBegan.fn(input)
+		Input.InputEnded.fn(input)
+	end
+	tap("Grip 1")
+	assert(selected[selectedIds[1]] and selected[selectedIds[3]])
+	click(page, "선택 해제")
+	assert(next(selected) == nil)
+	click(page, "되돌리기")
+	assert(#draft == 0)
+	tap("Tile " .. selectedIds[1])
+	assert(selected[selectedIds[1]])
+	findButton("Place on felt").Activated.fn()
+	assert(#draft == 1 and #draft[1].ids == 1)
+	tap("Tile " .. selectedIds[2])
+	tap("Tile " .. selectedIds[3])
+	findButton("Attach 1").Activated.fn()
+	assert(currentCheck.valid and currentCheck.count == 3)
+	-- Secondary touches cannot hijack a drag. A vertical swipe over an
+	-- overflowing rack is for scrolling, and a focus loss releases capture.
+	local id = s.hand[4]
+	local box = findButton("Tile " .. id)
+	local scroller = box.Parent
+	scroller.CanvasSize = UDim2.fromOffset(0, 800)
+	local first = { UserInputType = "Touch", Position = Vector2.new(20, 50) }
+	local second = { UserInputType = "Touch", Position = Vector2.new(120, 250) }
+	box.InputBegan.fn(first)
+	box.InputBegan.fn(second)
+	Input.InputEnded.fn(second)
+	first.Position = Vector2.new(20, 90)
+	Input.InputChanged.fn(first)
+	Input.InputEnded.fn(first)
+	assert(next(selected) == nil and currentCheck.valid)
+	box.InputBegan.fn(first)
+	advance(0.25)
+	assert(scroller.ScrollingEnabled == false)
+	Input.WindowFocusReleased.fn()
+	assert(scroller.ScrollingEnabled == true)
+	-- Keep the same baseline for the history regression below.
+	undo()
+	undo()
+	for _, id2 in ipairs(selectedIds) do
+		toggle(id2)
+	end
+	move(0)
+end
+Input.InputBegan.fn({ KeyCode = Enum.KeyCode.H }, false)
+assert(currentCheck.valid and currentCheck.count == 3)
+undo()
+assert(#draft == 0)
+-- A traded tile must leave both a pending turn and its history, even when
+-- the number of tiles in hand remains exactly the same.
+for _, id in ipairs(selectedIds) do
+	toggle(id)
+end
+move(0)
+assert(#saved > 0)
+local a, b = match.players[1].hand, match.players[2].hand
+local removed = a[1]
+toggle(removed)
+chosenTiles = { removed }
+refTile = removed
+a[1], b[1] = b[1], a[1]
+snapshot()
+assert(#saved == 0 and not selected[removed] and not refTile and #chosenTiles == 0)
+assert(not tiles[removed] and not table.find(s.hand, removed))
+for _, g in ipairs(draft) do
+	assert(not table.find(g.ids or g, removed))
+end
+clearDraft()
+show("combos")
+capture("recipes")
+show(nil)
+match.players[1].gold = 20
+match:settle(4, 2)
+TestEngine.ShopService.startShop(match, 6)
+snapshot()
+capture("shop")
+if audit then
+	checkCards(false)
+end
+if clip then
+	-- Feed the actual unlock event and a real four-player turn to the client.
+	-- Only the opening hand is arranged so the seven is always available.
+	local original = events
+	for j, cid in ipairs({ "C045", "C046" }) do
+		local replay = TestEngine.new(5118, 0, 4)
+		local player = replay.players[1]
+		for _, id in ipairs(C.comboById[cid].requiredIds) do
+			assert(TestEngine.ShopService.grantAugment(replay, player, id))
+		end
+		replay:startRound(0)
+		local group = {}
+		for i = 1, 3 do
+			local tile = player.hand[i]
+			TestEngine.TilePool.convertTile(replay.tiles, tile, 4 + i, 1, false)
+			table.insert(group, tile)
+		end
+		local state = replay:view(1)
+		local baseline = state.eventSeq
+		state.events = {}
+		update(state, j + 10)
+		vfxLayer:ClearAllChildren()
+		if j == 2 then
+			assert(not replay:command(1, { op = "play", board = { { ids = group } } }, 1))
+			assert(player.roundUses.C046 == 1)
+		end
+		local nextState = replay:view(1)
+		local filtered = {}
+		for _, ev in ipairs(nextState.events) do
+			if (j == 1 and ev.kind == "collab_unlock" and ev.source == cid) or (j == 2 and ev.seq > baseline) then
+				table.insert(filtered, ev)
+			end
+		end
+		assert(#filtered > 0, cid .. " did not emit a replay event")
+		nextState.events = {}
+		update(nextState, j + 10)
+		events = {}
+		tracks = {}
+		motionTime = 0
+		recording = true
+		processEvents(filtered)
+		for frame = 0, 47 do
+			sample(frame / 20)
+			capture(string.format("clip%03d", (j - 1) * 48 + frame))
+		end
+		assert(#vfxLayer:GetChildren() == 0, "stale finale")
+		recording = false
+	end
+	events = original
+end
+local lock = { wear = Wardrobe.clean({ house = true }), owned = { house = true }, admin = false, passes = {} }
+lobbyState.profile = lock
+lobbyState.session = 4
+remote.OnClientEvent.fn(lobbyState)
+lounge.open(s)
+click(popup, "타일")
+choose("ruby")
+capture("guest")
+for _, el in ipairs(popup:GetDescendants()) do
+	assert(not (el.Text or ""):find("Robux"))
+	assert(el.Name ~= "Action · 루비 홀 착용")
+end
+show(nil)
+for _, e in ipairs(page:GetDescendants()) do
+	assert(e.Name ~= "Action · 관리자 연습실")
+end
+print("PASS", "client", w, h, "catalog, practice, effects, manual play, guest")

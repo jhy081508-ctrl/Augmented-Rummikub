@@ -1,5 +1,5 @@
 -- Exhaustive layout search behind Rules.hint. Zero Roblox globals.
-local MeldValidator = require("./MeldValidator")
+local MeldValidator = require("../src/shared/MeldValidator")
 
 -- Full search behind the hint. It walks the numbers 1 to 13 once and keeps every distinct way
 -- runs can still be open, so splits, middle tiles and changes across many rows are all covered.

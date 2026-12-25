@@ -26,14 +26,15 @@ local function groupIds(group)
 end
 
 -- Pack complete melds left to right. A 13-tile run never crosses a line.
-function Layout.pack(groups, width, preferred)
+function Layout.pack(groups, width, preferred, touch)
+	local padding = if touch then 112 else 62
 	local x, y, rowHeight = 0, 0, 0
 	local result = {}
 	for index, group in ipairs(groups) do
 		local ids = groupIds(group)
 		local len = math.max(1, #ids)
-		local step = math.min(preferred, math.floor((width - 62) / len))
-		local w = step * len + 62
+		local step = math.min(preferred, math.floor((width - padding) / len))
+		local w = step * len + padding
 		local h = math.ceil((step - 4) * 1.22) + 16
 		if x + w > width and x > 0 then
 			y += rowHeight + 10
@@ -83,7 +84,7 @@ local function key(group)
 	return table.concat(ids, ",")
 end
 
--- v3.0 draft board check with structured groups, joker bindings, and special meld rules.
+-- draft board check with structured groups, joker bindings, and special meld rules.
 function Layout.check(old, draft, hand, tiles, owned, activeCombos, specialRem, seat, rules)
 	local original, private, placed, states = {}, {}, {}, {}
 	local handSet = {}
@@ -153,73 +154,74 @@ end
 -- Pure non-overlapping rectangle calculator for augment cards (draft 3-col, shop 4-col, portrait).
 function Layout.cardMetrics(w, h, portrait, hasSyn)
 	if portrait then
-		local btnH = 44
-		local btnW = math.min(132, math.floor(w * 0.25))
-		local btnX = w - btnW - 12
-		local btnY = h - btnH - 10
-		local synH = 48
-		local synY = h - synH - 8
-		local synW = btnX - 20
-		local iconSize = math.clamp(math.min(68, synY - 18), 44, 68)
-		local tx = iconSize + 22
-		local descY = 58
-		local descH = math.max(30, synY - descY - 6)
+		local big = h >= 256
+		local extra = h >= 308
+		local btnW = if big then 156 else 138
+		local btnX = w - btnW - 16
+		local synH = if extra then 92 elseif big then 74 else 56
+		local synY = h - synH - (if big then 16 else 10)
+		local iconSize = math.clamp(math.floor((synY - 16) * 0.68), 68, 156)
+		local tx = math.floor(iconSize * 1.26) + 33
+		local top = if extra then 30 else 12
+		local th = if extra then 43 elseif big then 33 else 26
+		local titleY = top + (if big then 32 else 25)
+		local descY = titleY + th + (if big then 7 else 1)
+		local descH = synY - descY - 6
+		local btnH = if big then 58 else 50
 		return {
 			compactHead = true,
-			icon = { x = 12, y = 12, w = iconSize, h = iconSize },
-			title = { x = tx, y = 32, w = math.max(60, w - tx - 14), h = 24 },
-			cond = { x = tx + 104, y = 10, w = math.max(40, w - tx - 178), h = 20 },
-			desc = { x = tx, y = descY, w = math.max(60, w - tx - 14), h = descH },
-			syn = { x = 12, y = synY, w = math.max(60, synW), h = synH },
-			btn = { x = btnX, y = btnY, w = btnW, h = btnH },
-			descFontSize = if descH < 44 then 11 else 12,
-			synFontSize = 10,
+			pillY = top,
+			icon = { x = (tx - iconSize) * 0.5, y = (synY - iconSize) * 0.5, w = iconSize, h = iconSize },
+			title = { x = tx, y = titleY, w = w - tx - 22, h = th },
+			titleSize = if extra then 29 elseif big then 24 else 20,
+			cond = { x = tx + 124, y = top, w = w - tx - 240, h = 22 },
+			desc = { x = tx, y = descY, w = w - tx - 22, h = descH },
+			syn = { x = 16, y = synY, w = btnX - 26, h = synH },
+			btn = { x = btnX, y = synY + (synH - btnH) * 0.5, w = btnW, h = btnH },
+			descFontSize = if descH < 75 then 14 elseif descH < 97 then 16 else 18,
+			synFontSize = if extra then 14 elseif big then 13 else 12,
 		}
 	end
 
-	local compactHead = (h < 395 or w < 325)
-	local topEnd = 34
-	local btnH = if h < 310 then 38 else 44
-	local btnY = h - btnH - 8
+	local compactHead = h < 360
+	local btnH = if h < 310 then 38 elseif h >= 450 then 50 else 44
+	local btnY = h - btnH - 12
 	local icon, title, cond, headEnd
-
 	if compactHead then
-		local iconSize = math.clamp(if h < 280 then 44 else 52, 42, 54)
-		icon = { x = 12, y = topEnd + 2, w = iconSize, h = iconSize }
-		local tx = icon.x + iconSize + 10
-		local tw = math.max(80, w - tx - 12)
-		title = { x = tx, y = topEnd + 2, w = tw, h = 24 }
-		cond = { x = tx, y = topEnd + 26, w = tw, h = math.max(18, iconSize - 24) }
-		headEnd = math.max(icon.y + icon.h, cond.y + cond.h)
+		local d = if h < 280 then 44 else 56
+		icon = { x = 17, y = 40, w = d, h = d }
+		local tx = icon.x + d + 16
+		local tw = w - tx - 14
+		title = { x = tx, y = icon.y, w = tw, h = 25 }
+		cond = { x = tx, y = icon.y + 25, w = tw, h = 20 }
+		headEnd = math.max(icon.y + d, cond.y + 20) + 3
 	else
-		local iconSize = math.clamp(math.floor(h - 335), 54, 68)
-		icon = { x = math.floor((w - iconSize) * 0.5), y = topEnd + 4, w = iconSize, h = iconSize }
-		title = { x = 12, y = icon.y + iconSize + 4, w = w - 24, h = 28 }
-		cond = { x = 14, y = title.y + 28, w = w - 28, h = 20 }
+		local d = math.clamp(math.floor(0.43 * (h - 206)), 66, 152)
+		icon = { x = (w - d) * 0.5, y = 40 + d * 0.11, w = d, h = d }
+		local th = if h >= 440 then 38 else 29
+		title = { x = 12, y = icon.y + d * 1.15 + 5, w = w - 24, h = th }
+		cond = { x = 14, y = title.y + th, w = w - 28, h = 20 }
 		headEnd = cond.y + cond.h
 	end
 
 	local bodyStart = headEnd + 4
-	local bodyAvail = math.max(40, btnY - bodyStart - 12)
-	local synH
-	if hasSyn then
-		synH = math.clamp(math.floor(bodyAvail * 0.44), 52, 96)
-	else
-		synH = math.clamp(math.floor(bodyAvail * 0.24), 34, 48)
-	end
-	local synY = btnY - synH - 6
-	local descH = math.max(36, synY - bodyStart - 6)
-
+	local bodyAvail = btnY - bodyStart - 14
+	local synH = if hasSyn then math.clamp(math.floor(bodyAvail * 0.49), 44, 110)
+		else math.clamp(math.floor(bodyAvail * 0.27), 29, 52)
+	local synY = btnY - synH - 8
+	local descH = synY - bodyStart - 6
 	return {
 		compactHead = compactHead,
+		pillY = 12,
 		icon = icon,
 		title = title,
+		titleSize = if compactHead then 17 elseif h >= 440 then 26 else 21,
 		cond = cond,
-		desc = { x = 14, y = bodyStart, w = w - 28, h = descH },
-		syn = { x = 12, y = synY, w = w - 24, h = synH },
+		desc = { x = 18, y = bodyStart, w = w - 36, h = descH },
+		syn = { x = 14, y = synY, w = w - 28, h = synH },
 		btn = { x = 14, y = btnY, w = w - 28, h = btnH },
-		descFontSize = if descH < 64 then 11 elseif descH < 84 then 12 else 13,
-		synFontSize = if synH < 76 then 10 else 11,
+		descFontSize = if descH < 60 then 11 elseif descH < 75 then 13 elseif h >= 440 then 16 else 14,
+		synFontSize = if synH < 66 then 11 elseif synH < 84 then 12 else 13,
 	}
 end
 

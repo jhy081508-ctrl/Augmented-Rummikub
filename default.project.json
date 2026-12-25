@@ -27,8 +27,26 @@
           },
           "Vfx": {
             "$path": "src/client/Vfx.luau"
+          },
+          "Art": {
+            "$path": "src/client/Art.luau",
+            "Atlas": {
+              "$path": "assets/packed"
+            }
+          },
+          "Lounge": {
+            "$path": "src/client/Lounge.luau"
+          },
+          "Mobile": {
+            "$path": "src/client/Mobile.luau"
           }
         }
+      }
+    },
+    "StarterGui": {
+      "$className": "StarterGui",
+      "$properties": {
+        "ScreenOrientation": "Sensor"
       }
     }
   }

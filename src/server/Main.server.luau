@@ -1,4 +1,4 @@
--- RUMMY CHAOS v3.0 server entrypoint.
+-- RUMMY CHAOS server entrypoint.
 -- Supports 2-4 human players, 2-win test mode toggle, disconnect auto-pass, and UserId reconnect snapshot restore.
 
 local Players = game:GetService("Players")
@@ -9,6 +9,12 @@ local C = require(shared:WaitForChild("Catalog"))
 local Rules = require(shared:WaitForChild("Rules"))
 local Engine = require(script.Parent:WaitForChild("Engine"))(C, Rules)
 
+local Dressing = require(script.Parent:WaitForChild("Dressing"))
+local Lab = require(script.Parent:WaitForChild("Lab"))
+local labs, labSequence = {}, 0
+local reactions = Instance.new("RemoteEvent")
+reactions.Name = "Reactions"
+reactions.Parent = shared
 Players.CharacterAutoLoads = false
 
 local remote = Instance.new("RemoteEvent")
@@ -69,7 +75,7 @@ end
 
 local function fillLobby()
 	for _, player in ipairs(Players:GetPlayers()) do
-		if not joined[player] or seatForPlayer(player) ~= 0 then
+		if not joined[player] or labs[player] or seatForPlayer(player) ~= 0 then
 			continue
 		end
 		for i = 1, C.seats do
@@ -98,6 +104,20 @@ local function compactLobbySeats()
 end
 
 local function send(player, err)
+	local lab = labs[player]
+	if lab then
+		local view = lab.match:view(1)
+		view.session = lab.session
+		view.lab = true
+		view.count = 2
+		view.error = err
+		view.profile = Dressing.view(player)
+		view.players[1].name = player.DisplayName
+		view.players[1].wear = Dressing.style(player)
+		view.players[2].name = "야간 경비원 · 봇"
+		remote:FireClient(player, view)
+		return
+	end
 	local seat = seatForPlayer(player)
 	local s
 	if match then
@@ -112,6 +132,7 @@ local function send(player, err)
 			testMode = testMode,
 		}
 	end
+	s.profile = Dressing.view(player)
 	s.session = session
 	s.error = err
 	s.count = seatedCount()
@@ -123,6 +144,7 @@ local function send(player, err)
 		if match then
 			p.disconnected = match.players[i].disconnected
 		end
+		p.wear = Dressing.style(seats[i])
 		s.players[i] = p
 	end
 	remote:FireClient(player, s)
@@ -130,7 +152,7 @@ end
 
 local function broadcast()
 	for player in pairs(joined) do
-		if player.Parent == Players then
+		if not labs[player] and player.Parent == Players then
 			send(player)
 		end
 	end
@@ -164,6 +186,8 @@ local function resetLobby()
 end
 
 Players.PlayerRemoving:Connect(function(player)
+	labs[player] = nil
+	task.spawn(Dressing.leave, player)
 	joined[player] = nil
 	limits[player] = nil
 	local seat = seatForPlayer(player)
@@ -217,6 +241,15 @@ remote.OnServerEvent:Connect(function(player, action)
 			return
 		end
 		joined[player] = true
+		Dressing.join(player, function()
+			if joined[player] then
+				if labs[player] then
+					send(player)
+				else
+					broadcast()
+				end
+			end
+		end)
 		if match then
 			-- §8 Reconnect snapshot restore by UserId.
 			local prevSeat = seatForUserId(player.UserId)
@@ -237,6 +270,86 @@ remote.OnServerEvent:Connect(function(player, action)
 		return
 	end
 
+	if not joined[player] then
+		return
+	end
+	local lab = labs[player]
+	if action.session ~= (if lab then lab.session else session) then
+		return
+	end
+	if action.op == "equip" then
+		if Dressing.equip(player, action.slot, action.id) then
+			if lab then
+				send(player)
+			else
+				broadcast()
+			end
+		else
+			send(player, "사용할 수 없는 꾸미기 아이템이에요.")
+		end
+		return
+	elseif action.op == "emote" then
+		local seat = if lab then 1 else seatForPlayer(player)
+		if seat == 0 or not Dressing.react(player, action.id, t) then
+			return
+		end
+		if lab then
+			reactions:FireClient(player, lab.session, 1, action.id)
+		else
+			for other in pairs(joined) do
+				if not labs[other] then
+					reactions:FireClient(other, session, seat, action.id)
+				end
+			end
+		end
+		return
+	elseif action.op == "labStart" then
+		if not Dressing.isAdmin(player) or (not lab and match) then
+			return
+		end
+		if lab and t < lab.restartAt then
+			return
+		end
+		local nextLab = Lab.new(Engine, C, action.ids, rng:NextInteger(1, 2147483646), t)
+		if not nextLab then
+			send(player, "증강 선택을 다시 확인하세요.")
+			return
+		end
+		labSequence += 1
+		nextLab.session = -labSequence
+		nextLab.restartAt = t + 0.6
+		labs[player] = nextLab
+		if not lab then
+			local seat = seatForPlayer(player)
+			if seat > 0 then
+				seats[seat] = nil
+			end
+			compactLobbySeats()
+			fillLobby()
+			session += 1
+			broadcast()
+		end
+		send(player)
+		return
+	elseif action.op == "labExit" and lab then
+		labs[player] = nil
+		if not match then
+			fillLobby()
+			session += 1
+			if seatedCount() == C.seats then
+				startMatch()
+			end
+		end
+		broadcast()
+		return
+	elseif lab then
+		local err = lab.match:command(1, action, t)
+		if lab.match.active == 2 then
+			lab.botAt = t + 1.4
+		end
+		send(player, err)
+		return
+	end
 	local seat = seatForPlayer(player)
 	if seat == 0 or action.session ~= session then
 		return
@@ -269,6 +382,11 @@ remote.Parent = shared
 
 while true do
 	task.wait(0.15)
+	for player, lab in pairs(labs) do
+		if Lab.tick(lab, now()) then
+			send(player)
+		end
+	end
 	if not match then
 		continue
 	end

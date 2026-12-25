@@ -1,4 +1,4 @@
--- RUMMY CHAOS v3.0 Engine facade combining all modular server services.
+-- RUMMY CHAOS Engine facade combining all modular server services.
 -- Preserves factory signature `require(".../Engine")(C, Rules)` for Roblox & standalone CLI tests.
 
 local TilePool = require("./TilePool")
@@ -68,6 +68,7 @@ return function(C, Rules)
 					c = t.c,
 					joker = t.joker,
 					converted = t.converted,
+					placedBy = t.placedBy,
 				})
 			end
 		end
@@ -113,13 +114,18 @@ return function(C, Rules)
 				vault = p.vaultStage,
 				build = table.clone(p.build),
 				tempAugment = p.tempAugment,
+				stolen = p.stolen,
+				luckyNumber = p.luckyNumber,
+				guarding = p.guarding,
 				combos = table.clone(p.comboIds or {}),
 				names = table.clone(p.comboNames or {}),
 				shield = shieldCount,
 				reflect = reflectCount,
 				ready = p.ready,
 				disconnected = p.disconnected,
-				curse = p.timeCurse + (if self.active == i then p.activeTurnCurse or 0 else 0),
+				returnStamp = p.returnStamp,
+				missStreak = p.missStreak,
+				sevens = p.sevens,
 			})
 		end
 
@@ -130,7 +136,8 @@ return function(C, Rules)
 				local o = me.offer[slot]
 				if o and o ~= false then
 					local def = C.byId[o.id]
-					local cost, tag = if self.phase == "shop" then ShopService.quotePrice(self, me, def) else 0, nil
+					local cost, tag = 0, nil
+					if self.phase=="shop" then cost,tag=ShopService.quotePrice(self,me,def) end
 					offerView[slot] = {
 						slot = slot,
 						id = o.id,
@@ -158,6 +165,11 @@ return function(C, Rules)
 					usedMap[id] = me.turnManualUsed[id] == self.turnId or manualRem[id] <= 0
 				end
 			end
+			if me.stolen then
+				local id = me.stolen
+				manualRem[id] = math.max(0, 1 - (me.roundUses[id] or 0))
+				usedMap[id] = manualRem[id] == 0
+			end
 			if me.tempAugment then
 				local def = C.byId[me.tempAugment]
 				if def and def.kind ~= "passive" then
@@ -171,7 +183,6 @@ return function(C, Rules)
 		return {
 			version = C.version,
 			matchId = self.matchId,
-			seed = self.seed,
 			targetVP = self.targetVP,
 			phase = self.phase,
 			seat = seat,
