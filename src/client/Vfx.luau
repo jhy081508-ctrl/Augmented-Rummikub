@@ -549,6 +549,8 @@ end
 -- Keep one readable focal point even when one commit emits a dozen attack events.
 local headline
 local function burstTheme(id)
+	if id=="C047" then return Color3.fromHex("FF8045"),{17,1,20} end
+	if id=="C048" then return Color3.fromHex("7DFADA"),{42,14,41} end
 	if id == "C045" then
 		return Color3.fromHex("78F3CA"), { 41, 43, 11 }
 	end
@@ -710,6 +712,24 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
 			tween(banner, { Position = from }, 0.26, Enum.EasingStyle.Back)
 			addSheenSweep(banner, bw, bh, 15, 0.6)
 			streaks(holder, cx, cy, math.min(W * 0.45, 490), tint)
+			if recipe.id=="C047" then
+				for i=-1,1 do
+					task.delay((i+1)*0.13,function()
+						if not holder.Parent then return end
+						local x=cx+i*math.min(W*0.31,320)
+						spawnRadialSparks(holder,x,cy+105,16,142,if i==0 then c.gold else tint,13,0.46,5)
+					end)
+				end
+			elseif recipe.id=="C048" then
+				for i=1,16 do
+					local direction=if i%2==0 then 1 else -1
+					local coin=Art.icon(holder,14,cx+direction*W*0.46,cy+math.sin(i*2)*H*0.32,34)
+					if coin then
+						coin.ZIndex=5
+						tween(coin,{Position=UDim2.fromOffset(cx-17,cy+100),Rotation=direction*340,ImageTransparency=1},0.36+i*0.038,Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+					end
+				end
+			end
 			spawnRadialSparks(holder, cx, cy, 24, math.min(W * 0.46, 470), tint, 12, 0.58, 3)
 			for i = 1, 3 do
 				local radius = 100 + i * 18

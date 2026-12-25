@@ -1,6 +1,5 @@
 -- Shared pointer capture and touch-specific controls for the tabletop.
--- Selection always works by tap. In scrolling areas, hold before dragging
--- so a swipe through a crowded table never lifts a tile.
+-- The rack and felt are fixed surfaces. Capture one pointer until release.
 local K = require(script.Parent:WaitForChild("Kit"))
 local Wardrobe = require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"):WaitForChild("Wardrobe"))
 local Mobile = {}
@@ -15,9 +14,6 @@ function Mobile.bind(input, canStart, drag, finish, clear)
 	local function release()
 		local ps = active
 		active = nil
-		if ps and ps.frozen and ps.scroll and ps.scroll.Parent then
-			ps.scroll.ScrollingEnabled = ps.previousScroll
-		end
 		return ps
 	end
 	function api.cancel()
@@ -26,10 +22,7 @@ function Mobile.bind(input, canStart, drag, finish, clear)
 			clear(old)
 		end
 	end
-	local function movedScroll(ps)
-		return ps.scroll and (not ps.scroll.Parent or math.abs(ps.scroll.CanvasPosition.Y - ps.scrollY) > 3)
-	end
-	function api.begin(press, ids, primary, source, scroll)
+	function api.begin(press, ids, primary, source)
 		if active or not canStart() then
 			return
 		end
@@ -38,7 +31,6 @@ function Mobile.bind(input, canStart, drag, finish, clear)
 			return
 		end
 		local pos = point(press)
-		local canScroll = touch and scroll and scroll.CanvasSize.Y.Offset > scroll.Size.Y.Offset + 2
 		local ps = {
 			inputObj = press,
 			touch = touch,
@@ -48,27 +40,9 @@ function Mobile.bind(input, canStart, drag, finish, clear)
 			isGroup = primary == nil,
 			startPos = pos,
 			lastPos = pos,
-			scroll = scroll,
-			scrollY = scroll and scroll.CanvasPosition.Y or 0,
-			armed = not canScroll,
 			dragging = false,
 		}
 		active = ps
-		if canScroll then
-			task.delay(0.23, function()
-				if active ~= ps then
-					return
-				end
-				if movedScroll(ps) or not canStart() then
-					api.cancel()
-					return
-				end
-				ps.armed = true
-				ps.previousScroll = scroll.ScrollingEnabled ~= false
-				scroll.ScrollingEnabled = false
-				ps.frozen = true
-			end)
-		end
 	end
 	input.InputChanged:Connect(function(event)
 		local ps = active
@@ -88,19 +62,10 @@ function Mobile.bind(input, canStart, drag, finish, clear)
 		end
 		local pos = point(event)
 		if not ps.dragging then
-			if movedScroll(ps) then
-				api.cancel()
-				return
-			end
-			if (pos - ps.startPos).Magnitude <= (if ps.touch then 10 else 6) then
-				return
-			end
-			if not ps.armed then
-				api.cancel()
-				return
-			end
+			if (pos-ps.startPos).Magnitude <= (if ps.touch then 7 else 5) then return end
 			ps.dragging = true
 		end
+		ps.lastPos=pos
 		drag(ps, pos)
 	end)
 	input.InputEnded:Connect(function(event)
@@ -115,18 +80,16 @@ function Mobile.bind(input, canStart, drag, finish, clear)
 		elseif event.UserInputType ~= Enum.UserInputType.MouseButton1 then
 			return
 		end
-		if event.UserInputState == Enum.UserInputState.Cancel or not canStart() or movedScroll(ps) then
+		if event.UserInputState == Enum.UserInputState.Cancel or not canStart() then
 			api.cancel()
 			return
 		end
+		-- A quick flick can end before a move event. MouseButton1 has stale
+		-- coordinates on some clients, so use MouseMovement for mouse drops.
 		if ps.touch then
-			local pos = point(event)
-			if ps.dragging then
-				drag(ps, pos)
-			elseif (pos - ps.startPos).Magnitude > 10 then
-				api.cancel()
-				return
-			end
+			local pos=point(event)
+			if (pos-ps.startPos).Magnitude>7 then ps.dragging=true end
+			if ps.dragging then drag(ps,pos) end
 		end
 		release()
 		finish(ps)
@@ -139,8 +102,7 @@ end
 function Mobile.scores(page, s, width, pad, target, rects, selectSeat, inspect)
 	local n = #s.players
 	local w = (width - 2 * pad - (n - 1) * 8) / n
-	local slim = width >= 1120
-	local h = if slim then 52 elseif width < 800 then 96 else 76
+	local h = if width < 800 then 96 else 76
 	for i, p in ipairs(s.players) do
 		local x = pad + (i - 1) * (w + 8)
 		local chosen = s.seat ~= i and s.selectedTarget == i
@@ -159,7 +121,7 @@ function Mobile.scores(page, s, width, pad, target, rects, selectSeat, inspect)
 		v.BackgroundTransparency = 0
 		K.stroke(v, tint, if chosen or playing then 2 else 1, 0.08)
 		local narrow = w < 208
-		local d = if slim then 34 elseif narrow then 31 else 42
+		local d = if narrow then 31 else 42
 		K.badge(v, 9, 8, d, Wardrobe.style(p.wear and p.wear.aura))
 		local marker = if p.disconnected
 			then "이탈"
@@ -168,15 +130,6 @@ function Mobile.scores(page, s, width, pad, target, rects, selectSeat, inspect)
 			else p.name
 		local label = if marker ~= p.name and not narrow then marker .. " · " .. p.name else p.name
 		local tx = d + 15
-		if slim then
-			local stats = p.count.."장   "..p.gold.."G"
-			local effect = if p.returnStamp then "반송" elseif p.guarding or p.shield>0 then "방어" elseif p.reflect>0 then "반사" else ""
-			text(v,tx,0,w-tx-139,h,label,16,if chosen then c.danger else c.white,"left","display")
-			text(v,w-137,3,82,if effect=="" then 46 else 25,stats,15,c.sub,"center")
-			if effect~="" then text(v,w-137,26,82,22,effect,13,c.accent,"center") end
-			text(v,w-54,0,46,h,p.vp.."/"..target,17,c.accent,"center","display")
-			continue
-		end
 		text(
 			v,
 			tx,

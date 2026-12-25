@@ -1,4 +1,4 @@
--- RUMMY CHAOS v4.0: 144 augments (A001-A144) + core constants.
+-- RUMMY CHAOS v4.0: 150 augments (A001-A150) + core constants.
 -- Zero Roblox globals so the exact same module runs in Studio and standalone Luau CLI tests.
 
 local AugmentRegistry = {}
@@ -94,6 +94,7 @@ AugmentRegistry.starterPool = {
 	"A017", "A078", "A047", "A060", "A020",
 	"A010", "A030", "A083", "A111",
 	"A113", "A114", "A115", "A119", "A122", "A123", "A131", "A138", "A144",
+	"A145", "A146", "A147", "A148", "A149", "A150",
 }
 
 -- Gold starter-pool augments without instant rewards (for A068 운명의 상자).
@@ -286,6 +287,12 @@ local items = {
 	def("A142", 142, 3, "combo", "곡예사", "기본 턴에 테이블 타일 4장 이상을 옮기고 손에서 2장 이상 내면 추가 턴을 받습니다. (판 1회)", "midnight", "테이블 재배치", "A142", "round", 1, "self", "passive"),
 	def("A143", 143, 2, "comeback", "막차 탑승", "다른 플레이어가 나보다 5장 이상 적게 들고 있으면 내 일반 패 1장을 직접 골라 반납합니다. (판 1회)", "manual", "수동 버튼", "A143", "round", 1, "self", "manual_single"),
 	def("A144", 144, 4, "comeback", "월식", "기본 턴 시작 시 손패가 단독 최다이고 최저와 5장 이상 차이 나면 선택 반납권 2장과 자유 변환권 1장을 받습니다. (판 1회)", "midnight", "단독 최다 +5장", "A144", "round", 1, "self", "passive"),
+	def("A145",145,2,"attack","숫자 시한폭탄","내 일반 패 하나의 숫자에 폭탄을 심습니다. 그 숫자를 손에서 내면 표적에게 2장 공격합니다. (판 1회)","manual","숫자 선택","A145","round",1,"self","manual_single"),
+	def("A146",146,2,"combo","트리플 페이","같은 숫자 2장을 한 번에 내면 반자유 변환권 1장. 3장 이상이면 선택 반납권 1장도 받습니다. (판 1회)","midnight","같은 숫자 2장 이상","A146","round",1,"self","passive"),
+	def("A147",147,3,"trick","고양이 낚싯대","기준 패와 건넬 패를 고릅니다. 표적에게서 기준과 같은 색의 앞뒤 숫자 한 장을 낚아 맞바꿉니다. 없으면 반자유 변환권 1장. (판 1회)","manual","기준과 교환 패 선택","A147","round",1,"target","manual_trade"),
+	def("A148",148,2,"defense","폭탄 먹는 광대","상대가 중복패를 겨냥해 공격하면 그 공격으로 받은 중복패 한 장이 조커로 바뀝니다. (판 1회)","midnight","중복패 피격","A148","round",1,"self","passive"),
+	def("A149",149,2,"alchemy","꼬리 붙이기","일반 패 두 장을 차례로 고릅니다. 두 번째 패를 첫 패와 같은 색의 다음 숫자로 바꿉니다. 13이면 12가 됩니다. (판 1회)","manual","기준과 변환 패 선택","A149","round",1,"self","manual_exchange"),
+	def("A150",150,2,"attack","번개 볼링","기본 턴에 손에서 조커 없이 같은 색 3연속 이상을 내면 표적에게 1~3장 무작위 공격. 5연속 이상은 확정 3장입니다. (판 1회)","midnight","순수 3연속 이상","A150","round",1,"target","passive"),
 }
 
 local byId = {}

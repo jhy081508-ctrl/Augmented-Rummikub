@@ -264,6 +264,11 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 	-- 8) Post-hit effects (only if actual >= 1).
 	target.attackedSinceLastTurn = true
 
+	if duplicate and target.owned.A148 and not target.roundUses.A148 then
+		MatchState.recordUsed(target,"A148")
+		m.TilePool.convertTile(m.tiles,duplicate,0,0,true)
+		MatchState.emitAugment(m,"joker","A148",{seat=targetSeat,count=1,text="중복패를 삼켰다! 조커 +1"})
+	end
 	if actual >= 3 and target.owned.A133 and not target.roundUses.A133
 		and #m.TilePool.jokerizeRandom(m.tiles, drawn, 1, m.rng) > 0 then
 		MatchState.recordUsed(target, "A133")

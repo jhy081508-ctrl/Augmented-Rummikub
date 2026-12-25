@@ -279,6 +279,9 @@ if touch then
 	hud.AbsoluteSize = Vector2.new(if port then 162 else 510,58)
 	phoneControls()
 	assert(timer.AbsoluteSize and barWidth>0)
+	click(hud,"표현")
+	assert(modal=="emotes")
+	show(nil)
 	click(hud, "메뉴")
 	assert(modal == "mobileMenu")
 	show(nil)
@@ -314,6 +317,11 @@ end
 move(0)
 assert(currentCheck.valid and currentCheck.count == 3)
 capture("meld")
+for _,cid in ipairs({"C047","C048"}) do
+	local recipe=C.comboById[cid]
+	Vfx.finale(vfxLayer,W,H,{kind="combo",isCollab=true,source=cid,text=recipe.summary},recipe,"루나",false,C)
+	advance(2.5)
+end
 if touch then
 	local function findButton(label)
 		for _, el in ipairs(page:GetDescendants()) do
@@ -351,26 +359,35 @@ if touch then
 	assert(#draft==1 and currentCheck.valid)
 	undo()
 	undo()
-	-- Secondary touches cannot hijack a drag. A vertical swipe over an
-	-- overflowing rack is for scrolling, and a focus loss releases capture.
+	-- Start a real drag on the rack, release on open felt, verify a single
+	-- physical tile moved and survives the next identical server snapshot.
 	local id = s.hand[4]
-	local box = findButton("Tile " .. id)
-	local scroller = box.Parent
-	scroller.CanvasSize = UDim2.fromOffset(0, 800)
-	local first = { UserInputType = "Touch", Position = Vector2.new(20, 50) }
-	local second = { UserInputType = "Touch", Position = Vector2.new(120, 250) }
-	box.InputBegan.fn(first)
-	box.InputBegan.fn(second)
+	local tile = findButton("Tile " .. id)
+	assert(tile.Parent.ClassName=="Frame" and surface.area.ClassName=="Frame")
+	local first = {UserInputType="Touch",Position=Vector2.new(120,500)}
+	local second = {UserInputType="Touch",Position=Vector2.new(200,480)}
+	rackBox.AbsolutePosition=Vector2.new(0,440)
+	feltBox.AbsoluteSize=Vector2.new(600,400)
+	surface.area.AbsoluteSize=Vector2.new(600,400)
+	groupRects[1].frame.AbsoluteSize=Vector2.new(180,80)
+	tile.InputBegan.fn(first)
+	tile.InputBegan.fn(second)
 	Input.InputEnded.fn(second)
-	first.Position = Vector2.new(20, 90)
+	first.Position=Vector2.new(420,260)
 	Input.InputChanged.fn(first)
 	Input.InputEnded.fn(first)
-	assert(next(selected) == nil and currentCheck.valid)
-	box.InputBegan.fn(first)
-	advance(0.25)
-	assert(scroller.ScrollingEnabled == false)
+	assert(#draft==2 and draft[2].ids[1]==id and currentCheck.placed[id])
+	assert(math.abs(surface.spots[id].x-0.7)<0.001)
+	snapshot()
+	assert(#draft==2 and currentCheck.placed[id] and findButton("Tile "..id).Parent~=tile.Parent)
+	undo()
+	assert(currentCheck.valid and #draft==1)
+	local freshTile=findButton("Tile "..id)
+	first.Position=Vector2.new(120,500)
+	freshTile.InputBegan.fn(first)
 	Input.WindowFocusReleased.fn()
-	assert(scroller.ScrollingEnabled == true)
+	Input.InputEnded.fn(first)
+	assert(next(selected)==nil)
 	-- Keep the same baseline for the history regression below.
 	undo()
 	undo()

@@ -813,6 +813,7 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 	local newBoard = {}
 	local newGroupInfo = {}
 	local usedIds = {}
+	local placedIds, handRun = {}, 0
 	local usedCount = 0
 	local placedCount = 0
 	local keptOldCount = 0
@@ -865,6 +866,7 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 				allH0 = false
 			elseif currentHandSet[id] then
 				placedCount += 1
+				placedIds[id] = true
 				groupPlaced += 1
 				if H0Set[id] then
 					usedIds[id] = true
@@ -957,6 +959,11 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 			idSet = nil,
 		})
 
+		-- The fishing combo counts a tile exchanged this turn, but never reuses
+		-- table tiles. Keep the existing start-of-turn metrics unchanged.
+		if not res.ruleId and res.kind=="run" and not res.hasJoker and groupPlaced==#ids then
+			handRun=math.max(handRun,#ids)
+		end
 		-- Event flags for new NORMAL melds only (special melds NEVER count as normal/pure).
 		if not res.ruleId and not isExactOld and groupH0 >= 1 then
 			newNormalMelds += 1
@@ -1047,6 +1054,8 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 	return {
 		board = newBoard,
 		placedCount = placedCount,
+		placedIds = placedIds,
+		handRun = handRun,
 		usedIds = usedIds,
 		usedCount = usedCount,
 		newNormalMelds = newNormalMelds,
