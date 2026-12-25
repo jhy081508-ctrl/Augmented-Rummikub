@@ -1,413 +1,387 @@
--- Tiles are immutable IDs for the deal. Printed values live on the server.
+-- RUMMY CHAOS v3.0 Rules facade over MeldValidator + greedy hint solver.
+local MeldValidator = require("./MeldValidator")
+
 local Rules = {}
-local function dense(array, max)
-	if type(array) ~= "table" or #array > max then
-		return false
-	end
-	local n = 0
-	for k in pairs(array) do
-		n += 1
-		if n > max or type(k) ~= "number" or k % 1 ~= 0 or k < 1 or k > #array then
-			return false
-		end
-	end
-	return n == #array
-end
+
+Rules.MeldValidator = MeldValidator
+Rules.SPECIAL_QUOTA = MeldValidator.SPECIAL_QUOTA
+Rules.SPECIAL_ORDER = MeldValidator.SPECIAL_ORDER
+Rules.idSetKey = MeldValidator.idSetKey
+Rules.copyGroup = MeldValidator.copyGroup
+Rules.copyBoard = MeldValidator.copyBoard
+Rules.isJokerTile = MeldValidator.isJokerTile
+Rules.checkNormal = MeldValidator.checkNormal
+Rules.checkSpecial = MeldValidator.checkSpecial
+Rules.listBindings = MeldValidator.listBindings
+Rules.inferBinding = MeldValidator.inferBinding
+Rules.validate = MeldValidator.validate
+Rules.ownsRule = MeldValidator.ownsRule
 
 function Rules.copy(board)
-	local result = {}
+	return MeldValidator.copyBoard(board)
+end
+
+-- Helper: return normalized tile representation for hint solver.
+local function groupValidWithQuota(ids, tiles, owned, activeCombos, specialRemaining, seat, preferRuleId)
+	local res = MeldValidator.inferBinding(ids, tiles, owned, activeCombos, preferRuleId)
+	if not res then
+		return nil
+	end
+	if res.ruleId then
+		local q = MeldValidator.SPECIAL_QUOTA[res.ruleId]
+		if q then
+			local rem = specialRemaining[res.ruleId]
+			if rem == nil then rem = q.max end
+			if rem <= 0 then
+				return nil
+			end
+		end
+	end
+	return {
+		ids = res.orderedIds,
+		jokers = res.jokers,
+		ruleId = res.ruleId,
+		owner = if res.ruleId then seat else nil,
+	}, res
+end
+
+local function cloneCounts(t)
+	local out = {}
+	for k, v in pairs(t or {}) do
+		out[k] = v
+	end
+	return out
+end
+
+-- Fast greedy hint solver producing a validated board proposal with explicit joker bindings.
+function Rules.hint(oldBoard, handIds, tiles, owned, activeCombos, specialRemaining, seat)
+	owned = owned or {}
+	activeCombos = activeCombos or {}
+	local remSpecial = cloneCounts(specialRemaining)
+	local board = MeldValidator.copyBoard(oldBoard or {})
+	local avail = {}
+	local availList = {}
+	for _, id in ipairs(handIds or {}) do
+		if tiles[id] and not avail[id] then
+			avail[id] = true
+			table.insert(availList, id)
+		end
+	end
+	table.sort(availList)
+
+	local function consume(ids)
+		for _, id in ipairs(ids) do
+			avail[id] = nil
+		end
+	end
+
+	local function spend(res)
+		if res and res.ruleId and remSpecial[res.ruleId] ~= nil then
+			remSpecial[res.ruleId] = math.max(0, remSpecial[res.ruleId] - 1)
+		end
+	end
+
+	local changed = false
+
+	-- 1) Try extending existing NORMAL board groups (sets of 3 -> 4, runs -> +1/+2).
 	for i, group in ipairs(board) do
-		result[i] = table.clone(group)
+		if not group.ruleId then
+			local added = true
+			while added do
+				added = false
+				local ids = table.clone(group.ids)
+				local realCount, jokerCount = 0, 0
+				for _, id in ipairs(ids) do
+					if MeldValidator.isJokerTile(tiles[id]) then jokerCount += 1 else realCount += 1 end
+				end
+				for _, hid in ipairs(availList) do
+					if avail[hid] then
+						local t = tiles[hid]
+						if MeldValidator.isJokerTile(t) and jokerCount >= 1 then
+							continue
+						end
+						local cand = table.clone(ids)
+						table.insert(cand, hid)
+						if #cand <= 13 then
+							local nRes = MeldValidator.inferBinding(cand, tiles, {}, {})
+							if nRes and not nRes.ruleId then
+								group = {
+									ids = nRes.orderedIds,
+									jokers = nRes.jokers,
+									ruleId = nil,
+									owner = nil,
+								}
+								board[i] = group
+								avail[hid] = nil
+								changed = true
+								added = true
+								break
+							end
+						end
+					end
+				end
+			end
+		end
 	end
-	return result
-end
 
-local function key(group)
-	local ids = table.clone(group)
-	table.sort(ids)
-	return table.concat(ids, ",")
-end
+	-- 2) Greedily extract pure normal melds from remaining hand tiles (4-color sets, pure runs, 3-sets).
+	local function getLists()
+		local byNum = {}
+		local byColor = { {}, {}, {}, {} }
+		local jokers = {}
+		for _, id in ipairs(availList) do
+			if avail[id] then
+				local t = tiles[id]
+				if MeldValidator.isJokerTile(t) then
+					table.insert(jokers, id)
+				else
+					byNum[t.n] = byNum[t.n] or {}
+					table.insert(byNum[t.n], id)
+					table.insert(byColor[t.c], id)
+				end
+			end
+		end
+		return byNum, byColor, jokers
+	end
 
--- Return an ordered group as well as its type. All jokers must have distinct legal slots.
-function Rules.classify(group, tiles, owned)
-	if #group < 3 or #group > 13 then
-		return nil
-	end
-	local real, jokers, colors, values = {}, {}, {}, {}
-	local sameNumber, sameColor, distinctColors, distinctValues = true, true, true, true
-	local first
-	for _, id in ipairs(group) do
-		local t = tiles[id]
-		if not t then
-			return nil
-		end
-		if t.n == 0 then
-			table.insert(jokers, id)
-		else
-			first = first or t
-			sameNumber = sameNumber and first.n == t.n
-			sameColor = sameColor and first.c == t.c
-			distinctColors = distinctColors and not colors[t.c]
-			distinctValues = distinctValues and not values[t.n]
-			colors[t.c], values[t.n] = true, id
-			table.insert(real, id)
-		end
-	end
-	if not first then
-		return nil
-	end
-	if #group <= 4 and sameNumber and distinctColors then
-		table.sort(real, function(a, b)
-			return tiles[a].c < tiles[b].c
-		end)
-		for _, id in ipairs(jokers) do
-			table.insert(real, id)
-		end
-		return "set", real, #jokers
-	end
-	if not distinctValues or not (sameColor or owned.rainbow) then
-		return nil
-	end
-	for step = 1, (if owned.step then 2 else 1) do
-		for start = 1, 13 - (#group - 1) * step do
-			local ordered, missing = {}, 0
-			for offset = 0, #group - 1 do
-				local id = values[start + offset * step]
-				if not id then
-					missing += 1
-					id = jokers[missing]
-					if not id then
+	local progress = true
+	while progress do
+		progress = false
+		local byNum, byColor, jokers = getLists()
+
+		-- 2a) Pure 4-color sets first (high reward!).
+		for n = 13, 1, -1 do
+			local list = byNum[n]
+			if list and #list >= 4 then
+				local picked, seenC = {}, {}
+				for _, id in ipairs(list) do
+					local c = tiles[id].c
+					if not seenC[c] then
+						seenC[c] = true
+						table.insert(picked, id)
+					end
+				end
+				if #picked == 4 then
+					local g = groupValidWithQuota(picked, tiles, owned, activeCombos, remSpecial, seat)
+					if g then
+						table.insert(board, g)
+						consume(picked)
+						changed, progress = true, true
 						break
 					end
 				end
-				table.insert(ordered, id)
-			end
-			if #ordered == #group and missing == #jokers then
-				return "run", ordered, missing
 			end
 		end
-	end
-	return nil
-end
+		if progress then continue end
 
--- Validate an entire proposed board atomically. Never accept player-supplied tile values.
-function Rules.validate(old, hand, tiles, proposed, owned, blocked)
-	if not dense(proposed, 36) then
-		return nil, "조합 형식을 확인해 주세요."
-	end
-	local origin, previous, seen, count = {}, {}, {}, 0
-	for _, group in ipairs(old) do
-		previous[key(group)] = group
-		for _, id in ipairs(group) do
-			origin[id] = "table"
-			count += 1
-		end
-	end
-	for _, id in ipairs(hand) do
-		origin[id] = "hand"
-	end
-	local result = { board = {}, hand = {}, events = {}, played = 0, quads = 0, pures = 0, longs = 0 }
-	local e = result.events
-	local touched, sum, high, low, even, odd, kinds = 0, 0, 0, 0, 0, 0, 0
-	local colors = { 0, 0, 0, 0 }
-	for i, group in ipairs(proposed) do
-		if not dense(group, 13) or #group < 3 then
-			return nil, i .. "번째 조합은 3~13장이어야 해요."
-		end
-		local fresh = 0
-		for _, id in ipairs(group) do
-			if type(id) ~= "number" or not origin[id] or seen[id] then
-				return nil, "중복되거나 사용할 수 없는 타일이에요."
+		-- 2b) Longest pure runs (len >= 3).
+		local bestRun = nil
+		for c = 1, 4 do
+			local byN = {}
+			for _, id in ipairs(byColor[c]) do
+				local n = tiles[id].n
+				if not byN[n] then byN[n] = id end
 			end
-			seen[id] = true
-			if origin[id] == "table" then
-				count -= 1
-			else
-				local tile = tiles[id]
-				if blocked and tile.c == blocked then
-					return nil, "이번 턴에 금지된 색이에요."
-				end
-				fresh += 1
-				result.played += 1
-				if tile.n > 0 then
-					sum += tile.n
-					if tile.n >= 10 then
-						high += 1
+			local n = 1
+			while n <= 13 do
+				if byN[n] then
+					local run = {}
+					while n <= 13 and byN[n] do
+						table.insert(run, byN[n])
+						n += 1
 					end
-					if tile.n <= 4 then
-						low += 1
+					if #run >= 3 and (not bestRun or #run > #bestRun) then
+						bestRun = run
 					end
-					if tile.n % 2 == 0 then
-						even += 1
-					else
-						odd += 1
-					end
-					if tile.n == 1 or tile.n == 13 then
-						e.edge = true
-					end
-					if colors[tile.c] == 0 then
-						kinds += 1
-					end
-					colors[tile.c] += 1
+				else
+					n += 1
 				end
 			end
 		end
-		-- Special runs played by someone else may remain untouched.
-		local keep = previous[key(group)]
-		if keep then
-			table.insert(result.board, keep)
-		else
-			local kind, order, jokers = Rules.classify(group, tiles, owned)
-			if not kind then
-				return nil, i .. "번째 조합의 숫자나 색이 맞지 않아요."
-			end
-			table.insert(result.board, order)
-			if fresh == 0 then
+		if bestRun then
+			local g = groupValidWithQuota(bestRun, tiles, owned, activeCombos, remSpecial, seat)
+			if g then
+				table.insert(board, g)
+				consume(bestRun)
+				changed, progress = true, true
 				continue
 			end
-			touched += 1
-			if fresh == #group then
-				e.fresh = true
-			else
-				e.extend = true
-			end
-			if jokers > 0 then
-				e.wild = true
-			end
-			if kind == "set" and #group == 4 then
-				result.quads += 1
-				e.quad = true
-				if fresh == 4 and jokers == 0 then
-					result.pures += 1
-					e.pure = true
-				end
-			elseif kind == "set" then
-				e.triple = true
-			else
-				e.run = true
-				if #group >= 5 then
-					e.long = true
-					result.longs += 1
-				end
-			end
 		end
-	end
-	if count ~= 0 then
-		return nil, "테이블에 있던 타일을 모두 사용해 주세요."
-	end
-	if result.played == 0 then
-		return nil, "손패를 최소 1장 내야 해요."
-	end
-	for _, id in ipairs(hand) do
-		if not seen[id] then
-			table.insert(result.hand, id)
-		end
-	end
-	e.pair = touched >= 2
-	e.six = result.played >= 6
-	e.red, e.blue, e.green, e.amber = colors[1] >= 2, colors[2] >= 2, colors[3] >= 2, colors[4] >= 2
-	e.high, e.low, e.even, e.odd = high >= 2, low >= 2, even >= 3, odd >= 3
-	e.heavy, e.mixed, e.last = sum >= 30, kinds >= 3, #result.hand > 0 and #result.hand <= 3
-	return result
-end
 
--- Greedy hint shared by practice bots and players. It never inspects the draw pile.
-function Rules.hint(board, hand, tiles, owned, blocked)
-	local draft = Rules.copy(board)
-	local pool = {}
-	for _, id in ipairs(hand) do
-		if tiles[id].c ~= blocked then
-			table.insert(pool, id)
-		end
-	end
-	local changed = false
-	local function take(id)
-		table.remove(pool, table.find(pool, id))
-		changed = true
-	end
-	local function findGroup()
-		local wild, sets, runs = {}, {}, { {}, {}, {}, {}, {} }
-		for _, id in ipairs(pool) do
-			local t = tiles[id]
-			if t.n == 0 then
-				table.insert(wild, id)
-				continue
-			end
-			sets[t.n] = sets[t.n] or {}
-			sets[t.n][t.c] = id
-			runs[t.c][t.n] = id
-			runs[5][t.n] = id
-		end
-		local best, score = nil, 0
-		local function consider(list, missing)
-			local value = #list * 3 - missing
-			if #list >= 3 and missing < #list and value > score then
-				best, score = table.clone(list), value
-			end
-		end
-		for _, set in pairs(sets) do
-			local list = {}
-			for _, id in pairs(set) do
-				table.insert(list, id)
-			end
-			local needed = math.max(0, 3 - #list)
-			if needed <= #wild then
-				for j = 1, needed do
-					table.insert(list, wild[j])
+		-- 2c) Pure 3-color sets.
+		for n = 13, 1, -1 do
+			local list = byNum[n]
+			if list and #list >= 3 then
+				local picked, seenC = {}, {}
+				for _, id in ipairs(list) do
+					local c = tiles[id].c
+					if not seenC[c] then
+						seenC[c] = true
+						table.insert(picked, id)
+						if #picked == 3 then break end
+					end
 				end
-				consider(list, needed)
+				if #picked == 3 then
+					local g = groupValidWithQuota(picked, tiles, owned, activeCombos, remSpecial, seat)
+					if g then
+						table.insert(board, g)
+						consume(picked)
+						changed, progress = true, true
+						break
+					end
+				end
 			end
 		end
-		for color = 1, (if owned.rainbow then 5 else 4) do
-			for step = 1, (if owned.step then 2 else 1) do
-				for start = 1, 13 - 2 * step do
-					local list, missing = {}, 0
-					for n = start, 13, step do
-						local id = runs[color][n]
-						if not id then
-							missing += 1
-							id = wild[missing]
+		if progress then continue end
+
+		-- 2d) Normal melds using 1 joker + 2 real tiles.
+		if #jokers >= 1 then
+			local jid = jokers[1]
+			-- Try 2-tile set + joker
+			for n = 13, 1, -1 do
+				local list = byNum[n]
+				if list and #list >= 2 then
+					local picked, seenC = {}, {}
+					for _, id in ipairs(list) do
+						local c = tiles[id].c
+						if not seenC[c] then
+							seenC[c] = true
+							table.insert(picked, id)
+							if #picked == 2 then break end
 						end
-						if not id then
+					end
+					if #picked == 2 then
+						local cand = { picked[1], picked[2], jid }
+						local g = groupValidWithQuota(cand, tiles, {}, {}, remSpecial, seat)
+						if g then
+							table.insert(board, g)
+							consume(cand)
+							changed, progress = true, true
 							break
 						end
-						table.insert(list, id)
-						consider(list, missing)
 					end
 				end
 			end
-		end
-		return best
-	end
-	while #pool >= 3 do
-		local group = findGroup()
-		if not group then
-			break
-		end
-		table.insert(draft, group)
-		for _, id in ipairs(group) do
-			take(id)
-		end
-	end
-	-- Borrow removable tiles for a new set/run, or replace a tile and rehome it.
-	local function rearrange()
-		local loose = {}
-		for i, group in ipairs(draft) do
-			for at, member in ipairs(group) do
-				local rest = table.clone(group)
-				table.remove(rest, at)
-				if #rest >= 3 then
-					local kind, order = Rules.classify(rest, tiles, owned)
-					if kind then
-						table.insert(loose, { id = member, row = i, rest = order })
-					end
+			if progress then continue end
+
+			-- Try 2-tile run (diff 1 or 2) + joker
+			for c = 1, 4 do
+				local byN = {}
+				for _, id in ipairs(byColor[c]) do
+					if not byN[tiles[id].n] then byN[tiles[id].n] = id end
 				end
-			end
-		end
-		for _, a in ipairs(loose) do
-			for j, x in ipairs(pool) do
-				for k = j + 1, #pool do
-					local y = pool[k]
-					local kind, order = Rules.classify({ x, y, a.id }, tiles, owned)
-					if kind then
-						draft[a.row] = a.rest
-						table.insert(draft, order)
-						take(x)
-						take(y)
-						return true
-					end
-				end
-			end
-		end
-		for i, a in ipairs(loose) do
-			for j = i + 1, #loose do
-				local b = loose[j]
-				if a.row == b.row then
-					continue
-				end
-				for _, x in ipairs(pool) do
-					local kind, order = Rules.classify({ x, a.id, b.id }, tiles, owned)
-					if kind then
-						draft[a.row], draft[b.row] = a.rest, b.rest
-						table.insert(draft, order)
-						take(x)
-						return true
-					end
-				end
-			end
-		end
-		for i, group in ipairs(draft) do
-			for pos, member in ipairs(group) do
-				for _, x in ipairs(pool) do
-					local old, new = tiles[member], tiles[x]
-					if old.n == new.n and old.c == new.c then
-						continue
-					end
-					local swap = table.clone(group)
-					swap[pos] = x
-					local ok, replacement = Rules.classify(swap, tiles, owned)
-					if not ok then
-						continue
-					end
-					for j, other in ipairs(draft) do
-						if j == i then
-							continue
-						end
-						local dest = table.clone(other)
-						table.insert(dest, member)
-						local valid, order = Rules.classify(dest, tiles, owned)
-						if valid then
-							draft[i], draft[j] = replacement, order
-							take(x)
-							return true
+				for n = 1, 12 do
+					if byN[n] and (byN[n + 1] or byN[n + 2]) then
+						local b = byN[n + 1] or byN[n + 2]
+						local cand = { byN[n], b, jid }
+						local g = groupValidWithQuota(cand, tiles, {}, {}, remSpecial, seat)
+						if g then
+							table.insert(board, g)
+							consume(cand)
+							changed, progress = true, true
+							break
 						end
 					end
-					for _, a in ipairs(loose) do
-						if a.row == i then
-							continue
-						end
-						for _, y in ipairs(pool) do
-							if x == y then
-								continue
+				end
+				if progress then break end
+			end
+			if progress then continue end
+		end
+
+		-- 2e) Try common special rules if nothing normal remained and we own them.
+		local remReal = {}
+		for _, id in ipairs(availList) do
+			if avail[id] and not MeldValidator.isJokerTile(tiles[id]) then
+				table.insert(remReal, id)
+			end
+		end
+		if #remReal >= 3 then
+			for _, rid in ipairs({ "A084", "A083", "A081", "A082", "A089", "A088", "A086", "A085", "A087", "A090", "C030" }) do
+				if MeldValidator.ownsRule(rid, owned, activeCombos) then
+					local q = MeldValidator.SPECIAL_QUOTA[rid]
+					local rem = if q then remSpecial[rid] else 1
+					if rem == nil then rem = q and q.max or 1 end
+					if rem > 0 then
+						local found = nil
+						if rid == "A081" or rid == "A083" or rid == "A086" or rid == "A088" or rid == "A082" or rid == "A089" or rid == "A084" then
+							for a = 1, #remReal - 2 do
+								for b = a + 1, #remReal - 1 do
+									for d = b + 1, #remReal do
+										local cand = { remReal[a], remReal[b], remReal[d] }
+										local g, res = groupValidWithQuota(cand, tiles, owned, activeCombos, remSpecial, seat, rid)
+										if g and res.ruleId == rid then
+											found = { g = g, ids = cand, res = res }
+											break
+										end
+									end
+									if found then break end
+								end
+								if found then break end
 							end
-							local valid, order = Rules.classify({ member, a.id, y }, tiles, owned)
-							if valid then
-								draft[i], draft[a.row] = replacement, a.rest
-								table.insert(draft, order)
-								take(x)
-								take(y)
-								return true
+						elseif #remReal >= 4 and (rid == "A085" or rid == "A087" or rid == "A090") then
+							for a = 1, math.min(#remReal - 3, 6) do
+								for b = a + 1, math.min(#remReal - 2, 8) do
+									for d = b + 1, math.min(#remReal - 1, 10) do
+										for e = d + 1, math.min(#remReal, 12) do
+											local cand = { remReal[a], remReal[b], remReal[d], remReal[e] }
+											local g, res = groupValidWithQuota(cand, tiles, owned, activeCombos, remSpecial, seat, rid)
+											if g and res.ruleId == rid then
+												found = { g = g, ids = cand, res = res }
+												break
+											end
+										end
+										if found then break end
+									end
+									if found then break end
+								end
+								if found then break end
 							end
 						end
+						if found then
+							table.insert(board, found.g)
+							consume(found.ids)
+							spend(found.res)
+							changed, progress = true, true
+							break
+						end
 					end
 				end
 			end
 		end
-		return false
-	end
-	local again = true
-	while again and #pool > 0 do
-		again = false
-		for _, id in ipairs(pool) do
-			for i, group in ipairs(draft) do
-				local proposal = table.clone(group)
-				table.insert(proposal, id)
-				local kind, order = Rules.classify(proposal, tiles, owned)
-				if kind then
-					draft[i] = order
-					take(id)
-					again = true
-					break
+		if not changed and #remReal >= 2 and MeldValidator.ownsRule("A111", owned, activeCombos) then
+			local rem = remSpecial.A111
+			if rem == nil then rem = 1 end
+			if rem > 0 then
+				for a = 1, #remReal - 1 do
+					local foundA111 = false
+					for b = a + 1, #remReal do
+						local cand = { remReal[a], remReal[b] }
+						local g, res = groupValidWithQuota(cand, tiles, owned, activeCombos, remSpecial, seat, "A111")
+						if g and res.ruleId == "A111" then
+							table.insert(board, g)
+							consume(cand)
+							spend(res)
+							changed = true
+							foundA111 = true
+							break
+						end
+					end
+					if foundA111 then break end
 				end
 			end
-			if again then
-				break
-			end
-		end
-		if not again then
-			again = rearrange()
 		end
 	end
-	return if changed then draft else nil
+
+	if not changed then
+		return nil
+	end
+	local handSet = {}
+	for _, id in ipairs(handIds) do handSet[id] = true end
+	local check = MeldValidator.validate(oldBoard or {}, handSet, handSet, tiles, board, owned, activeCombos, specialRemaining, seat)
+	if not check then
+		return nil
+	end
+	return check.board
 end
+
 return Rules

@@ -1,0 +1,437 @@
+-- RUMMY CHAOS v3.0 MatchState: persistent/round state, helpers, ranking, target selection.
+-- Zero Roblox globals.
+
+local MatchState = {}
+
+local function newPlayer(seat, startingGold)
+	return {
+		seat = seat,
+		-- Match-persistent state
+		vp = 0,
+		gold = startingGold or 0,
+		build = {},
+		owned = {},
+		combos = {},
+		comboNames = {},
+		vaultStage = 0,
+		wasLastPrevRound = false,
+		matchCounts = {},
+		spentGoldTotal = 0,
+		futureInvestRounds = nil,
+		lateBloomerRounds = nil,
+		pendingFreePrism = 0,
+		pendingFreeSilver = 0,
+		pendingFreeOffers = {},
+		lockedOffers = {},
+		nextRoundHalfConvert = 0,
+		nextRoundScry = 0,
+		shopItemsBought = {},
+		exodiaProgress = {},
+		disconnected = false,
+		seenNonces = {},
+		stats = {
+			commits = 0,
+			draws = 0,
+			timeouts = 0,
+			attacksDealt = 0,
+			attackTilesDealt = 0,
+			attackTilesTaken = 0,
+			shopBuys = 0,
+			shopRerolls = 0,
+			round1Triggers = 0,
+			collabRound2 = false,
+		},
+		-- Shop/draft state
+		offer = {},
+		ready = false,
+		shopEntryGold = 0,
+		shopBoughtCount = 0,
+		usedBeggarFree = false,
+		usedBlackMarketDiscount = false,
+		freeRerolls = 0,
+		-- Per-round state (reset each round)
+		hand = {},
+		tempAugment = nil,
+		roundUses = {},
+		roundUsedTotal = 0,
+		bombFactoryAcc = 0,
+		artisanAcc = 0,
+		artisanGold = 0,
+		absorbGold = 0,
+		goldShield = 0,
+		goldArmorGain = 0,
+		pendingScryTokens = 0,
+		savedTime = 0,
+		timeCurse = 0,
+		extraTurnsUsed = 0,
+		consecutiveExtra = 0,
+		lastExtraSource = nil,
+		extraQueued = nil,
+		nextTurnFreeConvert = 0,
+		nextTurnHalfConvert = 0,
+		pendingFreeConvert = 0,
+		pendingHalfConvert = 0,
+		vengeancePending = false,
+		attackedSinceLastTurn = false,
+		gamblerBonus = 0,
+		lastAttackAddedIds = {},
+		handEntered1to3 = false,
+		attackAttemptsInCycle = 0,
+		attackAddedInCycle = 0,
+		hadTranscendentInCycle = false,
+		counteredInCycle = false,
+		selectedTarget = nil,
+		startedSoleLast = false,
+		nextRoundBonusJoker = 0,
+		retryActive = false,
+		pendingDrawPick = nil,
+		pendingDrawPickMeta = nil,
+		turnUsedC009 = false,
+		turnUsedA107 = false,
+		turnEdited = false,
+		turnManualUsed = {},
+		turnSpecialUsed = {},
+		turnH0 = {},
+		turnH0Ids = {},
+		turnB0 = {},
+	}
+end
+
+function MatchState.new(C, Rules, TilePool, rngOrSeed, now, seatCount, opts)
+	local seats = seatCount or C.seats
+	assert(seats >= C.minSeats and seats <= C.seats, "Invalid seat count: " .. tostring(seats))
+	local prng = TilePool.makeRng(rngOrSeed)
+	local tiles = TilePool.newDeck()
+	local players = {}
+	for i = 1, seats do
+		players[i] = newPlayer(i, C.startingGold or 4)
+	end
+	local targetVP = if opts and opts.target then opts.target else C.target
+	local m = {
+		C = C,
+		Rules = Rules,
+		TilePool = TilePool,
+		matchId = string.format("m%d_%d", prng.seed, math.floor((now or 0) * 1000)),
+		seed = prng.seed,
+		rng = prng.nextInt,
+		targetVP = targetVP,
+		seats = seats,
+		players = players,
+		tiles = tiles,
+		pile = {},
+		board = {},
+		round = 0,
+		first = 1,
+		active = 1,
+		turn = 0,
+		turnId = 0,
+		isExtraTurn = false,
+		turnStartTime = now or 0,
+		revision = 0,
+		phase = "draft1",
+		roundDeadline = 0,
+		roundRemaining = C.roundSeconds,
+		deadline = now or 0,
+		emptyPasses = 0,
+		cycleRound = 1,
+		baseTurnsInCycle = 0,
+		roundStartLeader = 1,
+		results = {},
+		winner = nil,
+		history = {},
+		events = {},
+		eventSeq = 0,
+		randomLog = {},
+		stats = {
+			rounds = 0,
+			turns = 0,
+			roundTimeouts = 0,
+			turnTimeouts = 0,
+			emptyEnds = 0,
+		},
+	}
+	return m
+end
+
+function MatchState.rand(m, n)
+	local val = m.rng(n)
+	if #m.randomLog < 200 then
+		table.insert(m.randomLog, { t = m.turnId, n = n, v = val })
+	end
+	return val
+end
+
+function MatchState.hasAugment(p, id)
+	return p.owned[id] == true or p.tempAugment == id
+end
+
+function MatchState.hasCollab(p, cid)
+	-- Temporary augment (A068) NEVER counts toward collabs.
+	return p.combos[cid] == true
+end
+
+function MatchState.addGold(m, p, amount)
+	if amount <= 0 then
+		return 0
+	end
+	local before = p.gold
+	p.gold = math.min(m.C.maxGold, p.gold + amount)
+	return p.gold - before
+end
+
+function MatchState.recomputeCombos(m, p)
+	local prev = p.combos or {}
+	local activeMap, ids, names = m.C.comboList(p.owned)
+	p.combos = activeMap
+	p.comboNames = names
+	p.comboIds = ids
+	if m.round <= 2 and #ids > 0 then
+		p.stats.collabRound2 = true
+	end
+	for _, cid in ipairs(ids) do
+		if not prev[cid] then
+			local cdef = m.C.comboById[cid]
+			MatchState.emitAugment(m, "collab_unlock", cid, {
+				seat = p.seat,
+				text = (if cdef then cdef.name else cid) .. " 콜라보 완성!",
+			})
+		end
+	end
+	-- C039 immediate match-once reward: +8G
+	if activeMap.C039 and not p.matchCounts.instant_C039 then
+		p.matchCounts.instant_C039 = 1
+		MatchState.addGold(m, p, 8)
+		MatchState.emitAugment(m, "gold", "C039", { seat = p.seat, amount = 8, text = "신들의 경매장 +8G" })
+	end
+end
+
+function MatchState.roundOrderOffset(m, seat)
+	return ((seat - m.first) % #m.players)
+end
+
+-- §4.1 Default attack target: leader excluding self (VP desc -> fewer hand tiles -> round start order).
+function MatchState.defaultTarget(m, selfSeat)
+	local best = nil
+	for _, p in ipairs(m.players) do
+		if p.seat ~= selfSeat then
+			if not best then
+				best = p
+			else
+				if p.vp ~= best.vp then
+					if p.vp > best.vp then best = p end
+				elseif #p.hand ~= #best.hand then
+					if #p.hand < #best.hand then best = p end
+				elseif MatchState.roundOrderOffset(m, p.seat) < MatchState.roundOrderOffset(m, best.seat) then
+					best = p
+				end
+			end
+		end
+	end
+	return if best then best.seat else nil
+end
+
+function MatchState.getTarget(m, seat)
+	local p = m.players[seat]
+	if p.selectedTarget and p.selectedTarget ~= seat and m.players[p.selectedTarget] then
+		return p.selectedTarget
+	end
+	return MatchState.defaultTarget(m, seat)
+end
+
+-- §1 Ranking: hand count asc -> tile sum (joker=30) asc -> round start order asc.
+function MatchState.rankPlayers(m)
+	local list = {}
+	for _, p in ipairs(m.players) do
+		table.insert(list, {
+			seat = p.seat,
+			count = #p.hand,
+			sum = m.TilePool.tileSum(m.tiles, p.hand),
+			order = MatchState.roundOrderOffset(m, p.seat),
+		})
+	end
+	table.sort(list, function(a, b)
+		if a.count ~= b.count then return a.count < b.count end
+		if a.sum ~= b.sum then return a.sum < b.sum end
+		return a.order < b.order
+	end)
+	return list
+end
+
+function MatchState.overallLeader(m)
+	local best = m.players[1]
+	for i = 2, #m.players do
+		local p = m.players[i]
+		if p.vp > best.vp then
+			best = p
+		elseif p.vp == best.vp and MatchState.roundOrderOffset(m, p.seat) < MatchState.roundOrderOffset(m, best.seat) then
+			best = p
+		end
+	end
+	return best.seat
+end
+
+function MatchState.maxVP(m)
+	local best = 0
+	for _, p in ipairs(m.players) do
+		if p.vp > best then best = p.vp end
+	end
+	return best
+end
+
+function MatchState.soleLowestSeat(m)
+	local low = math.huge
+	local holder = nil
+	local tied = false
+	for _, p in ipairs(m.players) do
+		if p.vp < low then
+			low = p.vp
+			holder = p.seat
+			tied = false
+		elseif p.vp == low then
+			tied = true
+		end
+	end
+	return if tied then nil else holder
+end
+
+local function enrichEvent(m, ev, sourceId)
+	if not sourceId or not m.C then
+		return
+	end
+	local aug = m.C.byId and m.C.byId[sourceId]
+	local combo = m.C.comboById and m.C.comboById[sourceId]
+	if aug then
+		ev.source = sourceId
+		ev.name = ev.name or aug.name
+		ev.tier = ev.tier or aug.tier
+		ev.category = ev.category or aug.category
+		ev.isCollab = false
+		if ev.text and not string.find(ev.text, aug.name, 1, true) then
+			ev.text = aug.name .. " · " .. ev.text
+		end
+	elseif combo then
+		ev.source = sourceId
+		ev.name = ev.name or combo.name
+		ev.tier = ev.tier or (combo.tier + 1)
+		ev.category = ev.category or "combo"
+		ev.isCollab = true
+		if ev.text and not string.find(ev.text, combo.name, 1, true) then
+			ev.text = combo.name .. " · " .. ev.text
+		end
+	end
+end
+
+function MatchState.addEvent(m, kind, payload)
+	m.eventSeq += 1
+	local ev = payload or {}
+	ev.seq = m.eventSeq
+	ev.kind = kind
+	enrichEvent(m, ev, ev.source)
+	table.insert(m.events, ev)
+	while #m.events > 36 do
+		table.remove(m.events, 1)
+	end
+end
+
+function MatchState.emitAugment(m, kind, sourceId, payload)
+	local ev = payload or {}
+	ev.source = sourceId
+	enrichEvent(m, ev, sourceId)
+	MatchState.addEvent(m, kind, ev)
+end
+
+function MatchState.logHistory(m, text)
+	table.insert(m.history, 1, text)
+	while #m.history > 12 do
+		table.remove(m.history)
+	end
+end
+
+function MatchState.resetPlayerRound(p)
+	p.hand = {}
+	p.tempAugment = nil
+	p.roundUses = {}
+	p.roundUsedTotal = 0
+	p.bombFactoryAcc = 0
+	p.artisanAcc = 0
+	p.artisanGold = 0
+	p.absorbGold = 0
+	p.goldShield = 0
+	p.goldArmorGain = 0
+	p.pendingScryTokens = 0
+	p.savedTime = 0
+	p.timeCurse = 0
+	p.extraTurnsUsed = 0
+	p.consecutiveExtra = 0
+	p.lastExtraSource = nil
+	p.extraQueued = nil
+	p.nextTurnFreeConvert = 0
+	p.nextTurnHalfConvert = 0
+	p.pendingFreeConvert = 0
+	p.pendingHalfConvert = 0
+	p.vengeancePending = false
+	p.attackedSinceLastTurn = false
+	p.gamblerBonus = 0
+	p.lastAttackAddedIds = {}
+	p.handEntered1to3 = false
+	p.attackAttemptsInCycle = 0
+	p.attackAddedInCycle = 0
+	p.hadTranscendentInCycle = false
+	p.counteredInCycle = false
+	p.selectedTarget = nil
+	p.startedSoleLast = false
+	p.retryActive = false
+	p.pendingDrawPick = nil
+	p.pendingDrawPickMeta = nil
+	p.turnUsedC009 = false
+	p.turnUsedA107 = false
+	p.turnEdited = false
+	p.turnManualUsed = {}
+	p.turnSpecialUsed = {}
+	p.turnH0 = {}
+	p.turnH0Ids = {}
+	p.turnB0 = {}
+end
+
+function MatchState.resetCycleCounters(m)
+	m.cycleRound += 1
+	m.baseTurnsInCycle = 0
+	for _, p in ipairs(m.players) do
+		p.attackAttemptsInCycle = 0
+		p.attackAddedInCycle = 0
+		p.hadTranscendentInCycle = false
+		p.counteredInCycle = false
+	end
+end
+
+function MatchState.specialRemaining(m, p)
+	local rem = {}
+	for rid, q in pairs(m.Rules.SPECIAL_QUOTA) do
+		local used = if q.scope == "turn" then (p.turnSpecialUsed[rid] or 0) else (p.roundUses[rid] or 0)
+		rem[rid] = math.max(0, q.max - used)
+	end
+	return rem
+end
+
+function MatchState.snapshotTurnStart(m, p)
+	p.turnH0 = {}
+	p.turnH0Ids = table.clone(p.hand)
+	for _, id in ipairs(p.hand) do
+		p.turnH0[id] = true
+	end
+	p.turnB0 = m.Rules.copyBoard(m.board)
+	p.turnEdited = false
+	p.turnManualUsed = {}
+	p.turnSpecialUsed = {}
+	p.turnUsedC009 = false
+	p.turnUsedA107 = false
+	p.retryActive = false
+	p.pendingDrawPick = nil
+	p.pendingDrawPickMeta = nil
+end
+
+function MatchState.recordUsed(p, id)
+	p.roundUses[id] = (p.roundUses[id] or 0) + 1
+end
+
+return MatchState

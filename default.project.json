@@ -3,17 +3,31 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Chaos": { "$path": "src/shared" }
+      "Chaos": {
+        "$path": "src/shared"
+      }
     },
     "ServerScriptService": {
-      "ChaosServer": { "$path": "src/server" }
+      "ChaosServer": {
+        "$path": "src/server"
+      }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "ChaosUI": {
           "$path": "src/client/Game.client.luau",
-          "Kit": { "$path": "src/client/Kit.luau" },
-          "Layout": { "$path": "src/client/Layout.luau" }
+          "Kit": {
+            "$path": "src/client/Kit.luau"
+          },
+          "Layout": {
+            "$path": "src/client/Layout.luau"
+          },
+          "Audio": {
+            "$path": "src/client/Audio.luau"
+          },
+          "Vfx": {
+            "$path": "src/client/Vfx.luau"
+          }
         }
       }
     }
