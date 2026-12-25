@@ -80,9 +80,11 @@ local function newPlayer(seat, startingGold)
 		nextTurnHalfConvert = 0,
 		pendingFreeConvert = 0,
 		pendingHalfConvert = 0,
+		pendingReturn = 0,
+		jackpotRolls = 0,
+		clownDraws = 0,
 		vengeancePending = false,
 		attackedSinceLastTurn = false,
-		gamblerBonus = 0,
 		lastAttackAddedIds = {},
 		handEntered1to3 = false,
 		attackAttemptsInCycle = 0,
@@ -199,23 +201,42 @@ function MatchState.maxUses(m, p, id)
 	return m.C.byId[id].limit.max or 1
 end
 
--- Sends random normal hand tiles back to the pile. The last tile always stays.
-function MatchState.returnTiles(m, p, count, source)
-	local normals = {}
+-- Rewards never take a tile without a choice. Unspent credits expire on redeal.
+function MatchState.grantReturn(m, p, count, source, silent)
+	local eligible = 0
 	local reserved = p.pendingDrawPickMeta and p.pendingDrawPickMeta.replaceHandId
 	for _, id in ipairs(p.hand) do
 		local t = m.tiles[id]
-		if id ~= reserved and not t.joker and t.n ~= 0 then
-			table.insert(normals, id)
+		if id ~= reserved and not t.joker and t.n ~= 0 then eligible += 1 end
+	end
+	local room = math.min(4, eligible, #p.hand - 1) - p.pendingReturn
+	local granted = math.clamp(room, 0, count)
+	if granted > 0 then
+		p.pendingReturn += granted
+		if not silent then MatchState.emitAugment(m, "effect", source, { seat = p.seat, text = "선택 반납권 +" .. granted }) end
+	end
+	return granted
+end
+
+-- Validate the entire request before changing either the rack or the pile.
+function MatchState.returnChosen(m,p,ids,limit,source,attackOnly)
+	if type(ids) ~= "table" or #ids < 1 or #ids > limit or #ids >= #p.hand or p.pendingDrawPick then
+		return "반납할 패를 고르고 손에 한 장 이상 남기세요."
+	end
+	local seen = {}
+	for i=1,#ids do
+		local id = ids[i]
+		local t = m.tiles[id]
+		if not t or seen[id] or not table.find(p.hand,id) or t.joker or t.n == 0
+			or (attackOnly and not table.find(p.lastAttackAddedIds,id)) then
+			return "반납할 수 없는 패가 있어요."
 		end
+		seen[id] = true
 	end
-	m.TilePool.shuffle(normals, m.rng)
-	local ids = table.move(normals, 1, math.min(count, #normals, #p.hand - 1), 1, {})
-	if #ids > 0 then
-		m.TilePool.returnAndShuffle(m.pile, p.hand, ids, m.rng)
-		MatchState.emitAugment(m, "effect", source, { seat = p.seat, text = "손패 -" .. #ids .. "장" })
-	end
-	return #ids
+	m.TilePool.returnAndShuffle(m.pile,p.hand,ids,m.rng)
+	MatchState.addEvent(m,"effect",{seat=p.seat,source=source,text="선택 반납 · 손패 -"..#ids.."장"})
+	m.revision += 1
+	return nil
 end
 
 function MatchState.addGold(m, p, amount)
@@ -418,12 +439,15 @@ function MatchState.resetPlayerRound(p)
 	p.nextTurnHalfConvert = 0
 	p.pendingFreeConvert = 0
 	p.pendingHalfConvert = 0
+	p.pendingReturn = 0
+	p.jackpotRolls = 0
+	p.clownDraws = 0
 	p.vengeancePending = false
 	p.attackedSinceLastTurn = false
-	p.gamblerBonus = 0
 	p.lastAttackAddedIds = {}
 	p.handEntered1to3 = false
 	p.attackAttemptsInCycle = 0
+	p.duplicateHit = false
 	p.attackAddedInCycle = 0
 	p.hadTranscendentInCycle = false
 	p.counteredInCycle = false
@@ -445,6 +469,7 @@ function MatchState.resetCycleCounters(m)
 	m.baseTurnsInCycle = 0
 	for _, p in ipairs(m.players) do
 		p.attackAttemptsInCycle = 0
+		p.duplicateHit = false
 		p.attackAddedInCycle = 0
 		p.hadTranscendentInCycle = false
 		p.counteredInCycle = false

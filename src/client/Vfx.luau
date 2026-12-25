@@ -211,12 +211,14 @@ function Vfx.showCutIn(layer, W, H, ev, cardDef, playerName, reduceMotion)
 
 	local accent = tierAccent(ev, cardDef)
 	local rw = math.min(W - 36, math.floor(W * 0.76))
-	local rh = if W < 800 then 88 else 104
+	local rh = if ev.jackpot then 108 elseif W < 800 then 88 else 104
 	local targetX = (W - rw) / 2
 	local targetY = math.clamp(math.floor(H * 0.16), 86, 152)
 
 	local heading
-	if ev.kind == "match_win" then
+	if ev.jackpot then
+		heading = "잭팟 당첨!"
+	elseif ev.kind == "match_win" then
 		heading = "최종 우승!"
 	elseif ev.kind == "round_win" then
 		heading = "판 승리!"
@@ -255,7 +257,23 @@ function Vfx.showCutIn(layer, W, H, ev, cardDef, playerName, reduceMotion)
 	end
 
 	local mainTitle = ev.name or (cardDef and cardDef.name) or ev.text or ""
-	text(ribbon, tx, 38, rw - tx - 26, 36, mainTitle, if W < 800 then 22 else 29, c.white, "left", "display")
+	if ev.jackpot then
+		for reel=1,3 do
+			local cell=box(ribbon,tx+(reel-1)*36,38,31,34,c.accent,6)
+			local digit=text(cell,0,0,31,34,"7",26,c.deep,"center","display")
+			if not reduceMotion then
+				for step=1,4+reel*3 do
+					task.delay(step*0.047,function()
+						if not digit.Parent then return end
+						digit.Text=if step==4+reel*3 then "7" else tostring((step*3+reel)%10)
+					end)
+				end
+			end
+		end
+		text(ribbon,tx+116,38,rw-tx-132,36,"JACKPOT",26,c.white,"left","display")
+	else
+		text(ribbon, tx, 38, rw - tx - 26, 36, mainTitle, if W < 800 then 22 else 29, c.white, "left", "display")
+	end
 	local sub = eventSummary(ev)
 	if sub ~= mainTitle then
 		text(ribbon, tx, rh - 28, rw - tx - 26, 22, sub, 13, accent:Lerp(c.white, 0.55), "left", "bold")

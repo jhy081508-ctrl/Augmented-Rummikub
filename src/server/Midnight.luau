@@ -105,9 +105,9 @@ end
 function Midnight.heist(m: State.RoundState, p: State.RoundPlayer)
 	if p.combos.C045 and not p.roundUses.C045 then
 		State.recordUsed(p, "C045")
-		local removed = State.returnTiles(m, p, 3, "C045")
+		local removed = State.grantReturn(m, p, 3, "C045")
 		local converted = m.TilePool.jokerizeRandom(m.tiles, p.hand, 2, m.rng)
-		say(m, p, "C045", "손패 -" .. removed .. " · 조커 " .. #converted .. "장 · 전원 +3", "combo")
+		say(m, p, "C045", "반납권 +" .. removed .. " · 조커 " .. #converted .. "장 · 전원 +3", "combo")
 		sweep(m, p, "C045", 3, false)
 	end
 end
@@ -129,7 +129,7 @@ local function trick(m, p, q, a)
 		if #ours == 0 or #theirs == 0 then
 			return "두 사람 모두 일반 패가 필요해요."
 		end
-		if (id == "A113" or id == "A118") and not normal(m, p, a.tile) then
+		if not normal(m, p, a.tile) then
 			return "내 일반 패를 한 장 고르세요."
 		end
 		if id == "A118" then
@@ -148,10 +148,7 @@ local function trick(m, p, q, a)
 		if Midnight.block(m, q) then
 			return nil
 		end
-		local from = if id == "A115"
-			then highest(m, ours)
-			elseif id == "A116" then ours[State.rand(m, #ours)]
-			else a.tile
+		local from = a.tile
 		local other = if id == "A115" then highest(m, theirs) else theirs[State.rand(m, #theirs)]
 		local i, j = table.find(p.hand, from), table.find(q.hand, other)
 		if id == "A118" then
@@ -184,30 +181,23 @@ local function trick(m, p, q, a)
 end
 
 -- The reference tile stays in hand. Choose both physical IDs before moving either.
-local function magnet(m, p, reference)
+local function magnet(m, p, reference, payment)
 	if not normal(m, p, reference) then
 		return "기준으로 쓸 일반 패를 고르세요."
 	end
 	local kept = m.tiles[reference]
-	local give, found = {}, {}
-	for i, tid in ipairs(p.hand) do
-		if tid ~= reference and not m.tiles[tid].joker then
-			table.insert(give, i)
-		end
-	end
+	local found = {}
+	if payment == reference or not normal(m,p,payment) then return "반납할 다른 일반 패를 고르세요." end
 	for i, tid in ipairs(m.pile) do
 		local t = m.tiles[tid]
 		if not t.joker and t.n == kept.n and t.c ~= kept.c then
 			table.insert(found, i)
 		end
 	end
-	if #give == 0 then
-		return "반납할 다른 일반 패가 필요해요."
-	end
 	if #found == 0 then
 		return "더미에 맞는 짝이 없어요. 다른 패를 골라보세요."
 	end
-	local i, j = give[State.rand(m, #give)], found[State.rand(m, #found)]
+	local i, j = table.find(p.hand,payment), found[State.rand(m, #found)]
 	p.hand[i], m.pile[j] = m.pile[j], p.hand[i]
 	m.TilePool.shuffle(m.pile, m.rng)
 	say(m, p, "A051", "짝패 획득!", "luck")
@@ -257,7 +247,7 @@ function Midnight.cast(
 		p.returnStamp = true
 		say(m, p, id, "반송 대기 중")
 	elseif id == "A051" then
-		return magnet(m, p, a.tile)
+		return magnet(m, p, a.refTile, a.tile)
 	elseif id == "A055" then
 		return forge(m, p, opponent, a.tile)
 	elseif id == "A113" or id == "A114" or id == "A115" or id == "A116" or id == "A118" then
@@ -364,9 +354,10 @@ function Midnight.cast(
 		for _, q in ipairs(m.players) do
 			least = math.min(least, #q.hand)
 		end
-		if #p.hand - least < 5 or State.returnTiles(m, p, 1, id) == 0 then
+		if #p.hand - least < 5 then
 			return "손패 차이 5장과 일반 패 1장이 필요해요."
 		end
+		return State.returnChosen(m,p,{a.tile},1,id)
 	else
 		return "수동으로 쓸 수 없는 능력이에요."
 	end
@@ -376,7 +367,8 @@ end
 function Midnight.deal(m: State.RoundState, p: State.RoundPlayer)
 	if claim(m, p, "A131") then
 		local roll = State.rand(m, 10)
-		gold(m, p, "A131", if roll <= 5 then 1 elseif roll <= 9 then 3 else 6)
+		gold(m, p, "A131", if roll <= 5 then 2 elseif roll <= 9 then 4 else 7)
+		if roll<=5 then half(m,p,"A131") elseif roll==10 then State.grantReturn(m,p,1,"A131") end
 	end
 	if p.owned.A121 then
 		local hand = candidates(m, p)
@@ -399,7 +391,7 @@ function Midnight.beginTurn(m: State.RoundState, p: State.RoundPlayer)
 		end
 	end
 	if #p.hand - least >= 5 and claim(m, p, "A144") then
-		State.returnTiles(m, p, 2, "A144")
+		State.grantReturn(m, p, 2, "A144")
 		p.pendingFreeConvert += 1
 		say(m, p, "A144", "자유 변환권 +1", "convert")
 	end
@@ -422,8 +414,13 @@ function Midnight.pass(m: State.RoundState, p: State.RoundPlayer)
 			Attack.resolve(m, p.seat, State.getTarget(m, p.seat), 1, { sourceId = "A120", isSingleTarget = true })
 		end
 	end
+	if State.hasAugment(p,"A066") and not p.roundUses.A066 then
+		State.recordUsed(p,"A066")
+		half(m,p,"A066")
+	end
 	if claim(m, p, "A129") then
 		gold(m, p, "A129", 1)
+		if p.roundUses.A129==2 then State.grantReturn(m,p,1,"A129") end
 	end
 	if not p.guarding and claim(m, p, "A136") then
 		p.guarding = true
@@ -450,6 +447,7 @@ function Midnight.commit(m: State.RoundState, p: State.RoundPlayer, stats, extra
 	end
 	if stats.usedCount == 3 and claim(m, p, "A130") then
 		gold(m, p, "A130", 1)
+		if p.roundUses.A130==2 then half(m,p,"A130") end
 	end
 	if unique == 4 and claim(m, p, "A132") then
 		gold(m, p, "A132", 4)
@@ -461,8 +459,8 @@ function Midnight.commit(m: State.RoundState, p: State.RoundPlayer, stats, extra
 	if not extra and sevens >= 1 and p.combos.C046 and not p.roundUses.C046 then
 		State.recordUsed(p, "C046")
 		sweep(m, p, "C046", 7, true)
-		local removed = State.returnTiles(m, p, 2, "C046")
-		say(m, p, "C046", "전원 +7 · 손패 -" .. removed .. " · 자유 변환 +2", "combo")
+		local removed = State.grantReturn(m, p, 2, "C046")
+		say(m, p, "C046", "전원 +7 · 반납권 +" .. removed .. " · 자유 변환 +2", "combo")
 		p.pendingFreeConvert += 2
 	elseif p.owned.A139 and not p.combos.C046 and not p.roundUses.A139 and sevens > 0 then
 		p.sevens = math.min(2, p.sevens + sevens)
@@ -477,7 +475,7 @@ function Midnight.commit(m: State.RoundState, p: State.RoundPlayer, stats, extra
 	end
 	p.missStreak = 0
 	if lucky and claim(m, p, "A121") then
-		State.returnTiles(m, p, 2, "A121")
+		State.grantReturn(m, p, 2, "A121")
 	end
 	if stats.usedCount == 1 and claim(m, p, "A137") then
 		Attack.resolve(

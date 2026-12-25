@@ -152,7 +152,7 @@ function EffectQueue.onRoundStart(m:MatchState.RoundState)
 
 		-- C034 신성한 방벽: two tiles fewer.
 		if MatchState.hasCollab(p, "C034") then
-			MatchState.returnTiles(m, p, 2, "C034")
+			MatchState.grantReturn(m, p, 2, "C034")
 		end
 		Midnight.deal(m, p)
 	end
@@ -180,7 +180,7 @@ function EffectQueue.onBaseTurnStart(m:MatchState.RoundState, seat, now)
 	-- C037 광대의 신
 	if MatchState.hasCollab(p, "C037") then
 		jokerize(m, p, 1, "C037")
-		MatchState.returnTiles(m, p, 1, "C037")
+		MatchState.grantReturn(m, p, 1, "C037")
 	end
 
 	m.isExtraTurn = false
@@ -194,7 +194,7 @@ function EffectQueue.onExtraTurnStart(m:MatchState.RoundState, seat, now)
 	local p = m.players[seat]
 	-- C026 시간 폭주
 	if MatchState.hasCollab(p, "C026") then
-		MatchState.returnTiles(m, p, 2, "C026")
+		MatchState.grantReturn(m, p, 2, "C026")
 	end
 	m.isExtraTurn = true
 	m.turnStartTime = now
@@ -318,7 +318,7 @@ function EffectQueue.openTilePick(m:MatchState.RoundState, p, opts): (boolean, s
 		return false, "더미에 남은 타일이 없어요."
 	end
 
-	-- A104 예언자의 조커 (25%, round 2) / C044 전지전능의 눈 (always) / C041 완벽한 예지 (draws, round 3)
+	-- A104 예언자의 조커 (first ordinary reveal) / C044 전지전능의 눈 (always) / C041 완벽한 예지 (draws, round 3)
 	local hasJokerAlready = false
 	for _, tid in ipairs(picked) do
 		local t = m.tiles[tid]
@@ -335,7 +335,7 @@ function EffectQueue.openTilePick(m:MatchState.RoundState, p, opts): (boolean, s
 		elseif opts.source == "C041" and (p.roundUses.C041 or 0) < 3 then
 			MatchState.recordUsed(p, "C041")
 			triggered = "C041"
-		elseif MatchState.hasAugment(p, "A104") and (p.roundUses.A104 or 0) < 2 and MatchState.rand(m, 100) <= 25 then
+		elseif MatchState.hasAugment(p, "A104") and not p.roundUses.A104 then
 			MatchState.recordUsed(p, "A104")
 			triggered = "A104"
 		end
@@ -486,31 +486,9 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		end
 		MatchState.addEvent(m, "convert", { seat = seat, source = "A019", text = "만능 복제 완료" })
 	elseif id == "A057" then
-		if #p.hand <= 1 or #p.lastAttackAddedIds == 0 then
-			return "되돌릴 공격 타일이 없어요."
-		end
-		local handSet = {}
-		for _, hid in ipairs(p.hand) do handSet[hid] = true end
-		local candidates = {}
-		for _, aid in ipairs(p.lastAttackAddedIds) do
-			if handSet[aid] then
-				table.insert(candidates, aid)
-			end
-		end
-		if #candidates == 0 then
-			return "직전 공격으로 받은 타일이 손패에 없어요."
-		end
-		local maxReturn = math.min(2, #candidates, #p.hand - 1) -- preserve min 1 hand tile!
-		if maxReturn <= 0 then
-			return "손패 최소 1개는 유지해야 해요."
-		end
-		local toReturn = {}
-		for i = 1, maxReturn do
-			table.insert(toReturn, candidates[i])
-		end
-		m.TilePool.returnAndShuffle(m.pile, p.hand, toReturn, m.rng)
+		local err = MatchState.returnChosen(m,p,action.tiles,2,"A057",true)
+		if err then return err end
 		p.lastAttackAddedIds = {}
-		MatchState.addEvent(m, "effect", { seat = seat, source = "A057", text = "시간 역행 -" .. #toReturn .. "장" })
 	elseif id == "A063" then
 		local roll = MatchState.rand(m, 6)
 		if MatchState.hasCollab(p, "C027") then
@@ -523,19 +501,7 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 			MatchState.emitAugment(m, "luck", "C015", { seat = seat, text = "무조건 6! 자유 변환권 +1" })
 		end
 		if roll == 1 then
-			-- Draw 1 normal tile if available.
-			if #m.pile > 0 then
-				local found = nil
-				for i = #m.pile, 1, -1 do
-					local t = m.tiles[m.pile[i]]
-					if not t.joker and t.n ~= 0 then
-						found = table.remove(m.pile, i)
-						break
-					end
-				end
-				if not found then found = table.remove(m.pile) end
-				table.insert(p.hand, found)
-			end
+			p.pendingHalfConvert += 1
 		elseif roll <= 3 then
 			jokerize(m, p, 1, "A063")
 		elseif roll <= 5 then
@@ -544,27 +510,22 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 			jokerize(m, p, 2, "A063")
 		end
 		if MatchState.hasCollab(p, "C027") then
-			MatchState.returnTiles(m, p, 2, "C027")
+			MatchState.grantReturn(m, p, 2, "C027")
 		end
 		MatchState.addEvent(m, "luck", { seat = seat, source = "A063", text = "신의 주사위: " .. roll })
 	elseif id == "A064" then
-		local bonus = if MatchState.hasAugment(p, "A066") then p.gamblerBonus else 0
+		local bonus = if MatchState.hasAugment(p, "A066") then 15 else 0
 		local chance = math.min(100, 50 + bonus)
 		local casino = MatchState.hasCollab(p, "C027")
 		local win = casino or MatchState.rand(m, 100) <= chance
 		if win then
 			jokerize(m, p, 2, "A064")
-			p.gamblerBonus = 0
 			MatchState.addEvent(m, "luck", { seat = seat, source = "A064", text = "더블 성공!" })
 			if casino then
-				MatchState.returnTiles(m, p, 2, "C027")
+				MatchState.grantReturn(m, p, 2, "C027")
 			end
 		else
-			penaltySelfDraw(m, p, 2, "A064")
-			if MatchState.hasAugment(p, "A066") then
-				p.gamblerBonus = math.min(20, p.gamblerBonus + 10)
-				MatchState.emitAugment(m, "luck", "A066", { seat = seat, text = "다음 확률 +" .. p.gamblerBonus .. "%p" })
-			end
+			penaltySelfDraw(m, p, 1, "A064")
 		end
 	elseif id == "A065" then
 		local luckySeat = MatchState.rand(m, #m.players)
@@ -575,18 +536,13 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		end
 		MatchState.addEvent(m, "luck", { seat = luckySeat, source = "A065", text = "복불복 폭탄!" })
 	elseif id == "A069" then
-		local bonus = if MatchState.hasAugment(p, "A066") then p.gamblerBonus else 0
+		local bonus = if MatchState.hasAugment(p, "A066") then 15 else 0
 		local chance = math.min(100, 50 + bonus)
 		if MatchState.rand(m, 100) <= chance then
 			p.pendingFreeConvert += 3
-			p.gamblerBonus = 0
 			MatchState.addEvent(m, "convert", { seat = seat, source = "A069", text = "올인 성공! 변환권 +3" })
 		else
-			penaltySelfDraw(m, p, 3, "A069")
-			if MatchState.hasAugment(p, "A066") then
-				p.gamblerBonus = math.min(20, p.gamblerBonus + 10)
-				MatchState.emitAugment(m, "luck", "A066", { seat = seat, text = "다음 확률 +" .. p.gamblerBonus .. "%p" })
-			end
+			penaltySelfDraw(m, p, 2, "A069")
 		end
 	elseif id == "A070" then
 		local roll = MatchState.rand(m, 6)
@@ -893,8 +849,8 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		end
 	end
 	-- A006 폭탄 공장
-	if MatchState.hasAugment(p, "A006") and p.bombFactoryAcc >= 10 then
-		p.bombFactoryAcc -= 10
+	if MatchState.hasAugment(p, "A006") and p.bombFactoryAcc >= 7 then
+		p.bombFactoryAcc -= 7
 		markR1(m, p)
 		if targetSeat then
 			AttackResolver.resolve(m, seat, targetSeat, 3, {
@@ -954,11 +910,11 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		end
 	end
 	-- A099 콤보 마스터
-	if MatchState.hasAugment(p, "A099") and stats.newNormalMelds >= 3 and (p.roundUses.A099 or 0) < 1 then
+	if MatchState.hasAugment(p, "A099") and stats.newNormalMelds >= 2 and (p.roundUses.A099 or 0) < 1 then
 		MatchState.recordUsed(p, "A099")
 		markR1(m, p)
 		for _, os in ipairs(opps) do
-			AttackResolver.resolve(m, seat, os, 2, {
+			AttackResolver.resolve(m, seat, os, if stats.newNormalMelds >= 3 then 4 else 2, {
 				sourceId = "A099", fromCommit = true, isSingleTarget = false, allowEcho = false,
 			})
 		end
@@ -1034,7 +990,12 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 	end
 	-- A026 황금 타일
 	if MatchState.hasAugment(p, "A026") and stats.hasPure4Color then
-		gainGold(m, p, 3, "A026")
+		gainGold(m, p, 4, "A026")
+		if not p.roundUses.A026 then
+			MatchState.recordUsed(p,"A026")
+			p.pendingFreeConvert += 1
+			MatchState.emitAugment(m,"convert","A026",{seat=seat,text="네 색 완성 · 자유 변환 +1"})
+		end
 		markR1(m, p)
 	end
 	-- A028 장인 보너스
@@ -1072,20 +1033,33 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		p.pendingHalfConvert += 1
 		MatchState.emitAugment(m, "convert", "A058", { seat = seat, text = "반자유 변환권 +1" })
 	end
-	-- A061 행운의 동전
-	if MatchState.hasAugment(p, "A061") and not isExtraTurn and stats.usedCount >= 3 then
-		if MatchState.rand(m, 2) == 1 then
-			gainGold(m, p, 2, "A061")
-			markR1(m, p)
+	-- A061: either outcome helps, with a single conversion per round.
+	if MatchState.hasAugment(p,"A061") and not isExtraTurn and stats.usedCount>=3 then
+		if not p.roundUses.A061 and MatchState.rand(m,2)==2 then
+			MatchState.recordUsed(p,"A061")
+			p.pendingHalfConvert+=1
+			MatchState.emitAugment(m,"convert","A061",{seat=seat,text="뒷면 · 반자유 변환 +1"})
+		else
+			gainGold(m,p,2,"A061")
 		end
+		markR1(m,p)
 	end
-	-- A067 잭팟
-	if MatchState.hasAugment(p, "A067") and stats.maxPureRun >= 5 and (p.roundUses.A067 or 0) < 1 then
-		if MatchState.rand(m, 100) <= 20 then
-			MatchState.recordUsed(p, "A067")
-			gainGold(m, p, 8, "A067")
-			markR1(m, p)
+	if MatchState.hasAugment(p,"A067") and not isExtraTurn and stats.usedCount>=3 and not p.roundUses.A067 then
+		p.jackpotRolls += 1
+		local odds = ({25,50,100})[p.jackpotRolls]
+		if stats.maxPureRun>=5 or odds==100 or MatchState.rand(m,100)<=odds then
+			MatchState.recordUsed(p,"A067")
+			local gold = MatchState.addGold(m,p,5)
+			p.pendingFreeConvert+=1
+			local credits = MatchState.grantReturn(m,p,1,"A067",true)
+			local msg = "+"..gold.."G · 자유 변환 +1"..(if credits>0 then " · 반납 +1" else "")
+			MatchState.emitAugment(m,"luck","A067",{seat=seat,jackpot=true,name="777  JACKPOT",text=msg})
+			MatchState.logHistory(m,seat.."번 잭팟 "..msg)
+		else
+			local gold = MatchState.addGold(m,p,1)
+			MatchState.emitAugment(m,"luck","A067",{seat=seat,text="+"..gold.."G · 다음 당첨 "..(odds*2).."%"})
 		end
+		markR1(m,p)
 	end
 	-- A080 창조신
 	if MatchState.hasAugment(p, "A080") and stats.hasPure4Color and (p.roundUses.A080 or 0) < 1 then
@@ -1100,8 +1074,9 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		markR1(m, p)
 	end
 	-- A097 완벽주의자
-	if MatchState.hasAugment(p, "A097") and not isExtraTurn and stats.usedCount >= 6 and (p.roundUses.A097 or 0) < 1 then
+	if MatchState.hasAugment(p, "A097") and not isExtraTurn and stats.usedCount >= 5 and (p.roundUses.A097 or 0) < 1 then
 		MatchState.recordUsed(p, "A097")
+		if stats.usedCount >= 6 then MatchState.grantReturn(m,p,1,"A097") end
 		p.pendingFreeConvert += 1
 		markR1(m, p)
 		MatchState.addEvent(m, "convert", { seat = seat, source = "A097", text = "완벽주의자 변환권 +1" })

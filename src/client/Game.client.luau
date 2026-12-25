@@ -54,6 +54,22 @@ gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.DisplayOrder = 3
 gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
+-- Put the clock and menu in the actual free part of Roblox's system row.
+-- The game board keeps the whole safe play area, even on notched phones.
+local hud
+if touch then
+	local top = Instance.new("ScreenGui")
+	top.Name = "ChaosControls"
+	top.ResetOnSpawn = false
+	top.ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets
+	top.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None
+	top.DisplayOrder = 4
+	top.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	hud = box(top,0,0,1,1,nil)
+	hud.Size = UDim2.fromScale(1,1)
+	top.Parent = gui.Parent
+end
+
 local backdrop = box(gui, 0, 0, 1, 1, c.bg)
 backdrop.Size = UDim2.fromScale(1, 1)
 if touch then
@@ -828,8 +844,9 @@ local function screenFlash(tint, punch)
 end
 
 local function eventBurstLabel(ev)
+	if ev.jackpot then return "777!" end
 	if ev.kind == "attack" then
-		return "+" .. tostring(ev.amount or 0) .. "장!"
+		return (if ev.duplicate then "중복패 +" else "+") .. tostring(ev.amount or 0) .. "장!"
 	elseif ev.kind == "block" then
 		return if ev.name then ev.name else "방어!"
 	elseif ev.kind == "reflect" then
@@ -876,7 +893,7 @@ local function dispatchEvent(ev, headline)
 	local who = if p then p.name else ""
 	local tint = eventTint(ev)
 	local isAugment = ev.source and (string.sub(ev.source, 1, 1) == "A" or string.sub(ev.source, 1, 1) == "C")
-	local isBig = ev.kind == "round_win" or ev.kind == "match_win" or (ev.tier or 0) >= 4
+	local isBig = ev.jackpot or ev.kind == "round_win" or ev.kind == "match_win" or (ev.tier or 0) >= 4
 
 	if ev.source and (ev.seat == s.seat or ev.from == s.seat) then
 		recentTriggered[ev.source] = os.clock() + 2.2
@@ -884,7 +901,7 @@ local function dispatchEvent(ev, headline)
 
 	if ev.kind == "match_win" or ev.kind == "round_win" then
 		Audio.play("victory")
-	elseif headline then
+	elseif headline or ev.jackpot then
 		Audio.play("combo")
 	elseif (ev.tier or 0) >= 4 and isAugment and not ev.isCollab then
 		Audio.play("transcendent")
@@ -1014,7 +1031,63 @@ local function formatMMSS(sec)
 	return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
 end
 
+local function phoneControls()
+	if not hud or not s then return end
+	hud:ClearAllChildren()
+	timer,roundTimer,bar=nil,nil,nil
+	local size = hud.AbsoluteSize
+	local wide = size.X>=370
+	local width = math.max(1,math.min(490,size.X-6))
+	local height = math.max(1,math.min(44,size.Y-4))
+	local row=box(hud,size.X-width-3,(size.Y-height)*0.5,width,height,nil)
+	local menuW=math.min(66,math.floor(width*0.41))
+	local menuX=width-menuW
+	btn(row,menuX,0,menuW,height,"메뉴","secondary",function() show("mobileMenu") end,15)
+	if s.phase=="lobby" then
+		if width>=140 then
+			btn(row,menuX-72,0,66,height,"도감","quiet",function() openRecipes() end,14)
+		end
+		if wide then
+			btn(row,menuX-144,0,66,height,"규칙","quiet",function() show("help") end,14)
+			btn(row,menuX-216,0,66,height,"설정","quiet",function() show("settings") end,14)
+		end
+		return
+	end
+	local left=math.max(1,menuX-6)
+	if wide then
+		left-=76
+		btn(row,left,0,70,height,if s.seat==0 then "나가기" else "표현","rune",function()
+			if s.seat==0 then send("roomLeave") else show("emotes") end
+		end,15)
+	end
+	local cw=math.min(left,if wide then 255 else 158)
+	local panel=box(row,left-cw,0,cw,height,c.deep,12)
+	panel.BackgroundTransparency=0.13
+	local turn=s.phase=="turn"
+	local active=s.players[s.active]
+	local title=if turn then (if myTurn() then "내 차례" elseif wide and active then active.name else "상대")
+		elseif s.phase=="draft1" then "선택 1/2" elseif s.phase=="draft2" then "선택 2/2"
+		elseif s.phase=="shop" then "상점" elseif s.phase=="over" then "종료" else "선택"
+	local timeW=math.min(cw,if wide then 66 else 44)
+	local x=if wide and turn then 86 else 4
+	if wide and turn then
+		text(panel,4,0,34,height-4,"판 "..s.round,13,c.white,"center")
+		roundTimer=text(panel,38,0,48,height-4,"8:00",14,c.sub,"center","display")
+	end
+	if cw-timeW-x>20 then
+		text(panel,x,0,cw-timeW-x,height-4,title,if wide then 15 else 12,if myTurn() then c.accent else c.white,"center")
+	end
+	timer=text(panel,cw-timeW,0,timeW,height-4,"",if wide then 21 else 16,c.accent,"center","display")
+	barWidth=math.max(1,cw-14)
+	bar=box(panel,7,height-5,barWidth,3,c.accent,2)
+	clock()
+end
+
 local function header()
+	if hud then
+		phoneControls()
+		return
+	end
 	local inner = W - P * 2
 	if s.phase == "lobby" then
 		K.logo(page, P, 9)
@@ -1063,15 +1136,7 @@ local function header()
 	text(page, ax, 11, tw, 42, name, if port then 14 else 17, if myTurn() then c.accent else c.sub, "right")
 	timer = text(page, ax + tw + 4, 7, 64, 49, "", 25, c.accent, "center", "display")
 
-	if touch then
-		local bw=if port then 98 else 126
-		local bx=W-P-bw*3-16
-		btn(page,bx,5,bw,52,if s.seat==0 then "나가기" else "표현","rune",function() if s.seat==0 then send("roomLeave") else show("emotes") end end,17)
-		btn(page,bx+bw+8,5,bw,52,if s.lab then "관리자" else "도감","quiet",function()
-			if s.lab then show("lab") else openRecipes() end
-		end,17)
-		btn(page,bx+(bw+8)*2,5,bw,52,"메뉴","secondary",function() show("mobileMenu") end,17)
-	else
+	do
 		local bw = if port then 55 else 84
 		local bx = W - P - bw * 5 - 24
 		btn(page,bx,11,bw,42,if s.seat==0 then "나가기" else "표현","rune",function() if s.seat==0 then send("roomLeave") else show("emotes") end end,14)
@@ -1090,7 +1155,7 @@ end
 local function scores()
 	scoreRects = {}
 	if touch then
-		if boardFocus then return 76 end
+		if boardFocus then return 6 end
 		return Mobile.scores(page,s,W,P,targetVP(),scoreRects,function(i) send("target",{target=i}) end,openBuild)
 	end
 	local columns = if port then 2 else #s.players
@@ -1257,11 +1322,13 @@ local function scenery()
 			NumberSequenceKeypoint.new(1, if port then 0 else 0.86),
 		})
 		g.Parent = shade
-		box(page, 0, 0, W, 66, c.bg).BackgroundTransparency = if touch then 0.55 else 0.13
-		box(page, 0, 65, W, 1, c.accent).BackgroundTransparency = 0.52
+		if not touch then
+			box(page, 0, 0, W, 66, c.bg).BackgroundTransparency = 0.13
+			box(page, 0, 65, W, 1, c.accent).BackgroundTransparency = 0.52
+		end
 	else
 		img.ImageTransparency = if s.phase == "turn" then 0.92 else 0.78
-		box(page, 0, 0, W, 68, c.bg).BackgroundTransparency = 0.15
+		if not touch then box(page, 0, 0, W, 68, c.bg).BackgroundTransparency = 0.15 end
 	end
 end
 
@@ -1270,10 +1337,11 @@ local function lobby()
 	local admin = s.profile and s.profile.admin
 	local dockH = if port then 366 elseif touch then 174 else 192
 	local dockY = H - dockH - P
-	local heroH = dockY - 72
+	local heroTop = if touch then 4 else 72
+	local heroH = dockY - heroTop
 	local left = P + (if port then 18 else 38)
 	local titleSize = if port then 64 else math.clamp(math.floor(heroH * 0.235), 67, 107)
-	local titleY = if port then dockY - 220 else 72 + math.max(18, math.floor((heroH - titleSize * 2 - 121) / 2))
+	local titleY = if port then dockY - 220 else heroTop + math.max(18, math.floor((heroH - titleSize * 2 - 121) / 2))
 	local heroW = if port then 400 else 550
 	text(page, left + 3, titleY, heroW, 26, "M I D N I G H T    /    0 1", 15, c.accent, "left", "display")
 	for i, word in ipairs({ "RUMMY", "CHAOS" }) do
@@ -1670,6 +1738,7 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 	end
 end
 
+local startCast
 local function rack(parent, x, y, w, h, check, selection)
 	local v = box(parent, x, y, w, h, c.base, 18)
 	rackBox = v
@@ -1686,7 +1755,13 @@ local function rack(parent, x, y, w, h, check, selection)
 	if extraInfo == "" then
 		extraInfo = if selection > 0 then selection .. "장 선택 · 테이블로 드래그" elseif #me.names > 0 then table.concat(me.names, " · ") elseif touch then "증강 "..#me.build.."개" else "증강 " .. #me.build .. "개 · 타일을 선택해 이동"
 	end
-	text(v, 150, 5, w - 410, 34, extraInfo, if touch then 16 else 13, c.accent)
+	local infoX = 150
+	if (s.pendingReturn or 0)>0 then
+		btn(v,145,2,128,40,"선택 반납 "..s.pendingReturn,"primary",if canPlan() and not s.retryActive and #s.hand>1 then function() startCast(nil,"return") end else nil,16)
+		infoX = 282
+	end
+	if s.jackpotChance and not next(recent) and selection==0 then extraInfo = "잭팟 "..s.jackpotChance.."%  ·  "..extraInfo end
+	text(v,infoX,5,w-infoX-248,34,extraInfo,if touch then 16 else 13,c.accent)
 	local sw = if port then 96 else 108
 	for j, mode in ipairs({ "색상순", "숫자순" }) do
 		local chosenMode = (j == 2) == byNumber and not next(recent)
@@ -1752,7 +1827,7 @@ redrawBoard = function()
 	end
 	local ah = if touch then (if port then 66 else 62) elseif compact then 46 else 54
 	local footer = if port and me then 2 * ah + 10 else ah
-	local bottom = H - (if compact then 10 else 14) - footer
+	local bottom = H - (if touch and not port then 24 elseif compact then 10 else 14) - footer
 	local rackH = if touch and me then (if port then (if H>=1100 then 278 else 256) else 158) elseif port then 200 elseif compact then 110 else 136
 	local ry = bottom - 10 - rackH
 	local h = ry - top - 10
@@ -1994,7 +2069,7 @@ local function market()
 		return
 	end
 	local doneCnt, totalCnt = readyCount()
-	local y = if s.phase == "draft1" or s.phase == "draft2" then 80 else resultRows(78, if compact then 56 else 64)
+	local y = if s.phase == "draft1" or s.phase == "draft2" then (if touch then 8 else 80) else resultRows(if touch then 8 else 78, if compact then 56 else 64)
 	if not me or me.ready then
 		local start = y + 26
 		if s.phase == "shop" and me and not s.canShop then
@@ -2185,7 +2260,7 @@ if touch then
 	table.insert(tips,2,{"화면 확대","테이블의 확대를 누르면 타일이 커집니다. 원래대로를 누르면 점수판으로 돌아갑니다. 상대를 한 번 탭하면 표적이 되고 다시 탭하면 증강이 보입니다."})
 end
 
-local function startCast(id, mode)
+startCast = function(id, mode)
 	Audio.play("click")
 	skill = id
 	castMode = mode
@@ -2320,13 +2395,16 @@ end
 
 local function castView(v, w, h)
 	local card = if skill then C.byId[skill] else nil
-	local kind = if castMode == "free" then "manual_free"
+	local returning = castMode=="return"
+	local kind = if returning then "return" elseif castMode == "free" then "manual_free"
 		elseif castMode == "half" then "manual_half"
 		else (card and card.kind)
 
 	local heading, subDesc
 	if card then
 		heading, subDesc = card.name, card.desc
+	elseif returning then
+		heading, subDesc = "선택 반납권  ×  "..s.pendingReturn, "더미에 돌려보낼 일반 패를 고르세요. 한 장은 남겨야 하며 반납권은 이번 판에만 쓸 수 있어요."
 	elseif castMode == "free" then
 		heading, subDesc = "자유 변환권", "손패 일반 타일 1개의 숫자와 색을 모두 변경 (내 턴 아니어도 사용 가능)"
 	elseif castMode == "half" then
@@ -2337,7 +2415,9 @@ local function castView(v, w, h)
 	text(v, 22, 74, w - 44, 30, heading, 22, c.accent)
 	text(v, 22, 106, w - 44, 36, subDesc, 14, c.sub, nil, "regular", true)
 
-	local maxTilePick = if kind == "manual_exchange" or kind == "manual_twin" or kind == "manual_omni_copy" then 2
+	local partial = returning or skill=="A057"
+	local maxTilePick = if partial then math.min(#s.hand-1,if returning then s.pendingReturn else 2)
+		elseif kind == "manual_exchange" or kind == "manual_twin" or kind == "manual_omni_copy" then 2
 		elseif kind == "manual_color3" or kind == "manual_num3" then 3
 		elseif kind == "manual_color" or kind == "manual_delta" or kind == "manual_half" or kind == "manual_free"
 			or kind == "manual_joker_copy" or kind == "manual_scry_swap" or kind == "manual_scry_color"
@@ -2347,7 +2427,7 @@ local function castView(v, w, h)
 	local needsNum = kind == "manual_num3" or kind == "manual_free" or kind == "manual_half" or kind == "manual_twin"
 	local needsDelta = kind == "manual_delta"
 	local needsTarget = kind == "manual_target" or kind=="manual_trade"
-	local needsRef = kind == "manual_omni_copy"
+	local needsRef = kind == "manual_omni_copy" or skill=="A051"
 
 	if needsTarget then
 		local tw = (w - 44 - 10 * math.max(0, #s.players - 2)) / math.max(1, #s.players - 1)
@@ -2363,16 +2443,24 @@ local function castView(v, w, h)
 			end
 		end
 	end
-	if maxTilePick > 0 then
+	if maxTilePick > 0 or partial then
 		local offset = if needsTarget then 132 else 0
-		text(v, 22, 146+offset, w - 44, 22, (if needsRef then "기준 타일 1개 + 대상 2개 선택" elseif skill=="A051" then "기준 패 1장 선택 · 다른 일반 패 1장이 무작위로 반납됩니다" else "일반 손패 " .. maxTilePick .. "개 선택"), 13, c.gold)
-		local cols = math.max(1, math.floor((w - 58) / 58))
-		local handArea = K.scroll(v, 22, 170+offset, w - 44, 120, math.ceil(#s.hand / cols) * 72 + 4, positions, "castHand")
-		for i, id in ipairs(s.hand) do
+		text(v, 22, 146+offset, w - 44, 22, (if skill=="A051" then "먼저 남길 기준 패, 그다음 반납할 패를 고르세요" elseif needsRef then "기준 타일 1개 + 대상 2개 선택" elseif partial then "반납할 패 선택  ·  "..#chosenTiles.." / "..math.max(0,maxTilePick) else "일반 손패 " .. maxTilePick .. "개 선택"), 13, c.gold)
+		local candidates = {}
+		for _,id in ipairs(s.hand) do
+			if not Rules.isJokerTile(tiles[id]) and (skill~="A057" or table.find(s.lastHit or {},id)) then
+				table.insert(candidates,id)
+			end
+		end
+		local large = partial or needsTarget or skill=="A051" or skill=="A143"
+		local dx,dy = if large then 78 else 58, if large then 94 else 72
+		local cols = math.max(1,math.floor((w-58)/dx))
+		local handArea = K.scroll(v,22,170+offset,w-44,if large then h-258-offset else 120,math.ceil(#candidates/cols)*dy+4,positions,"castHand")
+		if #candidates==0 then text(handArea,0,8,w-48,40,"선택할 수 있는 일반 패가 없어요",16,c.sub,"center") end
+		for i,id in ipairs(candidates) do
 			local t = tiles[id]
-			if not Rules.isJokerTile(t) then
-				local isChosen = table.find(chosenTiles, id) ~= nil or refTile == id
-				K.tile(handArea, 4 + (i - 1) % cols * 58, 6 + math.floor((i - 1) / cols) * 72, 50, 62, t, function()
+			local isChosen = table.find(chosenTiles,id) ~= nil or refTile==id
+			local tile = K.tile(handArea,4+(i-1)%cols*dx,6+math.floor((i-1)/cols)*dy,dx-8,dy-10,t,function()
 					if needsRef and not refTile then
 						Audio.play("tileSelect")
 						refTile = id
@@ -2385,6 +2473,9 @@ local function castView(v, w, h)
 						togglePickTile(id, maxTilePick)
 					end
 				end, isChosen, refTile == id)
+			if skill=="A051" and isChosen then
+				local badge=box(tile,6,dy-32,dx-20,21,if refTile==id then c.accent else c.danger,5)
+				text(badge,0,0,dx-20,21,if refTile==id then "기준" else "반납",14,c.deep,"center")
 			end
 		end
 	end
@@ -2441,14 +2532,18 @@ local function castView(v, w, h)
 	elseif picked and kind == "manual_color" then
 		unchanged = color == picked.c
 	end
-	local readyCast = canUseManual() and not unchanged and (not needsTarget or target ~= nil)
-		and (maxTilePick == 0 or #chosenTiles == maxTilePick)
+	local readyCast = (if returning then canPlan() and not s.retryActive else canUseManual()) and not unchanged and (not needsTarget or target ~= nil)
+		and (if partial then #chosenTiles>0 and #chosenTiles<=maxTilePick else maxTilePick == 0 or #chosenTiles == maxTilePick)
 		and (not needsRef or refTile ~= nil)
 
 	btn(v, 22, h - 74, 150, 50, "뒤로", "quiet", function() Audio.play("click"); show("skills") end, 16)
-	btn(v, 186, h - 74, w - 208, 50, if readyCast then "능력 사용" else "선택 완료 필요", "ability", if readyCast then function()
+	btn(v, 186, h - 74, w - 208, 50, if readyCast and partial then #chosenTiles.."장 반납" elseif readyCast then "능력 사용" else "선택 완료 필요", "ability", if readyCast then function()
 		local payload = {}
-		if castMode then
+		if returning then
+			send("returnChosen",{tiles=chosenTiles})
+			show(nil)
+			Audio.play("tilePlace")
+		elseif castMode then
 			payload.mode = castMode
 			payload.tile = chosenTiles[1]
 			if castMode == "free" then
@@ -2508,7 +2603,7 @@ show = function(which)
 	btn(v, w - 118, 13, 97, 42, "닫기", "secondary", function() Audio.play("click"); show(nil) end, 16)
 	box(v, 22, 65, w - 44, 1, c.edge)
 	if which=="mobileMenu" then
-		Mobile.menu(v,w,h,s,show,lounge.open,openRecipes)
+		Mobile.menu(v,w,h,s,show,lounge.open,openRecipes,function() show(nil) send("roomLeave") end)
 	elseif which == "closet" then
 		lounge.closet(v,w,h,s)
 	elseif which == "lab" then
@@ -2570,7 +2665,7 @@ clock = function()
 		dialogTimer.TextColor3 = tint
 	end
 	bar.BackgroundColor3 = tint
-	bar.Size = UDim2.fromOffset(math.clamp(remaining / duration, 0, 1) * barWidth, 5)
+	bar.Size = UDim2.fromOffset(math.clamp(remaining / duration, 0, 1) * barWidth, if touch then 3 else 5)
 
 	local urgent = myTurn() or ((s.phase == "draft1" or s.phase == "draft2" or s.phase == "round_draft" or s.phase == "shop") and me and not me.ready)
 	if urgent and secInt >= 1 and secInt <= 5 then
@@ -2629,6 +2724,7 @@ end
 
 measure()
 backdrop:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
+if hud then hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(phoneControls) end
 
 remote.OnClientEvent:Connect(function(update)
 	local prevPhase = s and s.phase
@@ -2707,7 +2803,7 @@ remote.OnClientEvent:Connect(function(update)
 			end
 			if changed[refTile] then refTile = nil end
 		end
-		if modal == "cast" and (not canUseManual() or (not castMode and s.used[skill])) then
+		if modal == "cast" and (if castMode=="return" then not canPlan() or s.pendingReturn==0 else not canUseManual() or (not castMode and s.used[skill])) then
 			modal = nil
 		end
 		-- Reset draft after OUR own turn finishes; otherwise keep off-turn planning alive!

@@ -258,9 +258,28 @@ advance(3)
 advance(3)
 vfxLayer:ClearAllChildren()
 capture("turn")
+do
+	local before = s.pendingReturn
+	s.pendingReturn=2
+	redrawBoard()
+	click(page,"선택 반납 2")
+	assert(castMode=="return")
+	local id
+	for _,tid in ipairs(s.hand) do if not tiles[tid].joker then id=tid break end end
+	togglePickTile(id,2)
+	click(popup,"1장 반납")
+	local req=requests[#requests]
+	assert(req.op=="returnChosen" and req.tiles[1]==id and #req.tiles==1)
+	s.pendingReturn=before
+	redrawBoard()
+end
 if touch then
 	assert(gui.Parent.ScreenOrientation == "Sensor" and services.GuiService.TouchControlsEnabled == false)
-	click(page, "메뉴")
+	assert(hud and hud.Parent.ScreenInsets == Enum.ScreenInsets.TopbarSafeInsets and scoreRects[1].y==6)
+	hud.AbsoluteSize = Vector2.new(if port then 162 else 510,58)
+	phoneControls()
+	assert(timer.AbsoluteSize and barWidth>0)
+	click(hud, "메뉴")
 	assert(modal == "mobileMenu")
 	show(nil)
 	click(page, "확대")
