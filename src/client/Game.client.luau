@@ -39,6 +39,8 @@ local underlay = Instance.new("ScreenGui")
 underlay.Name = "ChaosBackground"
 underlay.ResetOnSpawn = false
 underlay.ScreenInsets = Enum.ScreenInsets.None
+underlay.ClipToDeviceSafeArea = false
+underlay.SafeAreaCompatibility = Enum.SafeAreaCompatibility.None
 underlay.DisplayOrder = 1
 local wash = box(underlay, 0, 0, 1, 1, c.bg)
 wash.Size = UDim2.fromScale(1, 1)
@@ -54,6 +56,10 @@ gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local backdrop = box(gui, 0, 0, 1, 1, c.bg)
 backdrop.Size = UDim2.fromScale(1, 1)
+if touch then
+	backdrop.BackgroundTransparency = 1
+	K.grad(wash, hex("153C46"), hex("06111E"), 63)
+end
 K.grad(backdrop, hex("153C46"), hex("06111E"), 63)
 
 local root = box(backdrop, 0, 0, 1, 1, nil)
@@ -92,6 +98,7 @@ local modal, inspect, skill, castMode = nil, nil, nil, nil
 local chosenTiles, refTile, color, number, delta, target = {}, nil, 1, 1, 1, nil
 local pendingReplace = nil
 local focusRecipe, filter = nil, 0
+local recent, arrival, placement = {}, 0, nil
 local note, byNumber, animate = "", false, false
 local reduceMotion = game:GetService("GuiService").ReducedMotionEnabled
 local nonceSeq = 0
@@ -266,13 +273,14 @@ local function reconcileDraft(newBoard, newHand, boardChanged)
 end
 
 local function remember()
-	table.insert(saved, Rules.copyBoard(draft))
+	table.insert(saved, {board=Rules.copyBoard(draft), edited=hasLocalDraft})
 	if #saved > 32 then
 		table.remove(saved, 1)
 	end
 end
 
 local function refresh(message)
+	placement = nil
 	note = message or ""
 	redrawBoard()
 end
@@ -280,11 +288,25 @@ end
 local function undo()
 	if not canPlan() then return end
 	if #saved > 0 then
-		draft = table.remove(saved)
+		local entry = table.remove(saved)
+		draft, hasLocalDraft = entry.board, entry.edited
 	end
 	selected = {}
 	Audio.play("click")
 	refresh()
+end
+
+local selectionSeq = 0
+local function mark(id)
+	selectionSeq += 1
+	selected[id] = selectionSeq
+end
+
+local function selectionList()
+	local ids = {}
+	for id in pairs(selected) do table.insert(ids,id) end
+	table.sort(ids,function(a,b) return selected[a] < selected[b] end)
+	return ids
 end
 
 local function toggle(id)
@@ -294,13 +316,14 @@ local function toggle(id)
 	if selected[id] then
 		selected[id] = nil
 	else
-		selected[id] = true
+		mark(id)
 	end
 	Audio.play("tileSelect")
 	refresh()
 end
 
 local function clearDragVisuals(ps)
+	if ps and ps.insertLine then ps.insertLine:Destroy() end
 	local targetPs = ps
 	if targetPs then
 		if targetPs.ghost and targetPs.ghost.Parent then targetPs.ghost:Destroy() end
@@ -401,19 +424,12 @@ local function moveIds(idsToMove, dest, insertIdx, successMsg)
 end
 
 local function move(dest)
-	local list = {}
-	for id in pairs(selected) do
-		table.insert(list, id)
-	end
-	table.sort(list)
-	return moveIds(list, dest)
+	return moveIds(selectionList(), dest)
 end
 
 local function splitOrPeel()
 	if not canPlan() then return end
-	local selList = {}
-	for id in pairs(selected) do table.insert(selList, id) end
-	table.sort(selList)
+	local selList = selectionList()
 	if #selList == 0 then
 		Audio.play("error")
 		refresh("떼어내거나 쪼갤 타일을 먼저 선택하세요.")
@@ -424,7 +440,7 @@ local function splitOrPeel()
 		for idx, g in ipairs(draft) do
 			local posIdx = table.find(g.ids, tid)
 			if posIdx then
-				if #g.ids >= 4 and posIdx >= 2 and posIdx <= #g.ids - 1 then
+				if posIdx >= 2 then
 					local leftIds, rightIds = {}, {}
 					for j = 1, posIdx - 1 do table.insert(leftIds, g.ids[j]) end
 					for j = posIdx, #g.ids do table.insert(rightIds, g.ids[j]) end
@@ -562,6 +578,9 @@ local function buildDragGhost(ps)
 	plbl.Active = false
 	plbl.ZIndex = 55
 
+	ps.insertLine = box(dragLayer,0,0,4,32,c.accent,2)
+	ps.insertLine.Visible = false
+	ps.insertLine.ZIndex = 45
 	ps.ghost = ghost
 	ps.dropHighlight = hl
 	ps.dropPill = pill
@@ -580,6 +599,16 @@ local function updateDragVisuals(ps, screenPos)
 	ps.ghost.Position = UDim2.fromOffset(math.clamp(px-22,0,math.max(0,dragLayer.AbsoluteSize.X-70)),math.max(0,py-shift))
 	local hit = hitTestDrop(screenPos, ps)
 	ps.target = hit
+	ps.insertLine.Visible = false
+	if hit and hit.kind=="group" then
+		local frames = groupRects[hit.idx].tileFrames
+		local before = frames[hit.insertIdx]
+		local edge = (before or frames[#frames]).frame
+		local offset = if before then -3 else edge.AbsoluteSize.X
+		ps.insertLine.Position = UDim2.fromOffset(edge.AbsolutePosition.X-origin.X+offset,edge.AbsolutePosition.Y-origin.Y)
+		ps.insertLine.Size = UDim2.fromOffset(4,edge.AbsoluteSize.Y)
+		ps.insertLine.Visible = true
+	end
 	local hl, pill, plbl = ps.dropHighlight, ps.dropPill, ps.dropPillText
 	if not hit then
 		hl.Visible = false
@@ -610,12 +639,22 @@ end
 local function finishDrag(ps)
 	clearDragVisuals(ps)
 	if not ps.dragging then
-		if ps.isGroup and ps.touch then
+		if ps.isGroup then
 			local full=true
 			for _,id in ipairs(ps.ids) do if not selected[id] then full=false;break end end
-			for _,id in ipairs(ps.ids) do selected[id]=if full then nil else true end
+			for _,id in ipairs(ps.ids) do if full then selected[id]=nil else mark(id) end end
 			Audio.play("tileSelect")
 			refresh()
+		elseif ps.primaryId and placement and ps.sourceGroupIdx > 0 then
+			local i = ps.sourceGroupIdx
+			local at = table.find(draft[i].ids, ps.primaryId)
+			if placement == "cut" then
+				if at == 1 then refresh("두 번째 타일부터 자를 수 있어요") return end
+				mark(ps.primaryId)
+				splitOrPeel()
+			else
+				moveIds(selectionList(),i,at,"선택한 위치에 넣었어요")
+			end
 		elseif ps.primaryId then
 			toggle(ps.primaryId)
 		end
@@ -630,10 +669,26 @@ local function finishDrag(ps)
 	elseif hit.kind == "group" then
 		moveIds(ps.ids, hit.idx, hit.insertIdx, "조합에 붙였어요!")
 	elseif hit.kind == "felt" then
-		if ps.isGroup then
-			return
-		end
-		if ps.sourceGroupIdx > 0 and draft[ps.sourceGroupIdx] and #draft[ps.sourceGroupIdx].ids == 1 and #ps.ids == 1 then
+		if ps.isGroup or (ps.sourceGroupIdx > 0 and draft[ps.sourceGroupIdx] and #draft[ps.sourceGroupIdx].ids == 1 and #ps.ids == 1) then
+			local idx = ps.sourceGroupIdx
+			local dest = #draft+1
+			for i,rect in ipairs(groupRects) do
+				local f = rect.frame
+				local dy = ps.lastPos.Y - f.AbsolutePosition.Y
+				if dy < 0 or (dy <= f.AbsoluteSize.Y and ps.lastPos.X < f.AbsolutePosition.X) then
+					dest = i
+					break
+				end
+			end
+			if dest>idx then dest-=1 end
+			if dest~=idx then
+				remember()
+				hasLocalDraft = true
+				local group = table.remove(draft,idx)
+				table.insert(draft,dest,group)
+				selected = {}
+				refresh()
+			end
 			return
 		end
 		moveIds(ps.ids, 0, nil, "테이블에 따로 떼어놓았어요")
@@ -651,10 +706,7 @@ local function attachTileGestures(btnObj, id, groupIdx, scroll)
 	btnObj.InputBegan:Connect(function(inp)
 		local dragList = {}
 		if selected[id] then
-			for sid in pairs(selected) do
-				table.insert(dragList, sid)
-			end
-			table.sort(dragList)
+			dragList = selectionList()
 		else
 			dragList = { id }
 		end
@@ -1014,7 +1066,7 @@ local function header()
 	if touch then
 		local bw=if port then 98 else 126
 		local bx=W-P-bw*3-16
-		btn(page,bx,5,bw,52,"표현","rune",function() show("emotes") end,17)
+		btn(page,bx,5,bw,52,if s.seat==0 then "나가기" else "표현","rune",function() if s.seat==0 then send("roomLeave") else show("emotes") end end,17)
 		btn(page,bx+bw+8,5,bw,52,if s.lab then "관리자" else "도감","quiet",function()
 			if s.lab then show("lab") else openRecipes() end
 		end,17)
@@ -1022,7 +1074,7 @@ local function header()
 	else
 		local bw = if port then 55 else 84
 		local bx = W - P - bw * 5 - 24
-		btn(page,bx,11,bw,42,"표현","rune",function() show("emotes") end,14)
+		btn(page,bx,11,bw,42,if s.seat==0 then "나가기" else "표현","rune",function() if s.seat==0 then send("roomLeave") else show("emotes") end end,14)
 		btn(page,bx+bw+6,11,bw,42,"꾸미기","quiet",function() lounge.open(s) end,13)
 		btn(page,bx+(bw+6)*2,11,bw,42,"설정","quiet",function() show("settings") end,13)
 		btn(page,bx+(bw+6)*3,11,bw,42,"도감","quiet",function() openRecipes() end,13)
@@ -1164,16 +1216,38 @@ local function augmentStrip(topY)
 	return topY + h + 6
 end
 
+local panorama
 local function scenery()
 	local landscape = s.phase == "lobby"
 	local h = if port and landscape then math.clamp(H - 620, W * 0.76, W * 1.15) else H
-	local img = Art.rooftop(page, 0, if port and landscape then 66 else 0, W, h)
+	local img
+	if touch then
+		local old = panorama
+		if old then old:Destroy() end
+		local canvas = box(wash,0,0,1,1,nil)
+		panorama = canvas
+		canvas.Name = "Panorama"
+		canvas.Size = UDim2.fromScale(1,1)
+		img = Art.rooftop(canvas,0,0,1,1)
+		if img then
+			img.Size = UDim2.fromScale(1, if port and landscape then 0.65 else 1)
+			if port and landscape then
+				local fade = Instance.new("UIGradient")
+				fade.Rotation = 90
+				fade.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(0.68,0),NumberSequenceKeypoint.new(1,1)})
+				fade.Parent = img
+			end
+		end
+	else
+		img = Art.rooftop(page, 0, if port and landscape then 66 else 0, W, h)
+	end
 	if not img then
 		K.glow(page, W * 0.68, H * 0.38, 540, c.gold)
 		K.sigil(page, W * 0.68, H * 0.38, 400, c.gold, 0.48, true)
 		K.emblem(page, W * 0.68 - 90, H * 0.38 - 90, 180, C.byId.A114, c.gold)
 	elseif landscape then
-		local shade = box(page, 0, 0, W, H, c.deep)
+		local shade = box(if touch then img.Parent else page, 0, 0, W, H, c.deep)
+		if touch then shade.Size = UDim2.fromScale(1,1) end
 		local g = Instance.new("UIGradient")
 		g.Rotation = if port then 90 else 0
 		g.Transparency = NumberSequence.new({
@@ -1183,7 +1257,7 @@ local function scenery()
 			NumberSequenceKeypoint.new(1, if port then 0 else 0.86),
 		})
 		g.Parent = shade
-		box(page, 0, 0, W, 66, c.bg).BackgroundTransparency = 0.13
+		box(page, 0, 0, W, 66, c.bg).BackgroundTransparency = if touch then 0.55 else 0.13
 		box(page, 0, 65, W, 1, c.accent).BackgroundTransparency = 0.52
 	else
 		img.ImageTransparency = if s.phase == "turn" then 0.92 else 0.78
@@ -1191,9 +1265,10 @@ local function scenery()
 	end
 end
 
+local createHints = false
 local function lobby()
 	local admin = s.profile and s.profile.admin
-	local dockH = if port then 366 else 192
+	local dockH = if port then 366 elseif touch then 174 else 192
 	local dockY = H - dockH - P
 	local heroH = dockY - 72
 	local left = P + (if port then 18 else 38)
@@ -1257,22 +1332,40 @@ local function lobby()
 	K.grad(dock, hex("132F38"), hex("071720"), 85)
 	K.stroke(dock, hex("A9B491"), 1.25, 0.39)
 	local inner = w - 40
-	text(dock, 20, 10, 210, 38, "대기실   " .. s.count .. " / 4", 22, c.white, "left", "display")
-	text(
-		dock,
-		221,
-		10,
-		inner - 201,
-		38,
-		"2명부터 시작 가능   ·   4명 자동 시작",
-		if port then 14 else 16,
-		c.dim,
-		"right"
-	)
+	if s.rooms then
+		text(dock,20,10,inner-356,48,s.error or ("매칭 방   /   "..#s.rooms),22,c.white,"left","display")
+		btn(dock,w-356,10,166,48,if createHints then "추천 조합  켬" else "추천 조합  끔",if createHints then "rune" else "secondary",function()
+			createHints = not createHints
+			render()
+		end,16)
+		btn(dock,w-180,10,160,48,"방 만들기","primary",function()
+			send("roomCreate",{hints=createHints})
+		end,18)
+		local list = K.scroll(dock,20,68,inner,dockH-78,#s.rooms*72,positions,"rooms")
+		if #s.rooms==0 then
+			text(list,0,0,inner,dockH-84,"아직 열린 방이 없어요. 친구와 함께할 방을 만들어 보세요.",17,c.sub,"center")
+		end
+		for i,r in ipairs(s.rooms) do
+			local row=box(list,0,(i-1)*72,inner-12,64,c.tile,12)
+			local full = not r.playing and r.count>=C.seats
+			text(row,16,0,inner-428,64,"#"..r.id.."   "..r.host,17,c.white)
+			text(row,inner-408,0,260,64,r.count.." / 4    ·    "..(if r.testMode then "2점" else "3점").."    ·    추천 "..(if r.hints then "켬" else "끔"),16,if r.hints then c.accent else c.sub,"center")
+			btn(row,inner-142,7,120,50,if full then "정원 마감" elseif r.playing then "관전" else "입장",if r.playing then "secondary" else "primary",if full then nil else function()
+				send("roomJoin",{id=r.id,watch=r.playing})
+			end,17)
+		end
+		return
+	end
+	text(dock,20,6,inner-316,40,"대기실  #"..(s.roomId or 1).."    "..s.count.." / 4",20,c.white,"left","display")
+	btn(dock,w-324,5,174,42,if s.hints then "추천 조합  켬" else "추천 조합  끔",if s.hints then "rune" else "secondary",if s.seat==1 then function()
+		send("setHints",{hints=not s.hints})
+	end else nil,16)
+	btn(dock,w-140,5,120,42,"방 나가기","quiet",function() send("roomLeave") end,16)
 	local cols = if port then 2 else 4
 	local step = (inner + 10) / cols
-	local rh = if port then 78 else 62
-	for i, p in ipairs(s.players) do
+	local rh = if port then 78 else math.min(62,dockH-120)
+	for i=1,C.seats do
+		local p = s.players[i]
 		local yes = i <= s.count
 		local row = box(
 			dock,
@@ -1444,7 +1537,7 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 			else "타일을 선택하고 새 조합을 누르거나 드래그하세요"
 	end
 	local accent = if check.count > 0 and not check.valid then c.danger elseif check.valid then c.accent else c.sub
-	text(v, 18, 9, 150, 31, if active then "공용 테이블" else "테이블 (구상 중)", 17, c.white)
+	if not planning or #draft==0 then text(v, 18, 9, 150, 31, if active then "공용 테이블" else "테이블 (구상 중)", 17, c.white) end
 	if touch then
 		if selection>0 then
 			status=selection.."장 선택  ·  묶기 또는 ＋"
@@ -1457,10 +1550,21 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 			render()
 		end,16)
 	end
-	text(v, 170, 8, w - (if touch then 298 else 188), 33, if note ~= "" then note else status, if touch then 16 else 13, if note ~= "" then c.gold else accent, "right")
+	local startX = 170
+	if planning and #draft > 0 then
+		btn(v,10,3,146,41,if placement then "취소" elseif selection>0 then "끼워 넣기" else "나누기","secondary",function()
+			placement = if placement then nil elseif selection>0 then "insert" else "cut"
+			redrawBoard()
+		end,16)
+	end
+	if active and planning and s.hints and not hasLocalDraft and selection==0 and not placement then
+		btn(v,startX,3,120,41,"추천 조합","rune",function() send("suggest") end,16)
+		startX += 128
+	end
+	text(v, startX, 8, w - startX - (if touch then 128 else 18), 33, if placement then "기준 타일을 탭하세요  ·  왼쪽에서 "..(if placement=="cut" then "나누기" else "넣기") elseif note ~= "" then note else status, if touch then 16 else 13, if note ~= "" then c.gold else accent, "right")
 	box(v, 15, 46, w - 30, 1, hex("5C8B82"))
 	local usable = w - 35
-	local preferred=if touch then (if boardFocus then 90 elseif port then 72 else 64) elseif compact then 46 elseif port then 51 else 54
+	local preferred=if touch then (if boardFocus then 100 elseif port then 72 else 76) elseif compact then 46 elseif port then 51 else 54
 	local pack, total = Layout.pack(draft, usable, preferred, touch)
 	local area = K.scroll(v, 12, 52, w - 22, h - 59, total + 14, positions, "board")
 	if touch and selection>0 and planning then
@@ -1517,6 +1621,9 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 			if planning then
 				attachTileGestures(tileBtn, id, i, area)
 			end
+			if placement and (placement=="insert" or j>1) then
+				box(group,gripWidth+1+(j-1)*pos.step,6,5,pos.h-12,c.accent,2).ZIndex=7
+			end
 			tileFrames[j] = { id = id, frame = tileBtn }
 		end
 		table.insert(groupRects, { idx = i, frame = group, tileFrames = tileFrames })
@@ -1545,7 +1652,7 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 		if planning then
 			local add = K.hit(group, sx, 7, side, pos.h - 14, function()
 				if touch and selection==0 then
-					for _,id in ipairs(g.ids) do selected[id]=true end
+					for _,id in ipairs(g.ids) do mark(id) end
 					Audio.play("tileSelect")
 					refresh()
 				else move(i) end
@@ -1567,13 +1674,14 @@ local function rack(parent, x, y, w, h, check, selection)
 	local v = box(parent, x, y, w, h, c.base, 18)
 	rackBox = v
 	K.stroke(v, c.edge, 1, 0.5)
-	local hand = Layout.order(s.hand or {}, check.placed, tiles, byNumber)
+	local hand = Layout.order(s.hand or {}, check.placed, tiles, byNumber, recent)
 	local title = if not me then "관전 중" else "내 손패 " .. #hand .. "장"
 	text(v, 18, 5, 145, 34, title, 18, c.white)
 	if not me then return end
 	local extraInfo = if me.luckyNumber then "행운 "..me.luckyNumber.."   " else ""
 	if (s.pendingFreeConvert or 0) > 0 then extraInfo ..= "자유변환 " .. s.pendingFreeConvert .. "  " end
 	if (s.pendingHalfConvert or 0) > 0 then extraInfo ..= "반자유변환 " .. s.pendingHalfConvert .. "  " end
+	if next(recent) then extraInfo = "새 패  ·  정렬하면 합쳐져요" end
 	if touch and selection>0 then extraInfo=selection.."장 선택" end
 	if extraInfo == "" then
 		extraInfo = if selection > 0 then selection .. "장 선택 · 테이블로 드래그" elseif #me.names > 0 then table.concat(me.names, " · ") elseif touch then "증강 "..#me.build.."개" else "증강 " .. #me.build .. "개 · 타일을 선택해 이동"
@@ -1581,13 +1689,15 @@ local function rack(parent, x, y, w, h, check, selection)
 	text(v, 150, 5, w - 410, 34, extraInfo, if touch then 16 else 13, c.accent)
 	local sw = if port then 96 else 108
 	for j, mode in ipairs({ "색상순", "숫자순" }) do
-		local chosenMode = (j == 2) == byNumber
+		local chosenMode = (j == 2) == byNumber and not next(recent)
 		local tab = K.hit(v, w - 16 - (3 - j) * (sw + 5), if touch then 2 else 6, sw, if touch then 40 else 31, function()
 			Audio.play("click")
+			recent, arrival = {}, 0
 			byNumber = j == 2
 			positions.hand = 0
 			refresh()
 		end, 8)
+		tab.Name = "Sort "..j
 		tab.BackgroundColor3 = if chosenMode then c.raised else c.tile
 		tab.BackgroundTransparency = if chosenMode then 0 else 0.65
 		text(tab, 0, 0, sw, if touch then 40 else 31, mode, if touch then 16 else 14, if chosenMode then c.accent else c.dim, "center")
@@ -1595,8 +1705,8 @@ local function rack(parent, x, y, w, h, check, selection)
 	local maxHeight = h - 44
 	local rows = if port then 2 else 1
 	local th = math.min(if touch then 106 else 89, math.floor(maxHeight / rows) - 12)
-	local tw = math.floor(th * 0.79)
-	local step = tw + (if port then 10 else 12)
+	local tw = if touch and not port then math.min(math.floor(th * 0.79), math.floor((w-26)/13)-8) else math.floor(th * 0.79)
+	local step = tw + (if touch then 8 else 12)
 	local columns = math.max(1, math.floor((w - 26) / step))
 	local stride = th + 12
 	local countRows = math.ceil(#hand / columns)
@@ -1613,6 +1723,12 @@ local function rack(parent, x, y, w, h, check, selection)
 		)
 		if canPlan() then
 			attachTileGestures(tileBtn, id, 0, list)
+		end
+		if recent[id] then
+			local badge = box(tileBtn, (tw-44)/2, -5, 44, 18, c.accent, 6)
+			badge.ZIndex = 8
+			text(badge,0,0,44,18,"새 패",13,c.deep,"center","bold").ZIndex = 9
+			K.stroke(tileBtn,c.accent,2.5,0)
 		end
 	end
 	if #hand == 0 then
@@ -1637,7 +1753,7 @@ redrawBoard = function()
 	local ah = if touch then (if port then 66 else 62) elseif compact then 46 else 54
 	local footer = if port and me then 2 * ah + 10 else ah
 	local bottom = H - (if compact then 10 else 14) - footer
-	local rackH = if touch and me then (if port then (if H>=1100 then 278 else 256) else 150) elseif port then 200 elseif compact then 110 else 136
+	local rackH = if touch and me then (if port then (if H>=1100 then 278 else 256) else 158) elseif port then 200 elseif compact then 110 else 136
 	local ry = bottom - 10 - rackH
 	local h = ry - top - 10
 	local sideW = if port then w else 296
@@ -2055,7 +2171,7 @@ local tips = {
 	{ "증강과 골드", "무료 증강은 총 " .. C.freePicks .. "개입니다. 골드는 카드에 '골드 수급'이 적힌 증강으로만 벌 수 있고, 상점 리롤과 증강 구매에만 씁니다. 구매하면 최대 " .. C.limit .. "개까지 보유합니다." },
 	{ "콜라보", "정해진 증강을 모두 모으면 완성됩니다. 모으기 어려운 대신 판을 뒤집을 만큼 강합니다. 골드를 버는 플레이어에게는 부족한 재료가 더 자주 나옵니다." },
 	{ "자유 패 조작", "타일(또는 왼쪽 ⋮⋮ 손잡이로 조합 전체)을 끌어 빈 테이블·다른 조합·손패로 자유롭게 이동하세요! 우클릭 시 손패는 한 장 내려놓기, 테이블 타일은 복귀·떼어놓기." },
-	{ "떼기/쪼개기", "4장 이상 조합의 가운데 타일 1장을 선택하고 X(또는 떼기/쪼개기)를 누르면 두 묶음으로 쪼개집니다. 1~2장 임시 배치는 주황색 '작업 중'으로 표시됩니다." },
+	{ "떼기/쪼개기", "나누기를 누르고 오른쪽 묶음의 첫 타일을 탭하세요. 타일을 선택한 뒤 끼워 넣기를 누르면 기준 타일 앞에 들어갑니다. ＋는 끝에 붙입니다." },
 	{ "타이머", "증강 선택/상점 각 " .. C.draftSeconds .. "초(모두 완료 시 즉시 진행). 기본 턴 " .. C.turnSeconds .. "초, 추가 턴 " .. C.extraTurnSeconds .. "초. 패 먹기 시 다음 턴. 판 전체 " .. C.roundSeconds .. "초." },
 	{ "상점", "4칸 진열, 기본 무료 리롤 1회, 🔒 잠금(리롤·다음 상점 유지), 미스터리 팩. 살 수 있는 것이 없으면 자동으로 준비 완료됩니다." },
 	{ "패 탐색(보고 고르기)", "삼지선다·타일 교체 탐색·색상 탐색기·운명의 서고·비밀 봉투 발동 시 중앙에 최대 6장 선택창이 열리며 원하는 1장을 골라 가져옵니다." },
@@ -2500,13 +2616,13 @@ end
 
 local function measure()
 	local size = backdrop.AbsoluteSize
-	local nextLayout = Layout.screen(size.X, size.Y)
+	local nextLayout = Layout.screen(size.X, size.Y, touch)
 	scale.Scale = nextLayout.scale
 	if not layout or layout.w ~= nextLayout.w or layout.h ~= nextLayout.h then
 		layout = nextLayout
 		W, H, P, port, compact = layout.w, layout.h, layout.pad, layout.portrait, layout.compact
 		root.Size = UDim2.fromOffset(W, H)
-		positions = {}
+		positions = {hand = if next(recent) then math.huge else 0}
 		render()
 	end
 end
@@ -2535,6 +2651,21 @@ remote.OnClientEvent:Connect(function(update)
 
 	local previousTiles = tiles
 	local previousHand = s and s.hand
+	placement = nil
+	if newStage then
+		recent, arrival = {}, 0
+	elseif update.phase == "turn" then
+		for id in pairs(recent) do
+			if not table.find(update.hand,id) then recent[id] = nil end
+		end
+		for _,id in ipairs(update.hand) do
+			if not table.find(previousHand,id) then
+				arrival += 1
+				recent[id] = arrival
+				positions.hand = math.huge
+			end
+		end
+	end
 	s = update
 	me = s.players[s.seat]
 	owned, activeCombos, tiles = {}, {}, {}
@@ -2589,6 +2720,12 @@ remote.OnClientEvent:Connect(function(update)
 		end
 	end
 	serverBoardSig = nextBoardSig
+	if s.suggested and s.hints and myTurn() and not hasLocalDraft and not next(selected) and not actionDone then
+		remember()
+		draft = Rules.copyBoard(s.suggested)
+		hasLocalDraft = true
+		note = "추천 초안  ·  직접 수정하거나 제출하세요"
+	end
 
 	if s.error then
 		Audio.play("error")

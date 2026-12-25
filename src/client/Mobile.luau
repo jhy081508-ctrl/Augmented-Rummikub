@@ -139,7 +139,8 @@ end
 function Mobile.scores(page, s, width, pad, target, rects, selectSeat, inspect)
 	local n = #s.players
 	local w = (width - 2 * pad - (n - 1) * 8) / n
-	local h = if width < 800 then 96 else 76
+	local slim = width >= 1120
+	local h = if slim then 52 elseif width < 800 then 96 else 76
 	for i, p in ipairs(s.players) do
 		local x = pad + (i - 1) * (w + 8)
 		local chosen = s.seat ~= i and s.selectedTarget == i
@@ -158,7 +159,7 @@ function Mobile.scores(page, s, width, pad, target, rects, selectSeat, inspect)
 		v.BackgroundTransparency = 0
 		K.stroke(v, tint, if chosen or playing then 2 else 1, 0.08)
 		local narrow = w < 208
-		local d = if narrow then 31 else 42
+		local d = if slim then 34 elseif narrow then 31 else 42
 		K.badge(v, 9, 8, d, Wardrobe.style(p.wear and p.wear.aura))
 		local marker = if p.disconnected
 			then "이탈"
@@ -167,6 +168,15 @@ function Mobile.scores(page, s, width, pad, target, rects, selectSeat, inspect)
 			else p.name
 		local label = if marker ~= p.name and not narrow then marker .. " · " .. p.name else p.name
 		local tx = d + 15
+		if slim then
+			local stats = p.count.."장   "..p.gold.."G"
+			local effect = if p.returnStamp then "반송" elseif p.guarding or p.shield>0 then "방어" elseif p.reflect>0 then "반사" else ""
+			text(v,tx,0,w-tx-139,h,label,16,if chosen then c.danger else c.white,"left","display")
+			text(v,w-137,3,82,if effect=="" then 46 else 25,stats,15,c.sub,"center")
+			if effect~="" then text(v,w-137,26,82,22,effect,13,c.accent,"center") end
+			text(v,w-54,0,46,h,p.vp.."/"..target,17,c.accent,"center","display")
+			continue
+		end
 		text(
 			v,
 			tx,

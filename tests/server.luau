@@ -5,6 +5,7 @@ local C = requireFile("./src/shared/Catalog")
 local Wardrobe = requireFile("./src/shared/Wardrobe")
 local modules = {
 	Catalog = C,
+	Suggest = requireFile("./src/server/Suggest"),
 	Rules = requireFile("./src/shared/Rules"),
 	Wardrobe = Wardrobe,
 	Engine = requireFile("./src/server/Engine"),
@@ -184,6 +185,16 @@ assert(not Lab.build(C, { "A001", "A002", "A003", "A004", "A005", "A006", "A007"
 do
 	local join, leave, action, advance, verify, market = boot(false, "")
 	local a, b = join(1), join(2)
+	action(a,"roomCreate")
+	assert(not a.view.hints and #b.view.rooms==1)
+	action(b,"roomCreate",{hints=true})
+	assert(b.view.hints and a.view.count==1 and not a.view.hints)
+	action(b,"roomLeave")
+	action(b,"roomJoin",{id=a.view.roomId})
+	action(b,"setHints",{hints=true})
+	assert(not a.view.hints)
+	action(a,"setHints",{hints=true})
+	assert(b.view.hints)
 	assert(not a.view.profile.admin and next(a.view.profile.passes) == nil)
 	action(a, "labStart", { ids = { "A083" } })
 	assert(not a.view.lab and a.view.count == 2)
@@ -206,6 +217,7 @@ do
 	a = join(1)
 	assert(a.view.profile.wear.felt == "sage" and not a.view.profile.owned.space)
 	assert(b.view.seat == 1)
+	action(a,"roomJoin",{id=b.view.roomId})
 	action(b, "start", { size = 2 })
 	assert(b.view.phase == "draft1")
 	for i = 1, 2 do
@@ -220,7 +232,12 @@ do
 	a = join(1)
 	assert(a.view.seat == seat and table.concat(a.view.hand, ",") == hand)
 	assert(a.view.profile.wear.felt == "sage")
+	local active=if a.view.active==a.view.seat then a else b
+	local before=active.updates
+	action(active,"suggest",{turnId=active.view.turnId,matchId=active.view.matchId})
+	assert(active.updates==before+1 and (active.view.suggested or active.view.error))
 	local viewer = join(3)
+	action(viewer,"roomJoin",{id=b.view.roomId,watch=true})
 	assert(viewer.view.seat == 0 and #viewer.view.hand == 0 and #viewer.view.visible == 0)
 	action(viewer, "emote", { id = 1 })
 	assert(b.reacts == 2)
@@ -230,6 +247,8 @@ print("PASS public lobby, persistence, sales lock, reactions, reconnect and spec
 for _, studio in ipairs({ false, true }) do
 	local join, leave, action, advance, verify = boot(studio, "private")
 	local admin, other = join(1), join(2)
+	action(admin,"roomCreate")
+	action(other,"roomJoin",{id=admin.view.roomId})
 	assert(admin.view.profile.admin and other.view.profile.admin == studio)
 	local lobbySession = admin.view.session
 	for _, style in ipairs(Wardrobe.styles) do
@@ -256,9 +275,11 @@ for _, studio in ipairs({ false, true }) do
 	action(admin, "labStart", { ids = { "A114" } })
 	assert(admin.view.players[1].build[1] == "A114")
 	local friend = join(3)
+	action(friend,"roomJoin",{id=other.view.roomId})
 	action(other, "start", { size = 2 })
 	assert(other.view.phase == "draft1" and admin.view.lab)
 	action(admin, "labExit")
+	action(admin,"roomJoin",{id=other.view.roomId,watch=true})
 	assert(admin.view.phase == "draft1" and admin.view.seat == 0 and #admin.view.offer == 0)
 	assert(#friend.view.players == 2 and #friend.view.players[1].build == 0)
 	leave(admin)

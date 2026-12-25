@@ -33,9 +33,9 @@ local function capture(name)
 		end
 		count += 1
 		local at, size = node.Position, node.Size
-		local ww, hh = size.X.Offset, size.Y.Offset
+		local ww, hh = size.X.Offset + W*size.X.Scale, size.Y.Offset + H*size.Y.Scale
 		assert(ww >= 0 and hh >= 0, name .. " negative UI size " .. node.Name .. " " .. ww .. "x" .. hh)
-		assert(not (node.Text or ""):find("추천"), "recommendations are gone")
+		assert(node.Text ~= "추천 조합" or (s.hints and myTurn()), "hint button requires opt-in")
 		if dump then
 			local stroke = node:FindFirstChildOfClass("UIStroke") or {}
 			local grad = node:FindFirstChildOfClass("UIGradient") or {}
@@ -91,6 +91,7 @@ local function capture(name)
 			draw(kid, depth + 1)
 		end
 	end
+	if panorama then draw(panorama,0) end
 	for _, n in ipairs(root:GetChildren()) do
 		if n ~= vfxLayer then
 			draw(n, 0)
@@ -136,8 +137,13 @@ local function update(snapshot, session)
 end
 assert(requests[1].op == "hello")
 assert(W == w and H == h, "bad safe area")
-update(lobbyState)
+update({phase="lobby",players={},seat=0,count=0,rooms={{id=7,host="루나",count=2,hints=false,playing=false}}})
 capture("lobby")
+click(page,"추천 조합  끔")
+click(page,"방 만들기")
+assert(requests[#requests].op=="roomCreate" and requests[#requests].hints)
+update(lobbyState)
+capture("room")
 click(page, "컬렉션")
 capture("closet")
 choose("quasar")
@@ -317,6 +323,15 @@ if touch then
 	tap("Tile " .. selectedIds[3])
 	findButton("Attach 1").Activated.fn()
 	assert(currentCheck.valid and currentCheck.count == 3)
+	click(page,"나누기")
+	tap("Tile "..draft[1].ids[2])
+	assert(#draft==2 and #draft[1].ids==1)
+	tap("Grip 1")
+	click(page,"끼워 넣기")
+	tap("Tile "..draft[2].ids[1])
+	assert(#draft==1 and currentCheck.valid)
+	undo()
+	undo()
 	-- Secondary touches cannot hijack a drag. A vertical swipe over an
 	-- overflowing rack is for scrolling, and a focus loss releases capture.
 	local id = s.hand[4]
@@ -365,6 +380,15 @@ a[1], b[1] = b[1], a[1]
 snapshot()
 assert(#saved == 0 and not selected[removed] and not refTile and #chosenTiles == 0)
 assert(not tiles[removed] and not table.find(s.hand, removed))
+assert(recent[a[1]])
+local ordered = Layout.order(s.hand,{},tiles,byNumber,recent)
+assert(ordered[#ordered]==a[1])
+snapshot()
+assert(recent[a[1]])
+for _,el in ipairs(page:GetDescendants()) do
+	if el.Name=="Sort 1" then el.Activated.fn() break end
+end
+assert(not next(recent))
 for _, g in ipairs(draft) do
 	assert(not table.find(g.ids or g, removed))
 end
