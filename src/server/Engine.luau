@@ -32,6 +32,10 @@ return function(C, Rules)
 		local p = self.players[seat]
 		if p then
 			p.disconnected = flag == true
+			if not flag then
+				-- A rejoined client counts its nonces from 1 again.
+				p.seenNonces = {}
+			end
 		end
 	end
 
@@ -87,18 +91,17 @@ return function(C, Rules)
 		for i, p in ipairs(self.players) do
 			local shieldCount = 0
 			if MatchState.hasAugment(p, "A041") then
-				shieldCount += math.max(0, (1 + (if MatchState.hasCollab(p, "C012") then 1 else 0)) - (p.roundUses.A041 or 0))
+				shieldCount += math.max(0, (if MatchState.hasCollab(p, "C012") then 4 else 1) - (p.roundUses.A041 or 0))
 			end
 			if MatchState.hasAugment(p, "A047") then
 				shieldCount += math.max(0, 2 - (p.roundUses.A047 or 0))
 			end
-			shieldCount += (p.goldShield or 0)
 			local reflectCount = 0
 			if MatchState.hasAugment(p, "A050") then
 				reflectCount += math.max(0, 1 - (p.roundUses.A050 or 0))
 			end
 			if MatchState.hasAugment(p, "A043") then
-				local maxRef = 1 + (if MatchState.hasCollab(p, "C025") then 1 else 0)
+				local maxRef = if MatchState.hasCollab(p, "C025") then 4 else 1
 				reflectCount += math.max(0, maxRef - (p.roundUses.A043 or 0))
 			end
 			table.insert(playerViews, {
@@ -150,12 +153,7 @@ return function(C, Rules)
 			for _, id in ipairs(me.build) do
 				local def = C.byId[id]
 				if def and def.kind ~= "passive" then
-					local maxUses = def.limit.max or 1
-					if id == "A015" and MatchState.hasCollab(me, "C028") then maxUses += 1
-					elseif id == "A073" and MatchState.hasCollab(me, "C005") then maxUses += 1
-					elseif id == "A076" and MatchState.hasCollab(me, "C017") then maxUses += 1
-					elseif id == "A078" and MatchState.hasCollab(me, "C029") then maxUses += 1
-					elseif id == "A102" and MatchState.hasCollab(me, "C042") then maxUses += 1 end
+					local maxUses = MatchState.maxUses(self, me, id)
 					manualRem[id] = math.max(0, maxUses - (me.roundUses[id] or 0))
 					usedMap[id] = me.turnManualUsed[id] == self.turnId or manualRem[id] <= 0
 				end
@@ -163,22 +161,10 @@ return function(C, Rules)
 			if me.tempAugment then
 				local def = C.byId[me.tempAugment]
 				if def and def.kind ~= "passive" then
-					local maxUses = def.limit.max or 1
-					if me.tempAugment == "A102" and MatchState.hasCollab(me, "C042") then maxUses += 1 end
+					local maxUses = MatchState.maxUses(self, me, me.tempAugment)
 					manualRem[me.tempAugment] = math.max(0, maxUses - (me.roundUses[me.tempAugment] or 0))
 					usedMap[me.tempAugment] = me.turnManualUsed[me.tempAugment] == self.turnId or manualRem[me.tempAugment] <= 0
 				end
-			end
-		end
-
-		local goldActionRem = {}
-		if me then
-			for _, act in ipairs(C.goldActions or {}) do
-				local used = me.roundUses["gold_" .. act.id] or 0
-				goldActionRem[act.id] = {
-					rem = math.max(0, (act.max or 1) - used),
-					cost = EffectQueue.goldActionCost(self, me, act.id),
-				}
 			end
 		end
 
@@ -207,13 +193,13 @@ return function(C, Rules)
 			players = playerViews,
 			offer = offerView,
 			freeRerolls = if me then me.freeRerolls else 0,
-			rerollCost = C.rerollCost,
+			rerollCost = if me then ShopService.rerollCost(self, me) else C.rerollCost,
+			shopOpen = self.shopOpen == true,
+			canShop = me ~= nil and self.phase == "shop" and ShopService.canShop(self, me),
 			shopItemsBought = if me then table.clone(me.shopItemsBought or {}) else {},
-			goldActionRem = goldActionRem,
 			pendingFreeOffers = if me then table.clone(me.pendingFreeOffers) else {},
 			pendingFreeConvert = if me then me.pendingFreeConvert else 0,
 			pendingHalfConvert = if me then me.pendingHalfConvert else 0,
-			pendingScryTokens = if me then (me.pendingScryTokens or 0) else 0,
 			retryActive = if me then me.retryActive else false,
 			pendingDrawPick = if me and me.pendingDrawPick then table.clone(me.pendingDrawPick) else nil,
 			pendingDrawMeta = if me and me.pendingDrawPickMeta then {

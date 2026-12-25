@@ -23,10 +23,7 @@ local function newPlayer(seat, startingGold)
 		pendingFreeSilver = 0,
 		pendingFreeOffers = {},
 		lockedOffers = {},
-		nextRoundHalfConvert = 0,
-		nextRoundScry = 0,
 		shopItemsBought = {},
-		exodiaProgress = {},
 		disconnected = false,
 		seenNonces = {},
 		stats = {
@@ -58,14 +55,10 @@ local function newPlayer(seat, startingGold)
 		artisanAcc = 0,
 		artisanGold = 0,
 		absorbGold = 0,
-		goldShield = 0,
 		goldArmorGain = 0,
-		pendingScryTokens = 0,
 		savedTime = 0,
 		timeCurse = 0,
 		extraTurnsUsed = 0,
-		consecutiveExtra = 0,
-		lastExtraSource = nil,
 		extraQueued = nil,
 		nextTurnFreeConvert = 0,
 		nextTurnHalfConvert = 0,
@@ -86,7 +79,6 @@ local function newPlayer(seat, startingGold)
 		retryActive = false,
 		pendingDrawPick = nil,
 		pendingDrawPickMeta = nil,
-		turnUsedC009 = false,
 		turnUsedA107 = false,
 		turnEdited = false,
 		turnManualUsed = {},
@@ -104,7 +96,7 @@ function MatchState.new(C, Rules, TilePool, rngOrSeed, now, seatCount, opts)
 	local tiles = TilePool.newDeck()
 	local players = {}
 	for i = 1, seats do
-		players[i] = newPlayer(i, C.startingGold or 4)
+		players[i] = newPlayer(i, C.startingGold)
 	end
 	local targetVP = if opts and opts.target then opts.target else C.target
 	local m = {
@@ -170,6 +162,42 @@ function MatchState.hasCollab(p, cid)
 	return p.combos[cid] == true
 end
 
+-- Owns an augment that earns gold.
+function MatchState.earnsGold(m, p)
+	for _, id in ipairs(p.build) do
+		if m.C.byId[id].gold then
+			return true
+		end
+	end
+	return false
+end
+
+-- Uses per round of a manual augment.
+function MatchState.maxUses(m, p, id)
+	if id == "A102" and MatchState.hasCollab(p, "C042") then
+		return 4
+	end
+	return m.C.byId[id].limit.max or 1
+end
+
+-- Sends random normal hand tiles back to the pile. The last tile always stays.
+function MatchState.returnTiles(m, p, count, source)
+	local normals = {}
+	for _, id in ipairs(p.hand) do
+		local t = m.tiles[id]
+		if not t.joker and t.n ~= 0 then
+			table.insert(normals, id)
+		end
+	end
+	m.TilePool.shuffle(normals, m.rng)
+	local ids = table.move(normals, 1, math.min(count, #normals, #p.hand - 1), 1, {})
+	if #ids > 0 then
+		m.TilePool.returnAndShuffle(m.pile, p.hand, ids, m.rng)
+		MatchState.emitAugment(m, "effect", source, { seat = p.seat, text = "손패 -" .. #ids .. "장" })
+	end
+	return #ids
+end
+
 function MatchState.addGold(m, p, amount)
 	if amount <= 0 then
 		return 0
@@ -197,11 +225,11 @@ function MatchState.recomputeCombos(m, p)
 			})
 		end
 	end
-	-- C039 immediate match-once reward: +8G
+	-- C039 immediate match-once reward: +20G
 	if activeMap.C039 and not p.matchCounts.instant_C039 then
 		p.matchCounts.instant_C039 = 1
-		MatchState.addGold(m, p, 8)
-		MatchState.emitAugment(m, "gold", "C039", { seat = p.seat, amount = 8, text = "신들의 경매장 +8G" })
+		MatchState.addGold(m, p, 20)
+		MatchState.emitAugment(m, "gold", "C039", { seat = p.seat, amount = 20, text = "신들의 경매장 +20G" })
 	end
 end
 
@@ -356,14 +384,10 @@ function MatchState.resetPlayerRound(p)
 	p.artisanAcc = 0
 	p.artisanGold = 0
 	p.absorbGold = 0
-	p.goldShield = 0
 	p.goldArmorGain = 0
-	p.pendingScryTokens = 0
 	p.savedTime = 0
 	p.timeCurse = 0
 	p.extraTurnsUsed = 0
-	p.consecutiveExtra = 0
-	p.lastExtraSource = nil
 	p.extraQueued = nil
 	p.nextTurnFreeConvert = 0
 	p.nextTurnHalfConvert = 0
@@ -383,7 +407,6 @@ function MatchState.resetPlayerRound(p)
 	p.retryActive = false
 	p.pendingDrawPick = nil
 	p.pendingDrawPickMeta = nil
-	p.turnUsedC009 = false
 	p.turnUsedA107 = false
 	p.turnEdited = false
 	p.turnManualUsed = {}
@@ -423,7 +446,6 @@ function MatchState.snapshotTurnStart(m, p)
 	p.turnEdited = false
 	p.turnManualUsed = {}
 	p.turnSpecialUsed = {}
-	p.turnUsedC009 = false
 	p.turnUsedA107 = false
 	p.retryActive = false
 	p.pendingDrawPick = nil

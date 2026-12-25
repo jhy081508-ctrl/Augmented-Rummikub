@@ -17,7 +17,7 @@ local SPECIAL_QUOTA = {
 	A087 = { scope = "round", max = 1 },
 	A090 = { scope = "round", max = 1 },
 	A111 = { scope = "turn", max = 1 },
-	C030 = { scope = "turn", max = 1 },
+	C030 = { scope = "turn", max = 3 },
 }
 MeldValidator.SPECIAL_QUOTA = SPECIAL_QUOTA
 

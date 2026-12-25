@@ -16,14 +16,10 @@ local function beginTurn(m, seat, isExtra, now)
 	if isExtra then
 		local p = m.players[seat]
 		p.extraTurnsUsed += 1
-		p.consecutiveExtra += 1
-		p.lastExtraSource = p.extraQueued
 		p.extraQueued = nil
 		EffectQueue.onExtraTurnStart(m, seat, now)
 	else
 		local p = m.players[seat]
-		p.consecutiveExtra = 0
-		p.lastExtraSource = nil
 		p.extraQueued = nil
 		EffectQueue.onBaseTurnStart(m, seat, now)
 	end
@@ -42,7 +38,15 @@ end
 
 -- Sole VP-modification site in the entire codebase (§1).
 local function awardRoundWin(m, winnerSeat)
-	m.players[winnerSeat].vp += 1
+	local p = m.players[winnerSeat]
+	local points = 1
+	-- C035 기적의 역전
+	if MatchState.hasCollab(p, "C035") and p.startedSoleLast then
+		points = 2
+		MatchState.emitAugment(m, "combo", "C035", { seat = winnerSeat, text = "승점 2점!" })
+	end
+	p.vp += points
+	return points
 end
 
 local function settleRound(m, forcedWinnerSeat, reason, now)
@@ -79,17 +83,20 @@ local function settleRound(m, forcedWinnerSeat, reason, now)
 		end
 	end
 	local winSeat = ranked[1].seat
-	awardRoundWin(m, winSeat)
+	local points = awardRoundWin(m, winSeat)
 	for i, r in ipairs(ranked) do
 		r.rank = i
-		r.points = if i == 1 then 1 else 0
+		r.points = if i == 1 then points else 0
 		r.gold = 0
 	end
 	m.results = ranked
-	MatchState.logHistory(m, string.format("판 %d 종료 (%s) · %d번 +1승점", m.round, reason, winSeat))
+	MatchState.logHistory(m, string.format("판 %d 종료 (%s) · %d번 +%d승점", m.round, reason, winSeat, points))
 
 	local matchWinner = nil
-	if m.players[winSeat].vp >= m.targetVP then
+	if MatchState.hasCollab(m.players[winSeat], "C040") then
+		matchWinner = winSeat
+		MatchState.emitAugment(m, "combo", "C040", { seat = winSeat, text = "매치 즉시 승리!" })
+	elseif m.players[winSeat].vp >= m.targetVP then
 		matchWinner = winSeat
 	elseif m.round >= m.C.maxRounds then
 		matchWinner = MatchState.overallLeader(m)
@@ -106,9 +113,13 @@ local function settleRound(m, forcedWinnerSeat, reason, now)
 		return
 	end
 
-	MatchState.addEvent(m, "round_win", { seat = winSeat, text = "판 " .. m.round .. " 승리! +1승점" })
+	MatchState.addEvent(m, "round_win", { seat = winSeat, text = "판 " .. m.round .. " 승리! +" .. points .. "승점" })
 	EffectQueue.onNonFinalRoundEnd(m, ranked)
-	ShopService.startRoundDraft(m, now)
+	if m.round + 2 <= m.C.freePicks then
+		ShopService.startRoundDraft(m, now)
+	else
+		ShopService.startShop(m, now)
+	end
 end
 
 TurnTransaction.settleRound = settleRound
@@ -193,17 +204,16 @@ local function doDraw(m, seat, now)
 		return
 	end
 	p.stats.draws += 1
-	-- A101 삼지선다 (and C041 완벽한 예지): peek 3 (or 4) tiles on draw and pick 1!
+	-- A101 삼지선다 (and C041 완벽한 예지): peek 3 (or 5) tiles on draw and pick 1!
 	if #m.pile >= 2 and not p.pendingDrawPick and MatchState.hasAugment(p, "A101") then
 		local hasC041 = MatchState.hasCollab(p, "C041")
-		local cnt = if hasC041 then 4 else 3
-		local title = if hasC041 then "완벽한 예지: 4장 중 1장 선택 (+1G)" else "삼지선다: 3장 중 1장 선택"
+		local cnt = if hasC041 then 5 else 3
+		local title = if hasC041 then "완벽한 예지: 5장 중 1장 선택" else "삼지선다: 3장 중 1장 선택"
 		local ok = EffectQueue.openTilePick(m, p, {
 			count = cnt,
 			source = if hasC041 then "C041" else "A101",
 			title = title,
 			endTurn = true,
-			bonusGold = if hasC041 then 1 else 0,
 		})
 		if ok then
 			if m.round == 1 then p.stats.round1Triggers += 1 end
@@ -323,9 +333,6 @@ function TurnTransaction.command(m, seat, action, now)
 		elseif op == "toggleLock" then
 			if p.ready then return "이미 준비 완료했어요." end
 			return ShopService.toggleLock(m, p, action.slot)
-		elseif op == "sell" then
-			if p.ready then return "이미 준비 완료했어요." end
-			return ShopService.sell(m, p, action.id)
 		elseif op == "buyItem" then
 			if p.ready then return "이미 준비 완료했어요." end
 			return ShopService.buyItem(m, p, action.item, action.replaceId)
@@ -383,11 +390,6 @@ function TurnTransaction.command(m, seat, action, now)
 			return "지금은 변환권을 쓸 수 없어요."
 		end
 		return EffectQueue.executeConvert(m, seat, action)
-	elseif op == "goldAction" then
-		if p.pendingDrawPick or (seat == m.active and (p.retryActive or p.turnEdited or m.isExtraTurn)) then
-			return "지금은 골드 전술을 쓸 수 없어요."
-		end
-		return EffectQueue.executeGoldAction(m, seat, action)
 	end
 
 	if action.turnId ~= nil and action.turnId ~= m.turnId then
@@ -448,7 +450,7 @@ function TurnTransaction.command(m, seat, action, now)
 		m.emptyPasses = 0
 		MatchState.logHistory(m, tostring(seat) .. "번 " .. tostring(res.placedCount) .. "장 배치")
 
-		-- §4.2 Pipeline: base gold -> effects -> attack/defense/reflect -> gold/convert -> extra turn.
+		-- §4.2 Pipeline: effects -> attack/defense/reflect -> gold/convert -> extra turn.
 		EffectQueue.onCommit(m, seat, res, m.isExtraTurn)
 
 		-- §4.4 Win check MUST happen AFTER reflect/attacks (attacker hand may increase from reflect!).

@@ -1,4 +1,4 @@
--- RUMMY CHAOS v3.0: 100 augments (A001-A100) + core constants.
+-- RUMMY CHAOS v3.0: 112 augments (A001-A112) + core constants.
 -- Zero Roblox globals so the exact same module runs in Studio and standalone Luau CLI tests.
 
 local AugmentRegistry = {}
@@ -10,7 +10,8 @@ AugmentRegistry.target = 3
 AugmentRegistry.testTarget = 2
 AugmentRegistry.opening = 12
 AugmentRegistry.maxRounds = 9
-AugmentRegistry.limit = 10
+AugmentRegistry.freePicks = 5 -- two opening drafts, then one after each of the first rounds
+AugmentRegistry.limit = 7 -- the rest can only be bought with gold
 AugmentRegistry.maxGold = 99
 AugmentRegistry.roundSeconds = 480
 AugmentRegistry.turnSeconds = 60
@@ -18,44 +19,37 @@ AugmentRegistry.minTurnSeconds = 20
 AugmentRegistry.extraTurnSeconds = 30
 AugmentRegistry.draftSeconds = 30
 AugmentRegistry.shopSeconds = 30
+AugmentRegistry.resultSeconds = 10 -- round results when nobody can shop
 AugmentRegistry.overSeconds = 15
 AugmentRegistry.emptyPassLimit = 4
 AugmentRegistry.attackCapNormal = 6
 AugmentRegistry.attackCapTranscendent = 8
 AugmentRegistry.maxExtraPerRound = 3
-AugmentRegistry.maxConsecutiveExtra = 2
+AugmentRegistry.maxExtraSingularity = 6 -- C038
 
 AugmentRegistry.colors = { "빨강", "파랑", "검정", "주황" }
 AugmentRegistry.tiers = { "실버", "골드", "프리즘", "초월" }
 AugmentRegistry.tierCodes = { "S", "G", "P", "X" }
-AugmentRegistry.startingGold = 4
-AugmentRegistry.prices = { 3, 7, 12, 18 }
-AugmentRegistry.sellPrices = { 2, 3, 6, 9 }
+AugmentRegistry.startingGold = 0
+AugmentRegistry.prices = { 3, 5, 8, 12 }
 AugmentRegistry.shopSlots = 4
 AugmentRegistry.rerollCost = 2
-AugmentRegistry.roundEndGold = 6
+
+-- Chance (%) that one card is a missing piece of a collab. Only gold earners get it in drafts.
+AugmentRegistry.collabHintDraft = 50
+AugmentRegistry.collabHintShop = 60
 
 AugmentRegistry.odds = {
 	draft1 = { 0, 70, 25, 5 },
 	draft2 = { 0, 85, 15, 0 },
-	roundDraft = { 0, 75, 22, 3 },
-	shop = { 35, 38, 20, 7 },
-	blackMarket = { 25, 38, 27, 10 },
+	roundDraft = { 25, 62, 12, 1 },
+	roundDraftGold = { 5, 55, 33, 7 }, -- owners of a gold-earning augment
+	shop = { 15, 40, 33, 12 },
+	blackMarket = { 5, 35, 42, 18 },
 }
 
 AugmentRegistry.shopItems = {
-	{ id = "half", name = "반자유 변환권", cost = 3, desc = "다음 판 시작 시 숫자 또는 색 변경권 +1" },
-	{ id = "scry", name = "3장 탐색권", cost = 4, desc = "다음 판 언제든 더미 3장 보고 1장 교체 (+1회)" },
-	{ id = "joker", name = "시작 조커 +1", cost = 5, desc = "다음 판 시작 시 내 손패 1장 조커화" },
-	{ id = "pack", name = "미스터리 팩", cost = 5, desc = "무작위 미보유 증강 1개 즉시 획득 (S40/G40/P16/X4%)" },
-}
-
-AugmentRegistry.goldActions = {
-	{ id = "scry", name = "타일 3장 탐색 교체", cost = 3, max = 2, kind = "tile", desc = "일반 손패 1장을 고르고 더미 3장 중 원하는 1장과 교체" },
-	{ id = "half", name = "반자유 변환권 구매", cost = 4, max = 2, kind = "instant", desc = "숫자 또는 색 변경권 1장을 즉시 획득" },
-	{ id = "shield", name = "긴급 방어막", cost = 4, max = 1, kind = "instant", desc = "이번 판 타일 공격 1회를 막는 방어막 +1" },
-	{ id = "bomb", name = "미니 폭탄 투척", cost = 5, max = 1, kind = "target", desc = "표적 상대에게 즉시 타일 2장 공격" },
-	{ id = "joker", name = "황금 조커 연성", cost = 9, max = 1, kind = "tile", desc = "고른 일반 손패 1장을 즉시 조커로 변환" },
+	{ id = "pack", name = "미스터리 팩", cost = 5, desc = "무작위 미보유 증강 1개 즉시 획득 (S20/G45/P27/X8%)" },
 }
 
 AugmentRegistry.categories = {
@@ -83,6 +77,15 @@ AugmentRegistry.categoryOrder = {
 	"rulebreak",
 	"combo",
 }
+
+-- The only sources of gold. Everyone else plays without it.
+AugmentRegistry.goldPool = {
+	"A021", "A023", "A024", "A026", "A028", "A030", "A031", "A033", "A035", "A036",
+	"A048", "A061", "A067", "A091", "A092", "A095", "A105", "A107", "A110",
+}
+
+-- Useless without gold, so they are only offered to owners of a gold-earning augment.
+AugmentRegistry.needsGoldPool = { "A022", "A025", "A027", "A029", "A106" }
 
 AugmentRegistry.starterPool = {
 	"A003", "A004", "A013", "A033", "A023",
@@ -145,9 +148,9 @@ local items = {
 	def("A024", 24, 2, "economy", "황금 손길", "내 타일을 써서 새 일반 조합을 만들 때마다 조합 1개당 1G를 받습니다. (턴당 최대 3G)", "on_commit", "신규 일반 조합마다", "gold_per_meld:1", "turn", 3, "self", "passive"),
 	def("A025", 25, 2, "economy", "황금 티켓", "매 상점에 들어갈 때마다 무료 리롤(새로고침) 기회가 1회 주어집니다.", "shop", "상점 진입 시", "free_reroll:1", "none", nil, "self", "passive"),
 	def("A026", 26, 2, "economy", "황금 타일", "조커 없이 내 손패 4장으로 4색 세트를 완성하면 3G를 받습니다. (턴당 1회)", "on_commit", "순수 4색 세트 완성", "gold:3", "turn", 1, "self", "passive"),
-	def("A027", 27, 3, "economy", "암시장", "상점 등급 확률이 높아지고(S35/G40/P22/X3%), 매 상점 첫 프리즘(P) 구매가 2G 할인됩니다.", "shop", "상점 확률 강화", "black_market", "none", nil, "self", "passive"),
+	def("A027", 27, 3, "economy", "암시장", "상점 등급 확률이 높아지고(S5/G35/P42/X18%), 매 상점 첫 프리즘(P) 구매가 2G 할인됩니다.", "shop", "상점 확률 강화", "black_market", "none", nil, "self", "passive"),
 	def("A028", 28, 3, "economy", "장인 보너스", "이번 판에 누적 10장을 내려놓을 때마다 4G를 받습니다. (판당 최대 8G)", "on_commit", "판 누적 10장 배치마다", "artisan_gold:4", "round", 2, "self", "passive"),
-	def("A029", 29, 3, "economy", "쇼핑 중독", "상점 구매·리롤로 누적 16G를 쓸 때마다 무작위 실버(S) 증강 1개를 무료로 받습니다. (매치 최대 2회)", "shop", "누적 16G 지출마다", "free_silver_on_spend:16", "match", 2, "self", "passive"),
+	def("A029", 29, 3, "economy", "쇼핑 중독", "상점 구매·리롤로 누적 10G를 쓸 때마다 무작위 실버(S) 증강 1개를 무료로 받습니다. (매치 최대 2회)", "shop", "누적 10G 지출마다", "free_silver_on_spend:10", "match", 2, "self", "passive"),
 	def("A030", 30, 4, "economy", "황금 왕좌", "획득 즉시 12G를 받고, 매 상점 첫 유료 구매가 4G 할인됩니다. (유료 최소 가격 1G)", "on_acquire", "획득 즉시 / 매 상점", "gold:12/discount_first:4", "none", nil, "self", "passive"),
 
 	-- 역전·금고 (A031-A040)
@@ -238,13 +241,13 @@ local items = {
 	def("A101", 101, 2, "luck", "삼지선다", "기본 턴에 패를 먹을 때 무작위 1장 대신 더미에서 3장을 먼저 보고 원하는 1장을 골라 가져옵니다. (상시)", "on_draw", "타일 뽑기 시 (상시)", "scry_draw:3", "none", nil, "self", "passive"),
 	def("A102", 102, 2, "alchemy", "타일 교체 탐색", "일반 손패 1장을 고른 뒤 더미에서 3장을 먼저 보고 원하는 1장과 맞바꿉니다. (판 2회 · 내 턴 아니어도 가능)", "base_turn_start", "수동 버튼 (판 2회)", "scry_swap:3", "round", 2, "self", "manual_scry_swap"),
 	def("A103", 103, 3, "luck", "색상 탐색기", "원하는 색을 고르면 더미에서 그 색 타일 3장을 보여주고, 원하는 1장을 골라 일반 손패 1장과 교체합니다. (판 2회)", "base_turn_start", "수동 버튼 (판 2회)", "scry_color:3", "round", 2, "self", "manual_scry_color"),
-	def("A104", 104, 3, "joker", "예언자의 조커", "더미에서 패를 보고 고를 때(삼지선다·탐색·전술 탐색) 25% 확률로 선택지 1장이 조커로 변해 등장합니다. (판 2회)", "on_scry", "패 탐색 선택 시", "scry_joker:25", "round", 2, "self", "passive"),
-	def("A105", 105, 1, "economy", "전술 보급상", "매 판 시작 시 3G를 받고, 판 중 골드 전술 행동(탐색·변환·방어막 등) 비용이 1G 할인됩니다. (최소 1G)", "on_round_start", "판 시작 / 골드 전술", "round_gold:3/gold_discount:1", "none", nil, "self", "passive"),
-	def("A106", 106, 2, "economy", "단골 손님", "상점에서 증강이나 아이템을 유료 구매할 때마다 1G 캐시백을 받고, 매 상점 무료 리롤이 +1회 추가됩니다.", "shop", "상점 구매·진입 시", "cashback:1/free_reroll:1", "none", nil, "self", "passive"),
+	def("A104", 104, 3, "joker", "예언자의 조커", "더미에서 패를 보고 고를 때(삼지선다·탐색) 25% 확률로 선택지 1장이 조커로 변해 등장합니다. (판 2회)", "on_scry", "패 탐색 선택 시", "scry_joker:25", "round", 2, "self", "passive"),
+	def("A105", 105, 1, "economy", "전술 보급상", "매 판 시작 시 3G를 받고, 상점의 유료 리롤 비용이 2G에서 1G로 줄어듭니다.", "on_round_start", "판 시작 / 상점 리롤", "round_gold:3/reroll_cost:1", "none", nil, "self", "passive"),
+	def("A106", 106, 2, "economy", "단골 손님", "상점에서 증강을 유료 구매할 때마다 1G 캐시백을 받고, 매 상점 무료 리롤이 +1회 추가됩니다.", "shop", "상점 구매·진입 시", "cashback:1/free_reroll:1", "none", nil, "self", "passive"),
 	def("A107", 107, 2, "attack", "소매치기", "상대에게 타일 공격이 실제로 1장 이상 들어가면 상대 골드 2G를 훔쳐옵니다. (턴당 1회)", "on_attack_hit", "공격 성공 시", "steal_gold:2", "turn", 1, "target", "passive"),
 	def("A108", 108, 3, "attack", "혼돈의 바람", "지정한 상대의 일반 손패 2장을 강제로 더미의 무작위 새 타일 2장과 뒤섞어 바꿉니다. (판 1회 · 내 턴 아니어도 가능)", "base_turn_start", "수동 버튼 (판 1회)", "scramble_hand:2", "round", 1, "target", "manual_target"),
 	def("A109", 109, 3, "alchemy", "숫자 미러", "내 일반 손패 1장의 숫자를 14에서 뺀 값으로 뒤집습니다. (예: 1↔13, 2↔12, 6↔8 · 색 유지 · 판 2회)", "base_turn_start", "수동 버튼 (판 2회)", "mirror_num:1", "round", 2, "self", "manual_mirror"),
-	def("A110", 110, 2, "defense", "황금 갑옷", "타일 공격을 방어·반사할 때마다 3G(판당 최대 6G)를 얻고, 보유 골드 10G 이상이면 받는 공격이 1장 줄어듭니다.", "on_defense", "방어·반사 / 10G+ 피격", "gold_armor:3", "none", nil, "self", "passive"),
+	def("A110", 110, 2, "defense", "황금 갑옷", "타일 공격을 방어·반사할 때마다 3G(판당 최대 6G)를 얻고, 보유 골드 6G 이상이면 받는 공격이 1장 줄어듭니다.", "on_defense", "방어·반사 / 6G+ 피격", "gold_armor:3", "none", nil, "self", "passive"),
 	def("A111", 111, 4, "rulebreak", "2장 콤보", "조커 없이 같은 색 연속 2장(예: 빨5-6) 또는 같은 숫자 다른 색 2장(예: 빨7-파7)을 특수 조합으로 낼 수 있습니다. (초월 · 턴 1개)", "meld_rule", "특수 조합 (턴 1개)", "rule:A111", "turn", 1, "self", "passive"),
 	def("A112", 112, 4, "luck", "운명의 서고", "일반 손패 1장을 고르고 더미에서 5장을 먼저 보고 원하는 1장과 맞바꾼 뒤, 자유 변환권 1장을 즉시 얻습니다. (초월 · 판 1회)", "base_turn_start", "수동 버튼 (판 1회)", "scry_swap:5/free_convert:1", "round", 1, "self", "manual_scry_swap"),
 }
@@ -257,7 +260,17 @@ for _, id in ipairs(AugmentRegistry.starterPool) do
 end
 local starterByTier = { {}, {}, {}, {} }
 
+local goldSet, needsGoldSet = {}, {}
+for _, id in ipairs(AugmentRegistry.goldPool) do
+	goldSet[id] = true
+end
+for _, id in ipairs(AugmentRegistry.needsGoldPool) do
+	needsGoldSet[id] = true
+end
+
 for _, item in ipairs(items) do
+	item.gold = goldSet[item.id] == true
+	item.needsGold = needsGoldSet[item.id] == true
 	byId[item.id] = item
 	table.insert(byTier[item.tier], item.id)
 	if starterSet[item.id] then

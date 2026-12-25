@@ -1,4 +1,4 @@
--- RUMMY CHAOS v3.0 ShopService: opening 2-step draft, round draft, 10s shop, discounts, cap-10 replacement.
+-- RUMMY CHAOS v3.0 ShopService: opening 2-step draft, round draft, shop, discounts, replacement at the cap.
 -- Zero Roblox globals.
 
 local MatchState = require("./MatchState")
@@ -20,8 +20,10 @@ end
 
 local function pickUnownedFromList(m, p, list, excludeSet)
 	local pool = {}
+	local earnsGold = MatchState.earnsGold(m, p)
 	for _, id in ipairs(list) do
-		if not p.owned[id] and not (excludeSet and excludeSet[id]) then
+		local open = earnsGold or not m.C.byId[id].needsGold
+		if open and not p.owned[id] and not (excludeSet and excludeSet[id]) then
 			table.insert(pool, id)
 		end
 	end
@@ -60,7 +62,7 @@ function ShopService.grantAugment(m, p, augId, replaceId)
 	end
 	if #p.build >= C.limit then
 		if not replaceId or not p.owned[replaceId] then
-			return false, "보유 상한(10개)이에요. 교체할 증강체를 선택하세요."
+			return false, "보유 상한(" .. C.limit .. "개)이에요. 교체할 증강체를 선택하세요."
 		end
 		-- Replace without refund; NEVER clear matchCounts or roundUses!
 		p.owned[replaceId] = nil
@@ -100,6 +102,51 @@ function ShopService.grantAugment(m, p, augId, replaceId)
 	return true
 end
 
+-- A missing piece of one of the player's collabs, taken from the recipes closest to completion.
+local function collabCandidate(m, p, used)
+	local best, fewest = {}, math.huge
+	for _, combo in ipairs(m.C.combos) do
+		local missing, open = {}, true
+		for _, id in ipairs(combo.requiredIds) do
+			if not p.owned[id] then
+				table.insert(missing, id)
+				open = open and not used[id]
+			end
+		end
+		if open and #missing > 0 and #missing < #combo.requiredIds and #missing <= fewest then
+			if #missing < fewest then
+				best, fewest = {}, #missing
+			end
+			for _, id in ipairs(missing) do
+				table.insert(best, id)
+			end
+		end
+	end
+	return if #best > 0 then best[MatchState.rand(m, #best)] else nil
+end
+
+-- Free cards of one player. Gold earners may get a collab piece as the first card.
+local function rollDraft(m, p, tier)
+	p.ready = false
+	p.offer = {}
+	local used = {}
+	if MatchState.earnsGold(m, p) and MatchState.rand(m, 100) <= m.C.collabHintDraft then
+		local id = collabCandidate(m, p, used)
+		if id then
+			used[id] = true
+			table.insert(p.offer, { id = id, cost = 0, free = true, tier = m.C.byId[id].tier, collabHint = true })
+		end
+	end
+	while #p.offer < 3 do
+		local id = pickUnownedTier(m, p, tier, used, true)
+		if not id then
+			break
+		end
+		used[id] = true
+		table.insert(p.offer, { id = id, cost = 0, free = true, tier = m.C.byId[id].tier })
+	end
+end
+
 local function starterCandidates(C, tier)
 	local list = table.clone(C.starterByTier[tier] or {})
 	if #list < 3 then
@@ -128,6 +175,12 @@ function ShopService.startDraft1(m, now)
 	local C = m.C
 	local commonTier = rollTier(m, C.odds.draft1)
 	local pool = starterCandidates(C, commonTier)
+	local goldCards = {}
+	for _, id in ipairs(C.goldPool) do
+		if C.byId[id].tier == commonTier then
+			table.insert(goldCards, id)
+		end
+	end
 	m.phase = "draft1"
 	m.deadline = now + C.draftSeconds
 	m.draftTier = commonTier
@@ -136,8 +189,9 @@ function ShopService.startDraft1(m, now)
 		p.ready = false
 		p.offer = {}
 		local used = {}
-		for _s = 1, 3 do
-			local id = pickUnownedFromList(m, p, pool, used)
+		for slot = 1, 3 do
+			-- The last card always earns gold, so everyone can choose that path.
+			local id = pickUnownedFromList(m, p, if slot == 3 then goldCards else pool, used)
 				or pickUnownedTier(m, p, commonTier, used, true)
 			if id then
 				used[id] = true
@@ -148,33 +202,6 @@ function ShopService.startDraft1(m, now)
 	MatchState.logHistory(m, "첫 번째 무료 증강 선택 (" .. C.draftSeconds .. "초)")
 end
 
-local function findDraft2Partners(C, p, firstId, preferredTier)
-	local exact, other, tier1 = {}, {}, {}
-	local seen = {}
-	for _, combo in ipairs(C.collabsFor(firstId)) do
-		if combo.tier == 1 then -- C001-C020, C041-C042 normal combos
-			for _, reqId in ipairs(combo.requiredIds) do
-				if reqId ~= firstId and not p.owned[reqId] and not seen[reqId] then
-					local def = C.byId[reqId]
-					if def then
-						seen[reqId] = true
-						if def.tier == 2 or def.tier == 3 then
-							if def.tier == preferredTier then
-								table.insert(exact, reqId)
-							else
-								table.insert(other, reqId)
-							end
-						elseif def.tier == 1 then
-							table.insert(tier1, reqId)
-						end
-					end
-				end
-			end
-		end
-	end
-	return exact, other, tier1
-end
-
 function ShopService.startDraft2(m, now)
 	local C = m.C
 	local commonTier = rollTier(m, C.odds.draft2)
@@ -183,49 +210,18 @@ function ShopService.startDraft2(m, now)
 	m.draftTier = commonTier
 	m.revision += 1
 	for _, p in ipairs(m.players) do
-		p.ready = false
-		p.offer = {}
-		local used = {}
-		local firstId = p.build[1]
-		if firstId then
-			local exact, other, tier1 = findDraft2Partners(C, p, firstId, commonTier)
-			local partner = if #exact > 0
-				then exact[MatchState.rand(m, #exact)]
-				elseif #other > 0 then other[MatchState.rand(m, #other)]
-				elseif #tier1 > 0 then tier1[MatchState.rand(m, #tier1)]
-				else nil
-			if partner then
-				used[partner] = true
-				table.insert(p.offer, { id = partner, cost = 0, free = true, tier = C.byId[partner].tier, collabHint = true })
-			end
-		end
-		while #p.offer < 3 do
-			local id = pickUnownedTier(m, p, commonTier, used, true)
-			if not id then break end
-			used[id] = true
-			table.insert(p.offer, { id = id, cost = 0, free = true, tier = C.byId[id].tier })
-		end
+		rollDraft(m, p, commonTier)
 	end
-	MatchState.logHistory(m, "두 번째 무료 증강 선택 (콜라보 보장)")
+	MatchState.logHistory(m, "두 번째 무료 증강 선택")
 end
 
 function ShopService.startRoundDraft(m, now)
 	local C = m.C
-	local commonTier = rollTier(m, C.odds.roundDraft)
 	m.phase = "round_draft"
 	m.deadline = now + C.draftSeconds
-	m.draftTier = commonTier
 	m.revision += 1
 	for _, p in ipairs(m.players) do
-		p.ready = false
-		p.offer = {}
-		local used = {}
-		for _s = 1, 3 do
-			local id = pickUnownedTier(m, p, commonTier, used, true)
-			if not id then break end
-			used[id] = true
-			table.insert(p.offer, { id = id, cost = 0, free = true, tier = C.byId[id].tier })
-		end
+		rollDraft(m, p, rollTier(m, if MatchState.earnsGold(m, p) then C.odds.roundDraftGold else C.odds.roundDraft))
 	end
 	MatchState.logHistory(m, "판 종료 무료 증강 선택 (" .. C.draftSeconds .. "초)")
 end
@@ -246,18 +242,13 @@ function ShopService.quotePrice(m, p, augDef)
 			discount += 2
 			flags.first = true
 		end
-		if MatchState.hasCollab(p, "C008") then
-			discount += 1
-			flags.first = true
-		end
 		if MatchState.hasAugment(p, "A030") then
 			discount += 4
 			flags.first = true
 		end
-		if MatchState.hasCollab(p, "C039") then
-			discount += 2
-			flags.first = true
-		end
+	end
+	if MatchState.hasCollab(p, "C039") then
+		discount += 4
 	end
 	if augDef.tier == 3 and MatchState.hasAugment(p, "A027") and not p.usedBlackMarketDiscount then
 		discount += 2
@@ -267,22 +258,21 @@ function ShopService.quotePrice(m, p, augDef)
 	return final, if flags.blackMarket then "bm" elseif flags.first then "first" else nil
 end
 
-local function findShopCollabCandidate(m, p, used)
-	local candidates, seen = {}, {}
-	for _, ownedId in ipairs(p.build) do
-		for _, combo in ipairs(m.C.collabsFor(ownedId)) do
-			for _, reqId in ipairs(combo.requiredIds) do
-				if not p.owned[reqId] and not used[reqId] and not seen[reqId] and m.C.byId[reqId] then
-					seen[reqId] = true
-					table.insert(candidates, reqId)
-				end
-			end
+function ShopService.rerollCost(m, p)
+	return if MatchState.hasAugment(p, "A105") then 1 else m.C.rerollCost
+end
+
+-- Whether the shop has anything to do for this player.
+function ShopService.canShop(m, p)
+	if #p.pendingFreeOffers > 0 or p.gold >= ShopService.rerollCost(m, p) then
+		return true
+	end
+	for _, slot in ipairs(p.offer) do
+		if slot and ShopService.quotePrice(m, p, m.C.byId[slot.id]) <= p.gold then
+			return true
 		end
 	end
-	if #candidates == 0 then
-		return nil
-	end
-	return candidates[MatchState.rand(m, #candidates)]
+	return false
 end
 
 local function rollShopSlots(m, p, preserveLocked)
@@ -314,9 +304,9 @@ local function rollShopSlots(m, p, preserveLocked)
 		p.lockedOffers = {}
 	end
 
-	-- Last slot gets 50% collab-partner hint boost when unlocked & player owns augments.
-	if not slots[slotCount] and #p.build > 0 and MatchState.rand(m, 100) <= 50 then
-		local cid = findShopCollabCandidate(m, p, used)
+	-- Last slot may be a missing collab piece.
+	if not slots[slotCount] and MatchState.rand(m, 100) <= C.collabHintShop then
+		local cid = collabCandidate(m, p, used)
 		if cid then
 			used[cid] = true
 			slots[slotCount] = { id = cid, tier = C.byId[cid].tier, collabHint = true }
@@ -326,7 +316,7 @@ local function rollShopSlots(m, p, preserveLocked)
 	for slot = 1, slotCount do
 		if not slots[slot] then
 			local tier
-			if slot == 1 and MatchState.hasCollab(p, "C039") then
+			if MatchState.hasCollab(p, "C039") then
 				local pxRoll = MatchState.rand(m, odds[3] + odds[4])
 				tier = if pxRoll <= odds[3] then 3 else 4
 			else
@@ -372,12 +362,7 @@ function ShopService.startShop(m, now)
 		p.freeRerolls = 1
 			+ (if MatchState.hasAugment(p, "A025") then 1 else 0)
 			+ (if MatchState.hasAugment(p, "A106") then 1 else 0)
-			+ (if MatchState.hasCollab(p, "C023") then 1 else 0)
 		p.pendingFreeOffers = {}
-		if MatchState.hasCollab(p, "C043") then
-			MatchState.addGold(m, p, 3)
-			MatchState.emitAugment(m, "gold", "C043", { seat = p.seat, amount = 3, text = "황금 백화점 상점 진입 +3G" })
-		end
 		while p.pendingFreePrism > 0 do
 			p.pendingFreePrism -= 1
 			enqueueFreeAugment(m, p, 3, "free_prism")
@@ -388,7 +373,21 @@ function ShopService.startShop(m, now)
 		end
 		rollShopSlots(m, p, false)
 	end
-	MatchState.logHistory(m, "상점 오픈 (" .. C.shopSeconds .. "초)")
+	-- Players who cannot buy anything do not hold up the rest.
+	m.shopOpen = false
+	for _, p in ipairs(m.players) do
+		p.ready = not ShopService.canShop(m, p)
+		m.shopOpen = m.shopOpen or not p.ready
+	end
+	if m.shopOpen then
+		MatchState.logHistory(m, "상점 오픈 (" .. C.shopSeconds .. "초)")
+		return
+	end
+	-- Nobody can: only show the round results for a moment.
+	m.deadline = now + C.resultSeconds
+	for _, p in ipairs(m.players) do
+		p.ready = false
+	end
 end
 
 local function recordSpend(m, p, spent)
@@ -396,10 +395,10 @@ local function recordSpend(m, p, spent)
 		return
 	end
 	p.spentGoldTotal += spent
-	-- A029 쇼핑 중독: every 16G spent -> free Silver, max 2/match.
+	-- A029 쇼핑 중독: every 10G spent -> free Silver, max 2/match.
 	if MatchState.hasAugment(p, "A029") then
 		local used = p.matchCounts.A029_grants or 0
-		local earned = math.min(2, math.floor(p.spentGoldTotal / 16))
+		local earned = math.min(2, math.floor(p.spentGoldTotal / 10))
 		while used < earned do
 			used += 1
 			p.matchCounts.A029_grants = used
@@ -407,7 +406,6 @@ local function recordSpend(m, p, spent)
 		end
 	end
 end
-ShopService.recordSpend = recordSpend
 
 function ShopService.buy(m, p, slotIndex, replaceId)
 	local slot = p.offer[slotIndex]
@@ -426,7 +424,7 @@ function ShopService.buy(m, p, slotIndex, replaceId)
 		return "골드가 부족해요."
 	end
 	if #p.build >= m.C.limit and (not replaceId or not p.owned[replaceId]) then
-		return "보유 상한(10개)이에요. 교체할 증강체를 선택하세요."
+		return "보유 상한(" .. m.C.limit .. "개)이에요. 교체할 증강체를 선택하세요."
 	end
 	local ok, err = ShopService.grantAugment(m, p, slot.id, replaceId)
 	if not ok then
@@ -457,9 +455,9 @@ function ShopService.reroll(m, p)
 	if p.freeRerolls > 0 then
 		p.freeRerolls -= 1
 	else
-		cost = m.C.rerollCost
+		cost = ShopService.rerollCost(m, p)
 		if p.gold < cost then
-			return "리롤 골드(2G)가 부족해요."
+			return "리롤 골드(" .. cost .. "G)가 부족해요."
 		end
 		p.gold -= cost
 		recordSpend(m, p, cost)
@@ -492,27 +490,6 @@ function ShopService.saveLockedForNextShop(p)
 	p.lockedOffers = kept
 end
 
-function ShopService.sell(m, p, augId)
-	local def = m.C.byId[augId]
-	if not def or not p.owned[augId] then
-		return "보유하지 않은 증강체예요."
-	end
-	-- Remove from build/owned WITHOUT clearing matchCounts (prevents A021 re-buy exploit).
-	p.owned[augId] = nil
-	for i, id in ipairs(p.build) do
-		if id == augId then
-			table.remove(p.build, i)
-			break
-		end
-	end
-	local refund = (m.C.sellPrices and m.C.sellPrices[def.tier]) or 2
-	local gained = MatchState.addGold(m, p, refund)
-	MatchState.recomputeCombos(m, p)
-	MatchState.addEvent(m, "gold", { seat = p.seat, source = "sell", amount = gained, text = def.name .. " 판매 +" .. gained .. "G" })
-	MatchState.logHistory(m, string.format("%d번 증강 판매: %s (+%dG)", p.seat, def.name, gained))
-	return nil
-end
-
 function ShopService.buyItem(m, p, itemId, replaceId)
 	local item = nil
 	for _, it in ipairs(m.C.shopItems or {}) do
@@ -534,9 +511,9 @@ function ShopService.buyItem(m, p, itemId, replaceId)
 	local noteText = item.name .. " 구매 완료"
 	if itemId == "pack" then
 		if #p.build >= m.C.limit and (not replaceId or not p.owned[replaceId]) then
-			return "보유 상한(10개)이에요. 교체할 증강체를 선택하세요."
+			return "보유 상한(" .. m.C.limit .. "개)이에요. 교체할 증강체를 선택하세요."
 		end
-		local tier = rollTier(m, { 40, 40, 16, 4 })
+		local tier = rollTier(m, { 20, 45, 27, 8 })
 		local picked = pickUnownedTier(m, p, tier, nil, true)
 		if not picked then
 			return "획득할 수 있는 새 증강체가 없어요."
@@ -547,15 +524,6 @@ function ShopService.buyItem(m, p, itemId, replaceId)
 		end
 		noteText = "미스터리 팩: " .. m.C.byId[picked].name .. " 획득!"
 		MatchState.emitAugment(m, "free", picked, { seat = p.seat, text = noteText })
-	elseif itemId == "half" then
-		p.nextRoundHalfConvert = (p.nextRoundHalfConvert or 0) + 1
-		MatchState.addEvent(m, "convert", { seat = p.seat, source = "shop_item", text = "다음 판 반자유 변환권 +1" })
-	elseif itemId == "scry" then
-		p.nextRoundScry = (p.nextRoundScry or 0) + 1
-		MatchState.addEvent(m, "luck", { seat = p.seat, source = "shop_item", text = "다음 판 3장 탐색권 +1" })
-	elseif itemId == "joker" then
-		p.nextRoundBonusJoker = (p.nextRoundBonusJoker or 0) + 1
-		MatchState.addEvent(m, "joker", { seat = p.seat, source = "shop_item", count = 1, text = "다음 판 시작 조커 +1" })
 	end
 	p.gold -= item.cost
 	p.shopItemsBought[itemId] = true
