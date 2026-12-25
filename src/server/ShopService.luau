@@ -1,4 +1,4 @@
--- RUMMY CHAOS v3.0 ShopService: opening 2-step draft, round draft, shop, discounts, replacement at the cap.
+-- RUMMY CHAOS ShopService: opening 2-step draft, round draft, shop, discounts, replacement at the cap.
 -- Zero Roblox globals.
 
 local MatchState = require("./MatchState")
@@ -84,8 +84,8 @@ function ShopService.grantAugment(m, p, augId, replaceId)
 			MatchState.addGold(m, p, 5)
 			MatchState.addEvent(m, "gold", { seat = p.seat, source = "A021", amount = 5, text = "용돈 +5G" })
 		elseif augId == "A023" then
-			MatchState.addGold(m, p, 8)
-			MatchState.addEvent(m, "gold", { seat = p.seat, source = "A023", amount = 8, text = "부자의 시작 +8G" })
+			MatchState.addGold(m, p, 6)
+			MatchState.addEvent(m, "gold", { seat = p.seat, source = "A023", amount = 6, text = "부자의 시작 +6G" })
 		elseif augId == "A030" then
 			MatchState.addGold(m, p, 12)
 			MatchState.addEvent(m, "gold", { seat = p.seat, source = "A030", amount = 12, text = "황금 왕좌 +12G" })
@@ -103,7 +103,7 @@ function ShopService.grantAugment(m, p, augId, replaceId)
 end
 
 -- A missing piece of one of the player's collabs, taken from the recipes closest to completion.
-local function collabCandidate(m, p, used)
+local function collabCandidate(m, p, used, minTier)
 	local best, fewest = {}, math.huge
 	for _, combo in ipairs(m.C.combos) do
 		local missing, open = {}, true
@@ -118,7 +118,10 @@ local function collabCandidate(m, p, used)
 				best, fewest = {}, #missing
 			end
 			for _, id in ipairs(missing) do
-				table.insert(best, id)
+				local def = m.C.byId[id]
+				if def.tier >= (minTier or 1) and (not def.needsGold or MatchState.earnsGold(m, p)) then
+					table.insert(best, id)
+				end
 			end
 		end
 	end
@@ -189,9 +192,12 @@ function ShopService.startDraft1(m, now)
 		p.ready = false
 		p.offer = {}
 		local used = {}
+		-- Reserve a gold card before drawing the first two. Some tiers only have one.
+		local guaranteed = pickUnownedFromList(m, p, goldCards, used)
+		if guaranteed then used[guaranteed] = true end
 		for slot = 1, 3 do
 			-- The last card always earns gold, so everyone can choose that path.
-			local id = pickUnownedFromList(m, p, if slot == 3 then goldCards else pool, used)
+			local id = (if slot == 3 then guaranteed else pickUnownedFromList(m, p, pool, used))
 				or pickUnownedTier(m, p, commonTier, used, true)
 			if id then
 				used[id] = true
@@ -281,11 +287,12 @@ local function rollShopSlots(m, p, preserveLocked)
 	local odds = if MatchState.hasAugment(p, "A027") then C.odds.blackMarket else C.odds.shop
 	local used = {}
 	local slots = {}
+	local minTier = if MatchState.hasCollab(p,"C039") then 3 else 1
 
 	if preserveLocked then
 		for slot = 1, slotCount do
 			local prev = p.offer[slot]
-			if prev and prev ~= false and prev.locked and not p.owned[prev.id] then
+			if prev and prev ~= false and prev.locked and prev.tier >= minTier and not p.owned[prev.id] then
 				used[prev.id] = true
 				slots[slot] = { id = prev.id, tier = prev.tier, locked = true, collabHint = prev.collabHint == true }
 			end
@@ -295,7 +302,7 @@ local function rollShopSlots(m, p, preserveLocked)
 		for _, id in ipairs(p.lockedOffers) do
 			if idx > slotCount then break end
 			local def = C.byId[id]
-			if def and not p.owned[id] and not used[id] then
+			if def and def.tier >= minTier and not p.owned[id] and not used[id] then
 				used[id] = true
 				slots[idx] = { id = id, tier = def.tier, locked = true }
 				idx += 1
@@ -306,7 +313,7 @@ local function rollShopSlots(m, p, preserveLocked)
 
 	-- Last slot may be a missing collab piece.
 	if not slots[slotCount] and MatchState.rand(m, 100) <= C.collabHintShop then
-		local cid = collabCandidate(m, p, used)
+		local cid = collabCandidate(m, p, used, minTier)
 		if cid then
 			used[cid] = true
 			slots[slotCount] = { id = cid, tier = C.byId[cid].tier, collabHint = true }

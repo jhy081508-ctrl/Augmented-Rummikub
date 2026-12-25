@@ -1,6 +1,6 @@
 -- Plays bot matches through the real engine and checks the gold, augment and collab rules.
 local C = require("../src/shared/Catalog")
-local Rules = require("../src/shared/Rules")
+local Rules = require("./BotRules")
 local Engine = require("../src/server/Engine")(C, Rules)
 
 local function has(list, id)

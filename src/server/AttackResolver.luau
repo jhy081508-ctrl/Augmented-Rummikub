@@ -1,4 +1,4 @@
--- RUMMY CHAOS v3.0 AttackResolver: exact §4.3 & §4.4 focus-fire, defense order, caps, reflect, echo, contagion.
+-- RUMMY CHAOS AttackResolver: exact §4.3 & §4.4 focus-fire, defense order, caps, reflect, echo, contagion.
 -- Zero Roblox globals.
 
 local MatchState = require("./MatchState")
@@ -35,7 +35,7 @@ end
 
 -- opts.unbound ignores focus-fire and the per-cycle cap, opts.pierce also ignores defenses.
 -- Returns actual number of tiles added to targetSeat.
-function AttackResolver.resolve(m, attackerSeat, targetSeat, rawAmount, opts)
+function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSeat, rawAmount, opts)
 	opts = opts or {}
 	local attacker = m.players[attackerSeat]
 	local target = m.players[targetSeat]
@@ -171,6 +171,14 @@ function AttackResolver.resolve(m, attackerSeat, targetSeat, rawAmount, opts)
 			end
 		end
 
+		-- One stamped tile travels back as a derived attack. It cannot bounce indefinitely.
+		if target.returnStamp and not isDerived and amount > 0 then
+			target.returnStamp = false
+			amount -= 1
+			MatchState.emitAugment(m, "reflect", "A045", { seat=targetSeat, to=attackerSeat, amount=1, text="한 장 반송!" })
+			rewardGoldArmor(m, target)
+			AttackResolver.resolve(m, targetSeat, attackerSeat, 1, { sourceId="A045", isDerived=true })
+		end
 		-- 5) A042 철벽: -1 tile; A110 황금 갑옷: -1 tile when gold >= 6.
 		if MatchState.hasAugment(target, "A042") then
 			amount = math.max(0, amount - 1)
@@ -181,6 +189,16 @@ function AttackResolver.resolve(m, attackerSeat, targetSeat, rawAmount, opts)
 			MatchState.emitAugment(m, "block", "A110", { seat = targetSeat, text = "황금 갑옷 피해 -1" })
 		end
 
+		if amount > 0 and #target.hand >= 10 and target.owned.A134 and (target.roundUses.A134 or 0) < 2 then
+			amount -= 1
+			MatchState.recordUsed(target, "A134")
+			MatchState.emitAugment(m, "block", "A134", {seat=targetSeat, text="피해 -1"})
+		end
+		if amount > 0 and target.guarding then
+			target.guarding = false
+			amount = math.max(0, amount - 2)
+			MatchState.emitAugment(m, "block", "A136", {seat=targetSeat, text="경비 방어"})
+		end
 		-- 6) A049 불굴: hand 1~3 tiles -> ceil(amount / 2).
 		if MatchState.hasAugment(target, "A049") and #target.hand >= 1 and #target.hand <= 3 then
 			amount = math.ceil(amount / 2)
@@ -220,6 +238,15 @@ function AttackResolver.resolve(m, attackerSeat, targetSeat, rawAmount, opts)
 	-- 8) Post-hit effects (only if actual >= 1).
 	target.attackedSinceLastTurn = true
 
+	if actual >= 3 and target.owned.A133 and not target.roundUses.A133
+		and #m.TilePool.jokerizeRandom(m.tiles, drawn, 1, m.rng) > 0 then
+		MatchState.recordUsed(target, "A133")
+		MatchState.emitAugment(m, "joker", "A133", {seat=targetSeat, text="공격 패가 조커로 변신"})
+	end
+	if #target.hand >= 15 and target.owned.A135 and not target.roundUses.A135
+		and MatchState.returnTiles(m, target, 2, "A135") > 0 then
+		MatchState.recordUsed(target, "A135")
+	end
 	-- A048 흡수: +1G per tile taken, max 4G per round.
 	if MatchState.hasAugment(target, "A048") and target.absorbGold < 4 then
 		local gain = math.min(actual, 4 - target.absorbGold)
@@ -246,11 +273,11 @@ function AttackResolver.resolve(m, attackerSeat, targetSeat, rawAmount, opts)
 	end
 
 	-- Attacker A107 소매치기: attack hit >= 1 -> steal up to 2G, 1/turn.
-	if not isDerived and actual >= 1 and MatchState.hasAugment(attacker, "A107") and not attacker.turnUsedA107 and target.gold > 0 then
+	if not isDerived and actual >= 1 and MatchState.hasAugment(attacker, "A107") and attacker.lastStealTurn ~= m.turnId and target.gold > 0 then
 		local stolen = math.min(2, target.gold)
 		target.gold -= stolen
 		MatchState.addGold(m, attacker, stolen)
-		attacker.turnUsedA107 = true
+		attacker.lastStealTurn = m.turnId
 		if m.round == 1 then attacker.stats.round1Triggers += 1 end
 		MatchState.emitAugment(m, "gold", "A107", { seat = attackerSeat, from = targetSeat, amount = stolen, text = "소매치기 +" .. stolen .. "G" })
 	end

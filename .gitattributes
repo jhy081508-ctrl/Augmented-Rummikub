@@ -1,0 +1,8 @@
+*.luau text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.cjs text eol=lf
+*.png binary
+*.rbxl binary
+assets/packed/*.txt -text -diff linguist-generated=true
+*.webp binary

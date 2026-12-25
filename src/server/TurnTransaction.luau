@@ -1,4 +1,4 @@
--- RUMMY CHAOS v3.0 TurnTransaction: nonce/matchId/turnId dedup, atomic commit, draw/retry, round settlement & timers.
+-- RUMMY CHAOS TurnTransaction: nonce/matchId/turnId dedup, atomic commit, draw/retry, round settlement & timers.
 -- Zero Roblox globals.
 
 local MatchState = require("./MatchState")
@@ -7,7 +7,7 @@ local EffectQueue = require("./EffectQueue")
 
 local TurnTransaction = {}
 
-local function beginTurn(m, seat, isExtra, now)
+local function beginTurn(m:MatchState.RoundState, seat, isExtra, now)
 	m.active = seat
 	m.turn += 1
 	m.turnId += 1
@@ -28,7 +28,7 @@ local function beginTurn(m, seat, isExtra, now)
 	end
 end
 
-local function startRound(m, now)
+local function startRound(m:MatchState.RoundState, now)
 	EffectQueue.onRoundStart(m)
 	m.phase = "turn"
 	m.roundDeadline = now + m.C.roundSeconds
@@ -37,7 +37,7 @@ local function startRound(m, now)
 end
 
 -- Sole VP-modification site in the entire codebase (§1).
-local function awardRoundWin(m, winnerSeat)
+local function awardRoundWin(m:MatchState.RoundState, winnerSeat)
 	local p = m.players[winnerSeat]
 	local points = 1
 	-- C035 기적의 역전
@@ -49,7 +49,7 @@ local function awardRoundWin(m, winnerSeat)
 	return points
 end
 
-local function settleRound(m, forcedWinnerSeat, reason, now)
+local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, now)
 	-- Safely return any unresolved tile discovery options to the pile without altering hands.
 	for _, pl in ipairs(m.players) do
 		if pl.pendingDrawPick then
@@ -125,7 +125,7 @@ end
 TurnTransaction.settleRound = settleRound
 TurnTransaction.startRound = startRound
 
-local function advanceTurn(m, now)
+local function advanceTurn(m:MatchState.RoundState, now)
 	local p = m.players[m.active]
 	-- Extra turn queued?
 	if p.extraQueued then
@@ -150,7 +150,7 @@ local function advanceTurn(m, now)
 	beginTurn(m, nextSeat, false, now)
 end
 
-local function finishZeroPlaceTurn(m, seat, drew, now)
+local function finishZeroPlaceTurn(m:MatchState.RoundState, seat, drew, now)
 	if drew then
 		m.emptyPasses = 0
 	else
@@ -167,7 +167,7 @@ local function finishZeroPlaceTurn(m, seat, drew, now)
 	advanceTurn(m, now)
 end
 
-local function applyDrawTile(m, p, tileId)
+local function applyDrawTile(m:MatchState.RoundState, p, tileId)
 	table.insert(p.hand, tileId)
 	local t = m.tiles[tileId]
 	-- A012 행운의 광대: 10% chance drawn tile becomes a joker.
@@ -180,7 +180,7 @@ local function applyDrawTile(m, p, tileId)
 	end
 end
 
-local function afterDraw(m, p, now)
+local function afterDraw(m:MatchState.RoundState, p, now)
 	-- A052 재시도: once per round on base turn, stay in turn to try placing in remaining time (drawn tile NOT in H0!).
 	if not m.isExtraTurn and not p.retryActive and MatchState.hasAugment(p, "A052")
 		and (p.roundUses.A052 or 0) < 1 and now < m.deadline
@@ -196,7 +196,7 @@ local function afterDraw(m, p, now)
 	finishZeroPlaceTurn(m, p.seat, true, now)
 end
 
-local function doDraw(m, seat, now)
+local function doDraw(m:MatchState.RoundState, seat, now)
 	local p = m.players[seat]
 	if #m.pile == 0 then
 		MatchState.logHistory(m, string.format("%d번 패스 (더미 소진)", seat))
@@ -205,7 +205,7 @@ local function doDraw(m, seat, now)
 	end
 	p.stats.draws += 1
 	-- A101 삼지선다 (and C041 완벽한 예지): peek 3 (or 5) tiles on draw and pick 1!
-	if #m.pile >= 2 and not p.pendingDrawPick and MatchState.hasAugment(p, "A101") then
+	if not m.isExtraTurn and #m.pile >= 2 and not p.pendingDrawPick and MatchState.hasAugment(p, "A101") then
 		local hasC041 = MatchState.hasCollab(p, "C041")
 		local cnt = if hasC041 then 5 else 3
 		local title = if hasC041 then "완벽한 예지: 5장 중 1장 선택" else "삼지선다: 3장 중 1장 선택"
@@ -264,7 +264,7 @@ local function checkNonce(p, action)
 	return true
 end
 
-function TurnTransaction.command(m, seat, action, now)
+function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 	local p = m.players[seat]
 	if not p then
 		return "존재하지 않는 플레이어예요."
@@ -279,7 +279,11 @@ function TurnTransaction.command(m, seat, action, now)
 		return "중복 요청이에요."
 	end
 
-	local op = action.op
+	local latePick = action.op == "pickDraw"
+	local op: string = action.op
+	if m.phase == "turn" and action.turnId ~= nil and action.turnId ~= m.turnId and not latePick then
+		return "턴이 이미 변경됐어요."
+	end
 	if op == "target" then
 		if m.phase ~= "turn" then
 			return "진행 중인 판이 아니에요."
@@ -324,6 +328,8 @@ function TurnTransaction.command(m, seat, action, now)
 
 	-- Shop phase
 	if m.phase == "shop" then
+		local readyOnly = op == "ready"
+		if not m.shopOpen and not readyOnly then return "상점이 열리지 않았어요." end
 		if op == "buy" then
 			if p.ready then return "이미 준비 완료했어요." end
 			return ShopService.buy(m, p, action.slot, action.replaceId)
@@ -357,7 +363,7 @@ function TurnTransaction.command(m, seat, action, now)
 	end
 	if now >= m.roundDeadline then
 		settleRound(m, nil, "판 시간 종료", now)
-		return "판 시간이 종료됐어요."
+		return nil
 	end
 
 	-- Allow ANY seat to complete their pending tile discovery pick (on-turn or off-turn!).
@@ -392,9 +398,6 @@ function TurnTransaction.command(m, seat, action, now)
 		return EffectQueue.executeConvert(m, seat, action)
 	end
 
-	if action.turnId ~= nil and action.turnId ~= m.turnId then
-		return "턴이 이미 변경됐어요."
-	end
 	if seat ~= m.active then
 		return "내 차례가 아니에요."
 	end
@@ -435,6 +438,7 @@ function TurnTransaction.command(m, seat, action, now)
 		for _, g in ipairs(res.board) do
 			for _, id in ipairs(g.ids) do
 				placedSet[id] = true
+				if handSet[id] then m.tiles[id].placedBy = seat end
 			end
 		end
 		local nextHand = {}
@@ -466,7 +470,7 @@ function TurnTransaction.command(m, seat, action, now)
 	return "알 수 없는 명령이에요."
 end
 
-function TurnTransaction.tick(m, now)
+function TurnTransaction.tick(m:MatchState.RoundState, now)
 	if m.phase == "over" then
 		return false
 	end

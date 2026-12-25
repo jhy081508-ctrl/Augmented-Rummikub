@@ -1,4 +1,4 @@
--- RUMMY CHAOS v3.0 client visual effects for augments, collabs, attacks, shields, and victory.
+-- RUMMY CHAOS Midnight client visual effects for augments, collabs, attacks, shields, and victory.
 -- All elements are strictly non-blocking (Active = false) inside the scaled root UI layer.
 
 local TweenService = game:GetService("TweenService")
@@ -35,6 +35,13 @@ local function makeNonBlocking(root)
 			desc.Active = false
 		end
 	end
+end
+
+local function eventSummary(ev)
+	local msg=ev.text or ""
+	local prefix=(ev.name or "").." · "
+	if ev.name and string.sub(msg,1,#prefix)==prefix then return string.sub(msg,#prefix+1) end
+	return msg
 end
 
 local function tierAccent(ev, cardDef)
@@ -151,7 +158,7 @@ function Vfx.showActivation(layer, W, _H, ev, cardDef, playerName, reduceMotion)
 	end
 
 	-- Bottom row: Effect summary
-	local msg = ev.text or ""
+	local msg = eventSummary(ev)
 	text(card, tx, 34, cw - tx - 18, 26, msg, 13, accent:Lerp(c.white, 0.58), "left", "bold")
 
 	if not reduceMotion then
@@ -249,7 +256,7 @@ function Vfx.showCutIn(layer, W, H, ev, cardDef, playerName, reduceMotion)
 
 	local mainTitle = ev.name or (cardDef and cardDef.name) or ev.text or ""
 	text(ribbon, tx, 38, rw - tx - 26, 36, mainTitle, if W < 800 then 22 else 29, c.white, "left", "display")
-	local sub = ev.text or ""
+	local sub = eventSummary(ev)
 	if sub ~= mainTitle then
 		text(ribbon, tx, rh - 28, rw - tx - 26, 22, sub, 13, accent:Lerp(c.white, 0.55), "left", "bold")
 	end
@@ -518,6 +525,240 @@ function Vfx.pulseChip(chip, tint, reduceMotion)
 		sc.Scale = 1.26
 		tween(sc, { Scale = 1.0 }, 0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	end
+end
+
+-- Ingredient seals converge, the crest breaks open, then a themed spray fans out.
+-- Keep one readable focal point even when one commit emits a dozen attack events.
+local headline
+local function burstTheme(id)
+	if id == "C045" then
+		return Color3.fromHex("78F3CA"), { 41, 43, 11 }
+	end
+	if id == "C046" then
+		return Color3.fromHex("FFC260"), { 19, 36, 6 }
+	end
+	if id == "C036" or id == "C021" or id == "C001" or id == "C002" then
+		return c.danger, { 1, 17, 20 }
+	end
+	if id == "C004" or id == "C022" or id == "C037" or id == "C015" or id == "C027" then
+		return c.purple, { 33, 34, 7 }
+	end
+	if id == "C012" or id == "C013" or id == "C025" or id == "C034" then
+		return c.blue, { 22, 5, 23 }
+	end
+	if id == "C026" or id == "C038" then
+		return c.emerald, { 31, 29, 30 }
+	end
+	if id == "C041" or id == "C042" or id == "C044" then
+		return c.purple, { 39, 37, 44 }
+	end
+	if id == "C035" then
+		return c.gold, { 14, 32, 4 }
+	end
+	if id == "C039" then
+		return c.accent, { 3, 27, 28 }
+	end
+	if id == "C030" or id == "C040" then
+		return c.emerald, { 48, 40, 12 }
+	end
+	return c.gold, { 36, 10, 15 }
+end
+
+local function streaks(parent, cx, cy, reach, tint)
+	for i = 1, 18 do
+		local a = (i + 0.15) * math.pi / 9
+		local dx, dy = math.cos(a), math.sin(a)
+		local length = reach * (0.18 + (i % 4) * 0.052)
+		local far = reach * (0.78 + (i % 3) * 0.1)
+		local thick = if i % 3 == 0 then 4 else 2
+		local trail =
+			box(parent, cx - length / 2 + dx * 70, cy + dy * 70, length, thick, if i % 2 == 0 then tint else c.white, 2)
+		trail.ZIndex = 2
+		trail.Rotation = math.deg(a)
+		local fade = Instance.new("UIGradient")
+		fade.Transparency = NumberSequence.new(1, 0.12)
+		fade.Parent = trail
+		tween(
+			trail,
+			{ Position = UDim2.fromOffset(cx + dx * far, cy + dy * far), Size = UDim2.fromOffset(3, 1), BackgroundTransparency = 1 },
+			0.32 + (i % 3) * 0.08,
+			Enum.EasingStyle.Quad
+		)
+	end
+end
+
+function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
+	if not layer or not layer.Parent or not recipe then
+		return
+	end
+	if headline then
+		headline:Destroy()
+	end
+	local Art = require(script.Parent:WaitForChild("Art"))
+	local tint, spray = burstTheme(recipe.id)
+	local unlock = ev.kind == "collab_unlock"
+	local holder = box(layer, 0, 0, W, H, nil)
+	holder.Name = "Collab " .. recipe.id
+	holder.ZIndex = 12
+	headline = holder
+	local cx, cy = W * 0.5, math.floor(H * 0.41)
+	local bw = math.min(W - 54, 650)
+	local bh = if reduced then 82 else 130
+	if reduced then
+		cy = math.min(148, H * 0.25)
+	end
+	local banner = box(holder, cx - bw / 2, cy - bh / 2, bw, bh, c.bg, 15)
+	banner.ZIndex = 4
+	K.grad(banner, tint:Lerp(c.deep, 0.7), c.deep, 16)
+	K.stroke(banner, tint, 2, 0.18)
+	local caption = if unlock then "콜라보 완성" else "콜라보 발동"
+	local offset = if reduced then 86 else 142
+	if not reduced then
+		K.trim(banner, bw, bh, tint)
+		K.sigil(banner, 68, 65, 104, tint, 0.52, false)
+		for i = 1, #recipe.requiredIds do
+			K.diamond(banner, bw - 15 - i * 14, 25, 7, tint, 0.14)
+		end
+		local bar = box(banner, offset, 81, bw - offset - 30, 1, tint)
+		bar.BackgroundTransparency = 0.62
+	end
+	text(
+		banner,
+		offset,
+		if reduced then 6 else 13,
+		bw - offset - 94,
+		23,
+		caption .. "    /    " .. who,
+		15,
+		tint,
+		"left",
+		"display"
+	)
+	text(
+		banner,
+		offset,
+		if reduced then 28 else 31,
+		bw - offset - 18,
+		if reduced then 42 else 48,
+		recipe.name,
+		if reduced then 24 else 35,
+		c.white,
+		"left",
+		"display"
+	)
+	if not reduced then
+		local line = if ev.kind == "combo" then eventSummary(ev) else recipe.summary
+		text(banner, offset, 84, bw - offset - 25, 34, line or recipe.name, 16, tint:Lerp(c.white, 0.6), "left", "bold")
+	end
+	local d = bh - 14
+	K.emblem(banner, 8, 7, d, recipe, tint)
+	if not reduced then
+		banner.Visible = false
+		local bg = box(holder, 0, 0, W, H, c.deep)
+		bg.BackgroundTransparency = 1
+		tween(bg, { BackgroundTransparency = 0.62 }, 0.21)
+		local halo = box(holder, cx - 140, cy - 140, 280, 280, nil)
+		halo.ZIndex = 2
+		K.sigil(halo, 140, 140, 260, tint, 0.21, true)
+		tween(halo, { Rotation = 62 }, 1.12, Enum.EasingStyle.Quart)
+		local seals = box(holder, 0, 0, W, H, nil)
+		seals.ZIndex = 3
+		local count = #recipe.requiredIds
+		for i, id in ipairs(recipe.requiredIds) do
+			local a = (i - 1) * math.pi * 2 / count - 1.1
+			local x = cx + math.cos(a) * math.min(234, W * 0.34)
+			local y = cy + math.sin(a) * math.min(155, H * 0.23)
+			local coin = box(seals, x - 40, y - 40, 80, 80, c.tile, 40)
+			K.stroke(coin, tint, 2, 0.08)
+			K.emblem(coin, 6, 6, 68, C.byId[id], tint)
+			coin.Rotation = math.cos(a) * 32
+			tween(
+				coin,
+				{ Rotation = 0, Position = UDim2.fromOffset(cx - 40, cy - 40) },
+				0.32 + i * 0.026,
+				Enum.EasingStyle.Quart,
+				Enum.EasingDirection.In
+			)
+		end
+		task.delay(0.43, function()
+			if not holder.Parent then
+				return
+			end
+			seals:Destroy()
+			halo:Destroy()
+			banner.Visible = true
+			local from = banner.Position
+			banner.Position = UDim2.fromOffset(cx - bw / 2 - 80, cy - bh / 2)
+			tween(banner, { Position = from }, 0.26, Enum.EasingStyle.Back)
+			addSheenSweep(banner, bw, bh, 15, 0.6)
+			streaks(holder, cx, cy, math.min(W * 0.45, 490), tint)
+			spawnRadialSparks(holder, cx, cy, 24, math.min(W * 0.46, 470), tint, 12, 0.58, 3)
+			for i = 1, 3 do
+				local radius = 100 + i * 18
+				local wave = box(holder, cx - radius / 2, cy - radius / 2, radius, radius, nil, 500)
+				local stroke = K.stroke(wave, tint, 5 - i, 0.15)
+				wave.ZIndex = 2
+				local endSize = H * (0.57 + 0.18 * i)
+				tween(
+					wave,
+					{ Size = UDim2.fromOffset(endSize, endSize), Position = UDim2.fromOffset(
+						cx - endSize / 2,
+						cy - endSize / 2
+					) },
+					0.39 + i * 0.09,
+					Enum.EasingStyle.Quart
+				)
+				tween(stroke, { Transparency = 1, Thickness = 1 }, 0.46 + i * 0.09)
+			end
+			for i = 1, 12 do
+				local a = math.pi * 2 * i / 12 + 0.13
+				local dir = Vector2.new(math.cos(a), math.sin(a))
+				local reach = math.min(480, W * 0.47) * (0.76 + (i % 3) * 0.11)
+				local size = 32 + (i % 3) * 9
+				local token = Art.icon(holder, spray[i % 3 + 1], cx - size / 2, cy - size / 2, size)
+				if token then
+					token.ZIndex = 3
+					tween(
+						token,
+						{
+							Position = UDim2.fromOffset(
+								cx + dir.X * reach - size / 2,
+								cy + dir.Y * reach * 0.55 - size / 2
+							),
+							Rotation = dir.X * 160,
+						},
+						0.61,
+						Enum.EasingStyle.Quart
+					)
+					task.delay(0.44, function()
+						if token.Parent then
+							tween(token, { ImageTransparency = 1 }, 0.36)
+						end
+					end)
+				end
+			end
+			tween(bg, { BackgroundTransparency = 1 }, 0.91)
+		end)
+	end
+	task.delay(if reduced then 1.75 else 2.02, function()
+		if not holder.Parent then
+			return
+		end
+		if not reduced then
+			tween(
+				banner,
+				{ Position = UDim2.fromOffset(cx - bw / 2, -bh - 10) },
+				0.24,
+				Enum.EasingStyle.Quart,
+				Enum.EasingDirection.In
+			)
+			task.wait(0.25)
+		end
+		holder:Destroy()
+		if headline == holder then
+			headline = nil
+		end
+	end)
 end
 
 return Vfx
