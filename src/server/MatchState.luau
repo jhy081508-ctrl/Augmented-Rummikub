@@ -421,6 +421,7 @@ function MatchState.resetPlayerRound(p)
 	p.tempAugment = nil
 	p.stolen = nil
 	p.luckyNumber = nil
+	p.armedNumber = nil
 	p.fuse = false
 	p.guarding = false
 	p.returnStamp = false

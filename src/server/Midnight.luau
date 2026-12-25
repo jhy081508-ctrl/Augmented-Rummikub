@@ -231,7 +231,7 @@ local function forge(m, p, q, tile)
 	return nil
 end
 
-type ManualRequest = { id: string, tile: number?, tiles: { number }?, delta: number? }
+type ManualRequest = { id: string, refTile: number?, tile: number?, tiles: { number }?, delta: number? }
 type PickRequest = { count: number, source: string, replaceHandId: number?, title: string }
 
 function Midnight.cast(
@@ -243,7 +243,42 @@ function Midnight.cast(
 ): string?
 	local id = a.id
 	local opponent = if target then m.players[target] else nil
-	if id == "A045" then
+	if id == "A145" then
+		if not normal(m,p,a.tile) then return "폭탄을 심을 일반 패를 고르세요." end
+		p.armedNumber=m.tiles[a.tile].n
+		say(m,p,id,"시한폭탄 장전!","luck")
+	elseif id == "A147" then
+		if not opponent or opponent==p or opponent.pendingDrawPick then return "지금은 낚을 수 없는 표적이에요." end
+		if not normal(m,p,a.refTile) or not normal(m,p,a.tile) or a.tile==a.refTile then
+			return "남길 기준 패와 교환할 패를 각각 고르세요."
+		end
+		if Midnight.block(m,opponent) then return nil end
+		local key=m.tiles[a.refTile]
+		local matches={}
+		for j,tid in ipairs(opponent.hand) do
+			local t=m.tiles[tid]
+			if not t.joker and t.c==key.c and math.abs(t.n-key.n)==1 then table.insert(matches,j) end
+		end
+		if #matches==0 then
+			half(m,p,id)
+		else
+			local i=table.find(p.hand,a.tile)
+			local j=matches[State.rand(m,#matches)]
+			p.hand[i],opponent.hand[j]=opponent.hand[j],p.hand[i]
+			say(m,p,id,"연속패를 낚았다!","theft",opponent.seat)
+			Midnight.heist(m,p)
+		end
+	elseif id == "A149" then
+		local list=a.tiles
+		if type(list)~="table" or #list~=2 or list[1]==list[2] or not normal(m,p,list[1]) or not normal(m,p,list[2]) then
+			return "서로 다른 일반 패 두 장을 고르세요."
+		end
+		local key,t=m.tiles[list[1]],m.tiles[list[2]]
+		local n=if key.n==13 then 12 else key.n+1
+		if t.n==n and t.c==key.c then return "이미 이어진 패예요." end
+		m.TilePool.convertTile(m.tiles,list[2],n,key.c,false)
+		say(m,p,id,key.n.." → "..n.." 연결!","convert")
+	elseif id == "A045" then
 		p.returnStamp = true
 		say(m, p, id, "반송 대기 중")
 	elseif id == "A051" then
@@ -430,6 +465,15 @@ end
 
 function Midnight.commit(m: State.RoundState, p: State.RoundPlayer, stats, extra)
 	local colors, unique, sevens, lucky = {}, 0, 0, false
+	local ranks,largest={},0
+	local handRun=stats.handRun or stats.maxPureRun
+	for id in pairs(stats.placedIds or stats.usedIds) do
+		local t=m.tiles[id]
+		if not t.joker then
+			ranks[t.n]=(ranks[t.n] or 0)+1
+			largest=math.max(largest,ranks[t.n])
+		end
+	end
 	for id in pairs(stats.usedIds) do
 		local t = m.tiles[id]
 		if not t.joker then
@@ -444,6 +488,43 @@ function Midnight.commit(m: State.RoundState, p: State.RoundPlayer, stats, extra
 				lucky = true
 			end
 		end
+	end
+	local bomb=p.armedNumber and ranks[p.armedNumber] or 0
+	local show=p.combos.C047 and bomb>=3 and not p.roundUses.C047
+	if bomb>0 then
+		p.armedNumber=nil
+		if show then
+			State.recordUsed(p,"C047")
+			local hits=if bomb>=4 then 6 else 4
+			sweep(m,p,"C047",hits,false)
+			local credits=State.grantReturn(m,p,2,"C047",true)
+			say(m,p,"C047","전원 "..hits.."장 공격 · 반납권 +"..credits,"combo")
+		else
+			Attack.resolve(m,p.seat,State.getTarget(m,p.seat),2,{sourceId="A145",isSingleTarget=true,fromCommit=true})
+		end
+	end
+	if largest>=2 and claim(m,p,"A146") then
+		half(m,p,"A146")
+		if largest>=3 and not show then State.grantReturn(m,p,1,"A146") end
+	end
+	if not extra and handRun>=3 and claim(m,p,"A150") then
+		local hits=if handRun>=5 then 3 else State.rand(m,3)
+		Attack.resolve(m,p.seat,State.getTarget(m,p.seat),hits,{sourceId="A150",isSingleTarget=true,fromCommit=true})
+	end
+	if not extra and handRun>=4 and p.combos.C048 and not p.roundUses.C048 then
+		State.recordUsed(p,"C048")
+		local stolen=0
+		for _,q in ipairs(m.players) do
+			if q~=p then
+				local gain=State.addGold(m,p,math.min(2,q.gold))
+				q.gold-=gain
+				stolen+=gain
+			end
+		end
+		local credits=State.grantReturn(m,p,2,"C048",true)
+		local bonus=not p.extraQueued and p.extraTurnsUsed<m.C.maxExtraPerRound
+		if bonus then p.extraQueued="C048" else p.pendingFreeConvert+=1 end
+		say(m,p,"C048","강탈 +"..stolen.."G · 반납권 +"..credits..(if bonus then " · 추가 턴!" else " · 자유 변환 +1"),"combo")
 	end
 	if stats.usedCount == 3 and claim(m, p, "A130") then
 		gold(m, p, "A130", 1)

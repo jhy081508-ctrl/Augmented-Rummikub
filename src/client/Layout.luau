@@ -51,6 +51,72 @@ function Layout.pack(groups, width, preferred, touch)
 	return result, y + rowHeight
 end
 
+-- A player's working positions are normalized to the visible felt. They are
+-- never sent as move data. Keep the newest drop fixed and displace neighbours.
+function Layout.surface(groups,width,height,preferred,touch,spots)
+	width,height=math.max(1,width),math.max(1,height)
+	local zoom=1
+	local packed,total
+	repeat
+		packed,total=Layout.pack(groups,width/zoom,preferred,touch)
+		if total<=height/zoom then break end
+		zoom*=0.92
+	until false
+	local w,h=width/zoom,height/zoom
+	local order={}
+	for i,g in ipairs(groups) do
+		local point
+		for _,id in ipairs(g.ids) do
+			local mark=spots[id]
+			if mark and (not point or mark.seq>point.seq) then point=mark end
+		end
+		table.insert(order,{index=i,point=point,seq=if point then point.seq else 0})
+	end
+	table.sort(order,function(a,b)
+		if a.seq==b.seq then return a.index<b.index end
+		return a.seq>b.seq
+	end)
+	local placed={}
+	for _,entry in ipairs(order) do
+		local src=packed[entry.index]
+		local point=entry.point
+		local goalX=if point then point.x*w-src.w/2 else src.x
+		local goalY=if point then point.y*h-src.h/2 else src.y
+		local function fit(x,y)
+			for _,other in pairs(placed) do
+				if x<other.x+other.w+6 and x+src.w+6>other.x and y<other.y+other.h+8 and y+src.h+8>other.y then
+					return false
+				end
+			end
+			return true
+		end
+		local x=math.clamp(goalX,0,math.max(0,w-src.w))
+		local y=math.clamp(goalY,0,math.max(0,h-src.h))
+		if not fit(x,y) then
+			local best=math.huge
+			local xs,ys={0,x,w-src.w},{0,y,h-src.h}
+			for _,other in pairs(placed) do
+				table.insert(xs,other.x+other.w+8)
+				table.insert(xs,other.x-src.w-8)
+				table.insert(ys,other.y+other.h+10)
+				table.insert(ys,other.y-src.h-10)
+			end
+			for _,a in ipairs(xs) do
+				for _,b in ipairs(ys) do
+					local cost=(a-goalX)^2+(b-goalY)^2
+					if cost<best and a>=0 and b>=0 and a+src.w<=w and b+src.h<=h and fit(a,b) then
+						x,y,best=a,b,cost
+					end
+				end
+			end
+			-- Dense boards always have the compact shelf layout as a fallback.
+			if best==math.huge then return packed,zoom end
+		end
+		placed[entry.index]={x=x,y=y,w=src.w,h=src.h,step=src.step}
+	end
+	return placed,zoom
+end
+
 function Layout.order(hand, placed, tiles, byNumber, recent)
 	local result = {}
 	for _, id in ipairs(hand) do

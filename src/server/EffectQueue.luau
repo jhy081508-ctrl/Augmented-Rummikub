@@ -778,7 +778,7 @@ end
 
 -- §4.2 Exact atomic post-commit effect pipeline (ID-ascending order, collab overrides, no derived cascades).
 type CommitStats = {
-	usedCount: number, usedIds: {[number]:boolean}, specialSpent: {[string]:number}, newSpecialRules: {string},
+	handRun:number, placedIds:{[number]:boolean}, usedCount: number, usedIds: {[number]:boolean}, specialSpent: {[string]:number}, newSpecialRules: {string},
 	has4ColorSet:boolean, maxPureRun:number, hasPure4Color:boolean, newNormalMelds:number, maxNormalRun:number,
 	jokerRecovered:boolean, existingMovedCount:number
 }

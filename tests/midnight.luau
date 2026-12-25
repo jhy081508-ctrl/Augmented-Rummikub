@@ -181,9 +181,40 @@ do
 end
 print("PASS progressive jackpot, guaranteed run, private return credits, attack twin and standalone oracle")
 
+do
+	local m,p,q=fresh(C.comboById.C047.requiredIds,{"A041"},3)
+	local id=set(m,p,1,8,1)
+	send(m,1,use("A145",{tile=id}))
+	assert(m:view(1).armedNumber==8 and not m:view(2).armedNumber)
+	meld(m,p,{{8,1},{8,2},{8,3}})
+	assert(p.roundUses.C047 and not p.armedNumber and p.pendingReturn==2)
+	assert(#q.hand==12 and #m.players[3].hand==16 and contains(m,"C047","combo"))
+end
+do
+	local m,p,q=fresh(C.comboById.C048.requiredIds)
+	normalHand(m,p)
+	normalHand(m,q)
+	local key,payment,wanted=p.hand[1],p.hand[4],q.hand[2]
+	refuse(m,1,use("A147",{tile=key,refTile=key}))
+	send(m,1,use("A147",{tile=payment,refTile=key,target=2}))
+	assert(has(p.hand,wanted) and has(q.hand,payment))
+	q.gold=2
+	meld(m,p,{{5,2},{6,2},{7,2},{8,2}})
+	assert(m.active==1 and m.isExtraTurn and p.pendingReturn==2 and p.gold==2 and q.gold==0)
+	assert(contains(m,"C048","combo") and p.roundUses.C048==1)
+end
+do
+	local m,_,q=fresh({},{"A148"})
+	set(m,q,1,6,3)
+	local id=m.pile[#m.pile]
+	Pool.convertTile(m.tiles,id,6,3,false)
+	assert(Attack.resolve(m,1,2,1)==1 and m.tiles[id].joker and q.roundUses.A148)
+	check(m)
+end
+
 -- Every catalogue entry can be equipped on its own in a private lab. Exercise each
 -- manual command, its prerequisites, resolution and the no-replay guarantee.
-assert(#C.items == 144 and #C.combos == 25)
+assert(#C.items == 150 and #C.combos == 27)
 local manual, seen = 0, {}
 for index, def in ipairs(C.items) do
 	local id = def.id
