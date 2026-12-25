@@ -21,6 +21,7 @@ end
 local function gold(m, p, id, n)
 	local amount = State.addGold(m, p, n)
 	State.emitAugment(m, "gold", id, { seat = p.seat, amount = amount, text = "+" .. amount .. "G" })
+	return amount
 end
 
 local function half(m, p, id)
@@ -243,7 +244,11 @@ function Midnight.cast(
 ): string?
 	local id = a.id
 	local opponent = if target then m.players[target] else nil
-	if id == "A145" then
+	if id == "A154" then
+		if not normal(m,p,a.tile) then return "황금알에 새길 일반 패를 고르세요." end
+		p.eggNumber, p.eggGold = m.tiles[a.tile].n, 3
+		say(m,p,id,"황금알 3G · 부화 준비","gold")
+	elseif id == "A145" then
 		if not normal(m,p,a.tile) then return "폭탄을 심을 일반 패를 고르세요." end
 		p.armedNumber=m.tiles[a.tile].n
 		say(m,p,id,"시한폭탄 장전!","luck")
@@ -400,6 +405,9 @@ function Midnight.cast(
 end
 
 function Midnight.deal(m: State.RoundState, p: State.RoundPlayer)
+	for _,id in ipairs({"A155","A156"}) do
+		if State.hasAugment(p,id) then gold(m,p,id,2) end
+	end
 	if claim(m, p, "A131") then
 		local roll = State.rand(m, 10)
 		gold(m, p, "A131", if roll <= 5 then 2 elseif roll <= 9 then 4 else 7)
@@ -413,6 +421,11 @@ function Midnight.deal(m: State.RoundState, p: State.RoundPlayer)
 end
 
 function Midnight.beginTurn(m: State.RoundState, p: State.RoundPlayer)
+	if p.eggNumber then p.eggGold = math.min(9,p.eggGold+2) end
+	if p.gold>=7 and claim(m,p,"A155") then
+		p.pendingFreeConvert+=1
+		say(m,p,"A155","7G 예치 · 자유 변환 +1","convert")
+	end
 	if not p.owned.A144 or p.roundUses.A144 or p.pendingDrawPick then
 		return
 	end
@@ -463,6 +476,81 @@ function Midnight.pass(m: State.RoundState, p: State.RoundPlayer)
 	end
 end
 
+function Midnight.onSpend(m,p)
+	if p.gold==0 and claim(m,p,"A156") then
+		State.grantReturn(m,p,1,"A156")
+		half(m,p,"A156")
+	end
+end
+
+-- Resolve the score before A067 rolls, then resolve the attack after the
+-- normal extra-turn checks. A previously claimed jackpot stays spent.
+function Midnight.scoreTwentyOne(m,p,stats,extra)
+	if extra or not State.hasAugment(p,"A151") then return end
+	local total = 0
+	for id in pairs(stats.placedIds or stats.usedIds) do
+		local t = m.tiles[id]
+		if not t.joker then total += t.n end
+	end
+	if total==20 and not p.roundUses.near21 and not p.roundUses.A151 then
+		p.roundUses.near21=1
+		gold(m,p,"A151",2)
+	elseif total==21 and claim(m,p,"A151") then
+		local amount=State.addGold(m,p,7)
+		p.pendingFreeConvert+=1
+		say(m,p,"A151","21! +"..amount.."G · 자유 변환 +1","luck")
+		stats.houseGold = amount
+		stats.houseBreak = p.combos.C049 and not p.roundUses.C049
+	end
+end
+
+local function tableRewards(m,p,stats,ranks)
+	if p.eggNumber and ranks[p.eggNumber] then
+		local amount=State.addGold(m,p,p.eggGold)
+		p.eggNumber, p.eggGold=nil,0
+		say(m,p,"A154","황금알 부화! +"..amount.."G","gold")
+	end
+	local routeGold = 0
+	if stats.mixed and claim(m,p,"A153") then
+		routeGold = gold(m,p,"A153",2)
+		if p.roundUses.A153==2 then half(m,p,"A153") end
+	end
+	if (stats.bridge or 0)>0 and claim(m,p,"A152") then
+		routeGold += gold(m,p,"A152",5)
+		local express=p.combos.C050 and not p.roundUses.C050
+		local credits=State.grantReturn(m,p,if express then 2 else 1,"A152",express)
+		if express then
+			State.recordUsed(p,"C050")
+			sweep(m,p,"C050",4,false)
+			if stats.bridge>=7 then p.pendingFreeConvert+=1 end
+			say(m,p,"C050",stats.bridge.."연속 +"..routeGold.."G · 전원 4장 · 반납 +"..credits..(if stats.bridge>=7 then " · 자유 변환 +1" else ""),"combo")
+		end
+	end
+	if stats.houseBreak then
+		State.recordUsed(p,"C049")
+		sweep(m,p,"C049",3,false)
+		local extra=not p.extraQueued and p.extraTurnsUsed<m.C.maxExtraPerRound
+		if extra then p.extraQueued="C049" else p.pendingFreeConvert+=1 end
+		say(m,p,"C049","21! +"..stats.houseGold.."G · 전원 3장 · "..(if extra then "추가 턴!" else "자유 변환 +1"),"combo")
+	end
+	for _,q in ipairs(m.players) do
+		if stats.tollOwners and stats.tollOwners[q.seat] and q~=p and claim(m,q,"A157") then
+			gold(m,q,"A157",2)
+			Attack.resolve(m,q.seat,p.seat,1,{sourceId="A157",isSingleTarget=true})
+		end
+	end
+	local count=0
+	for id in pairs(stats.placedIds or stats.usedIds) do
+		local t=m.tiles[id]
+		if t.joker or t.n>5 then return end
+		count+=1
+	end
+	if count>=2 and claim(m,p,"A158") then
+		Attack.resolve(m,p.seat,State.getTarget(m,p.seat),2,{sourceId="A158",isSingleTarget=true,fromCommit=true})
+		State.grantReturn(m,p,1,"A158")
+	end
+end
+
 function Midnight.commit(m: State.RoundState, p: State.RoundPlayer, stats, extra)
 	local colors, unique, sevens, lucky = {}, 0, 0, false
 	local ranks,largest={},0
@@ -489,6 +577,7 @@ function Midnight.commit(m: State.RoundState, p: State.RoundPlayer, stats, extra
 			end
 		end
 	end
+	tableRewards(m,p,stats,ranks)
 	local bomb=p.armedNumber and ranks[p.armedNumber] or 0
 	local show=p.combos.C047 and bomb>=3 and not p.roundUses.C047
 	if bomb>0 then

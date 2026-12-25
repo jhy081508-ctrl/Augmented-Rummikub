@@ -1,4 +1,4 @@
--- RUMMY CHAOS v4.0: 25 collabs. Hard to complete, meant to swing the round once they are.
+-- RUMMY CHAOS v4.0: 29 collabs. Hard to complete, meant to swing the round once they are.
 -- IDs keep their original numbers, so there are gaps.
 -- Pure ID-based matching; temporary augments (e.g. A068) MUST NOT be passed in `owned`.
 
@@ -33,6 +33,8 @@ local headlineText = {
 	C046 = "기본 턴에 7 제출 시 상대 전원 +7장",
 	C047 = "폭탄 트리플  ·  전원 +4장  ·  반납권 2장",
 	C048 = "순수 4연속  ·  금고 강탈  ·  반납권 2장  ·  추가 턴",
+	C049 = "21 달성  ·  잭팟 확정  ·  전원 +3장  ·  추가 턴",
+	C050 = "두 줄 연결  ·  전원 +4장  ·  7연속 시 자유 변환",
 }
 
 local function cdef(id, priority, tier, name, requiredIds, overrideIds, desc)
@@ -83,6 +85,8 @@ local combos = {
 	cdef("C046", 46, 3, "열세 시의 종", { "A119", "A122", "A123", "A139" }, { "A139" }, "일곱 번째 종을 대체합니다. 기본 턴에 손에서 일반 7을 내면 모든 상대에게 7장씩 공격합니다. 집중 제한을 무시하고 선택 반납권과 자유 변환권을 각 2장씩 받습니다. (판 1회)"),
 	cdef("C047",47,1,"트리플 폭파쇼",{"A145","A146"},{},"폭탄을 심은 숫자를 한 번에 손에서 3장 이상 내면 단일 폭탄 대신 전원에게 4장 공격! 4장으로 터뜨리면 6장 공격합니다. 선택 반납권 2장도 받습니다. (판 1회)"),
 	cdef("C048",48,2,"달빛 금고 대탈주",{"A147","A149","A150"},{},"기본 턴에 손에서 조커 없이 같은 색 4연속 이상을 내면 각 상대에게서 최대 2G를 훔치고 선택 반납권 2장과 추가 턴을 받습니다. 추가 턴 한도에 걸리면 자유 변환권 1장. (판 1회)"),
+	cdef("C049",49,2,"하우스 브레이커",{"A151","A067"},{},"기본 턴에 낸 일반 패 합이 정확히 21이면 남은 잭팟도 확정 당첨! 전원 3장 공격 후 추가 턴을 받습니다. 추가 턴 중복·한도 시 자유 변환권 1장. (판 1회)"),
+	cdef("C050",50,2,"대륙 횡단 특급",{"A152","A153"},{},"오작교를 놓으면 전원 4장 공격! 오작교 반납권에 1장을 더 받고, 같은 색 7연속 이상으로 연결하면 자유 변환권도 1장 받습니다. (판 1회)"),
 }
 
 local byId = {}

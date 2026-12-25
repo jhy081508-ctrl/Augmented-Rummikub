@@ -1,4 +1,4 @@
--- RUMMY CHAOS v4.0: 150 augments (A001-A150) + core constants.
+-- RUMMY CHAOS v4.0: 158 augments (A001-A158) + core constants.
 -- Zero Roblox globals so the exact same module runs in Studio and standalone Luau CLI tests.
 
 local AugmentRegistry = {}
@@ -13,6 +13,7 @@ AugmentRegistry.maxRounds = 9
 AugmentRegistry.freePicks = 5 -- two opening drafts, then one after each of the first rounds
 AugmentRegistry.limit = 7 -- the rest can only be bought with gold
 AugmentRegistry.maxGold = 99
+AugmentRegistry.vaultPrices = { polish = 2, discard = 4, wild = 7 }
 AugmentRegistry.roundSeconds = 480
 AugmentRegistry.turnSeconds = 60
 AugmentRegistry.extraTurnSeconds = 30
@@ -83,6 +84,7 @@ AugmentRegistry.categoryOrder = {
 AugmentRegistry.goldPool = {
 	"A021", "A023", "A024", "A026", "A028", "A030", "A031", "A033", "A035", "A036",
 	"A048", "A061", "A067", "A091", "A092", "A095", "A105", "A107", "A110", "A129", "A130", "A131", "A132",
+	"A151", "A152", "A153", "A154", "A155", "A156", "A157",
 }
 
 -- Useless without gold, so they are only offered to owners of a gold-earning augment.
@@ -95,6 +97,7 @@ AugmentRegistry.starterPool = {
 	"A010", "A030", "A083", "A111",
 	"A113", "A114", "A115", "A119", "A122", "A123", "A131", "A138", "A144",
 	"A145", "A146", "A147", "A148", "A149", "A150",
+	"A151", "A152", "A153", "A154", "A155", "A156", "A157", "A158",
 }
 
 -- Gold starter-pool augments without instant rewards (for A068 운명의 상자).
@@ -293,6 +296,14 @@ local items = {
 	def("A148",148,2,"defense","폭탄 먹는 광대","상대가 중복패를 겨냥해 공격하면 그 공격으로 받은 중복패 한 장이 조커로 바뀝니다. (판 1회)","midnight","중복패 피격","A148","round",1,"self","passive"),
 	def("A149",149,2,"alchemy","꼬리 붙이기","일반 패 두 장을 차례로 고릅니다. 두 번째 패를 첫 패와 같은 색의 다음 숫자로 바꿉니다. 13이면 12가 됩니다. (판 1회)","manual","기준과 변환 패 선택","A149","round",1,"self","manual_exchange"),
 	def("A150",150,2,"attack","번개 볼링","기본 턴에 손에서 조커 없이 같은 색 3연속 이상을 내면 표적에게 1~3장 무작위 공격. 5연속 이상은 확정 3장입니다. (판 1회)","midnight","순수 3연속 이상","A150","round",1,"target","passive"),
+	def("A151",151,3,"luck","스물하나","기본 턴에 낸 일반 패 합이 21이면 7G와 자유 변환권 1장! 20이면 2G를 받고 21에 다시 도전합니다. (각 판 1회)","midnight","합계 20·21","A151","round",1,"self","passive"),
+	def("A152",152,3,"combo","오작교","서로 다른 두 묶음의 타일 사이에 내 패를 넣어 조커 없는 일반 연속을 만들면 5G와 선택 반납권 1장. (판 1회)","midnight","두 묶음 연결","A152","round",1,"self","passive"),
+	def("A153",153,2,"economy","틈새 장사","테이블 패와 내 패를 섞어 일반 조합을 만든 턴마다 2G. 두 번째엔 반자유 변환권도 받습니다. (판 2회)","midnight","기존 패와 조합","A153","round",2,"self","passive"),
+	def("A154",154,2,"economy","황금알","손패의 숫자 하나를 찍습니다. 손에서 그 숫자를 내면 3G! 기다리면 내 기본 턴 시작마다 2G씩 쌓여 최대 9G입니다. (판 1회)","manual","숫자 지정","A154","round",1,"self","manual_single"),
+	def("A155",155,2,"economy","금고지기","판 시작에 2G. 내 기본 턴 시작에 7G 이상 모았다면 돈을 쓰지 않고 자유 변환권 1장을 받습니다. (판 1회)","midnight","기본 턴 시작","A155","round",1,"self","passive"),
+	def("A156",156,2,"economy","빈털터리 마술사","판 시작에 2G. 판 중 금고를 써서 잔액이 정확히 0G가 되면 선택 반납권 1장과 반자유 변환권 1장을 받습니다. (판 1회)","midnight","잔액 소진","A156","round",1,"self","passive"),
+	def("A157",157,3,"attack","통행료 징수원","상대가 내가 깔아 둔 패와 손패를 섞어 일반 조합을 만들면 은행에서 2G를 받고 그 상대를 1장 공격합니다. (판 2회)","midnight","내 타일에 상대가 연결","A157","round",2,"target","passive"),
+	def("A158",158,2,"attack","꼬마들의 반란","손에서 2장 이상 내고 낸 패가 전부 1~5라면 표적에게 2장 공격하고 선택 반납권 1장을 받습니다. 조커 제외. (판 1회)","midnight","낮은 패만 제출","A158","round",1,"target","passive"),
 }
 
 local byId = {}

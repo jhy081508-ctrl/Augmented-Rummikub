@@ -428,6 +428,8 @@ function MatchState.resetPlayerRound(p)
 	p.missStreak = 0
 	p.sevens = 0
 	p.roundUses = {}
+	p.eggNumber, p.eggGold = nil, 0
+	p.vaultUsed = false
 	p.roundUsedTotal = 0
 	p.bombFactoryAcc = 0
 	p.artisanAcc = 0
