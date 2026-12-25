@@ -211,6 +211,9 @@ return function(C, Rules)
 			pendingFreeOffers = if me then table.clone(me.pendingFreeOffers) else {},
 			pendingFreeConvert = if me then me.pendingFreeConvert else 0,
 			pendingHalfConvert = if me then me.pendingHalfConvert else 0,
+			pendingReturn = if me then me.pendingReturn else 0,
+			lastHit = if me then table.clone(me.lastAttackAddedIds) else {},
+			jackpotChance = if me and me.owned.A067 and not me.roundUses.A067 then ({25,50,100})[me.jackpotRolls+1] else nil,
 			retryActive = if me then me.retryActive else false,
 			pendingDrawPick = if me and me.pendingDrawPick then table.clone(me.pendingDrawPick) else nil,
 			pendingDrawMeta = if me and me.pendingDrawPickMeta then {

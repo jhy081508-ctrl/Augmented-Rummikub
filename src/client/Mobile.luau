@@ -146,8 +146,8 @@ function Mobile.scores(page, s, width, pad, target, rects, selectSeat, inspect)
 		local chosen = s.seat ~= i and s.selectedTarget == i
 		local playing = s.active == i
 		local tint = if chosen then c.danger elseif playing then c.accent else c.edge
-		rects[i] = { x = x, y = 75, w = w, h = h }
-		local v = K.hit(page, x, 75, w, h, function()
+		rects[i] = { x = x, y = 6, w = w, h = h }
+		local v = K.hit(page, x, 6, w, h, function()
 			if s.seat == 0 or s.seat == i or chosen then
 				inspect(i)
 			else
@@ -227,10 +227,10 @@ function Mobile.scores(page, s, width, pad, target, rects, selectSeat, inspect)
 			box(v, 9 + (j - 1) * (unit + 3), h - 12, unit, 6, if j <= p.vp then K.seats[i] else c.edge, 3)
 		end
 	end
-	return 75 + h + 8
+	return 6 + h + 8
 end
 
-function Mobile.menu(panel, w, h, s, open, closet, recipes)
+function Mobile.menu(panel, w, h, s, open, closet, recipes, leave)
 	local bw = (w - 58) / 2
 	local function cell(column, row, caption, style, fn)
 		btn(panel, 22 + (column - 1) * (bw + 14), 86 + (row - 1) * 78, bw, 65, caption, style, fn, 19)
@@ -250,7 +250,9 @@ function Mobile.menu(panel, w, h, s, open, closet, recipes)
 	cell(1, 3, "플레이 방법", "secondary", function()
 		open("help")
 	end)
-	if s.lab then
+	if s.roomId and s.seat==0 then
+		cell(2,3,"관전 종료","secondary",leave)
+	elseif s.lab then
 		cell(2, 3, "관리자 연습실", "primary", function()
 			open("lab")
 		end)

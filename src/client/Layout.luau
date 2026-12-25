@@ -21,7 +21,7 @@ function Layout.screen(w, h, touch)
 		portrait = portrait,
 		compact = narrow,
 		scale = scale,
-		pad = if portrait then 16 else 24,
+		pad = if touch then 10 elseif portrait then 16 else 24,
 	}
 end
 

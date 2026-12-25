@@ -10,7 +10,7 @@ local samples = tonumber(trials) or 48
 local step = tonumber(seconds) or 12
 assert(samples > 0 and samples % 1 == 0 and step > 0 and step <= C.extraTurnSeconds)
 print("paired deals", samples, "seconds per step", step)
-local ids = { "control", "A003", "A013", "A083", "A111", "A101", "A123", "A139", "C004", "C045", "C046" }
+local ids = { "control", "A067", "A062", "A104", "A003", "A013", "A083", "A111", "A101", "A123", "A139", "C004", "C045", "C046" }
 local function normals(m, p)
 	local list = {}
 	for _, id in ipairs(p.hand) do
@@ -77,6 +77,13 @@ local function play(seed, seat, trial)
 			act(p, { op = "use", id = id, target = 3 - p.seat, tile = list[1], tiles = { list[1], list[2] } })
 			if p.pendingDrawPick then
 				choose(p)
+			end
+		end
+		if p.pendingReturn>0 and #p.hand>1 then
+			local list=normals(m,p)
+			local count=math.min(#list,#p.hand-1,p.pendingReturn)
+			if count>0 then
+				act(p,{op="returnChosen",tiles=table.move(list,1,count,1,{})})
 			end
 		end
 		local layout = Bot.quick(m.board, p.hand, m.tiles, p.owned, p.combos, State.specialRemaining(m, p), p.seat)

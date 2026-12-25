@@ -170,9 +170,11 @@ end
 local function applyDrawTile(m:MatchState.RoundState, p, tileId)
 	table.insert(p.hand, tileId)
 	local t = m.tiles[tileId]
-	-- A012 행운의 광대: 10% chance drawn tile becomes a joker.
-	if t and not t.joker and t.n ~= 0 and MatchState.hasAugment(p, "A012") then
-		if MatchState.rand(m, 100) <= 10 then
+	-- The fourth eligible draw guarantees the once-per-round joker.
+	if t and not t.joker and t.n ~= 0 and MatchState.hasAugment(p, "A012") and not p.roundUses.A012 then
+		p.clownDraws += 1
+		if p.clownDraws>=4 or MatchState.rand(m,100)<=25 then
+			MatchState.recordUsed(p,"A012")
 			m.TilePool.convertTile(m.tiles, tileId, 0, 0, true)
 			if m.round == 1 then p.stats.round1Triggers += 1 end
 			MatchState.addEvent(m, "joker", { seat = p.seat, source = "A012", count = 1, text = "행운의 광대!" })
@@ -221,9 +223,15 @@ local function doDraw(m:MatchState.RoundState, seat, now)
 			return
 		end
 	end
-	-- A062 행운의 뽑기: 20% chance choose 1 of 2 tiles (if pile >= 2).
+	-- A104 also opens its own reveal, even without a second augment.
+	if #m.pile >= 2 and MatchState.hasAugment(p,"A104") and not p.roundUses.A104 and not p.roundUses.oraclePeek then
+		if EffectQueue.openTilePick(m,p,{count=2,source="A104",title="예언자의 조커 · 2장 중 선택",endTurn=true}) then
+			p.roundUses.oraclePeek=1
+			return
+		end
+	end
 	if #m.pile >= 2 and not p.pendingDrawPick and MatchState.hasAugment(p, "A062")
-		and MatchState.rand(m, 100) <= 20
+		and ((p.roundUses.A062 or 0)<2)
 	then
 		local ok = EffectQueue.openTilePick(m, p, {
 			count = 2,
@@ -232,6 +240,7 @@ local function doDraw(m:MatchState.RoundState, seat, now)
 			endTurn = true,
 		})
 		if ok then
+			MatchState.recordUsed(p,"A062")
 			if m.round == 1 then p.stats.round1Triggers += 1 end
 			MatchState.addEvent(m, "luck", { seat = seat, source = "A062", text = "행운의 뽑기! 2장 중 선택" })
 			return
@@ -391,6 +400,11 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 			return "지금은 능력을 쓸 수 없어요."
 		end
 		return EffectQueue.executeManualAbility(m, seat, action, now)
+	elseif op == "returnChosen" then
+		if seat == m.active and p.retryActive then return "재시도 중에는 반납할 수 없어요." end
+		local err = MatchState.returnChosen(m,p,action.tiles,p.pendingReturn,"return")
+		if not err then p.pendingReturn -= #action.tiles end
+		return err
 	elseif op == "convert" then
 		if p.pendingDrawPick or (seat == m.active and p.retryActive) then
 			return "지금은 변환권을 쓸 수 없어요."

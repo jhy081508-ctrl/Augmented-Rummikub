@@ -156,7 +156,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 					end
 					if hasC025 then
 						MatchState.emitAugment(m, "reflect", "C025", { seat = targetSeat, to = attackerSeat, amount = back, text = "절대 반사 +" .. back })
-						MatchState.returnTiles(m, target, 1, "C025")
+						MatchState.grantReturn(m, target, 1, "C025")
 					else
 						MatchState.emitAugment(m, "reflect", "A043", { seat = targetSeat, to = attackerSeat, amount = back, text = "반사 거울 +" .. back })
 					end
@@ -217,7 +217,32 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		return 0
 	end
 
-	local drawn = m.TilePool.draw(m.pile, actual)
+	-- One targeted duplicate per defender per cycle, taken from the real pile.
+	-- Resolve after reflection, mitigation and caps. Never reveal the matched face.
+	local duplicate
+	if not target.duplicateHit then
+		local faces = {}
+		for _,id in ipairs(target.hand) do
+			local t = m.tiles[id]
+			if not t.joker then faces[t.c*16+t.n] = true end
+		end
+		for i=#m.pile,1,-1 do
+			local t = m.tiles[m.pile[i]]
+			if not t.joker and faces[t.c*16+t.n] then
+				duplicate = table.remove(m.pile,i)
+				target.duplicateHit = true
+				break
+			end
+		end
+	end
+	-- Preserve jokers for voluntary draws while any ordinary tiles remain.
+	local drawn = {}
+	for i=#m.pile,1,-1 do
+		if #drawn + (if duplicate then 1 else 0) >= actual then break end
+		if not m.tiles[m.pile[i]].joker then table.insert(drawn,table.remove(m.pile,i)) end
+	end
+	while #drawn + (if duplicate then 1 else 0) < actual do table.insert(drawn,table.remove(m.pile)) end
+	if duplicate then table.insert(drawn,1,duplicate) end
 	for _, id in ipairs(drawn) do
 		table.insert(target.hand, id)
 	end
@@ -232,7 +257,8 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		seat = targetSeat,
 		amount = actual,
 		source = opts.sourceId or "attack",
-		text = string.format("공격 +%d장", actual),
+		duplicate = duplicate ~= nil,
+		text = string.format(if duplicate then "중복패 적중 +%d장" else "공격 +%d장", actual),
 	})
 
 	-- 8) Post-hit effects (only if actual >= 1).
@@ -244,7 +270,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		MatchState.emitAugment(m, "joker", "A133", {seat=targetSeat, text="공격 패가 조커로 변신"})
 	end
 	if #target.hand >= 15 and target.owned.A135 and not target.roundUses.A135
-		and MatchState.returnTiles(m, target, 2, "A135") > 0 then
+		and MatchState.grantReturn(m, target, 2, "A135") > 0 then
 		MatchState.recordUsed(target, "A135")
 	end
 	-- A048 흡수: +1G per tile taken, max 4G per round.

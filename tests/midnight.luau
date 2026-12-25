@@ -112,9 +112,74 @@ local function use(id, extraFields)
 	data.id, data.op = id, "use"
 	return data
 end
+local function normals(m,p,n)
+	local list={}
+	for _,id in ipairs(p.hand) do
+		if not m.tiles[id].joker then table.insert(list,id) end
+		if #list==n then break end
+	end
+	return list
+end
+local function redeem(m,p,n)
+	assert(p.pendingReturn==n)
+	local ids=normals(m,p,n)
+	local before=#p.hand
+	refuse(m,p.seat,{op="returnChosen",tiles={ids[1],ids[1]}})
+	assert(#p.hand==before and p.pendingReturn==n)
+	send(m,p.seat,{op="returnChosen",tiles=ids})
+	assert(p.pendingReturn==0 and #p.hand==before-n)
+	for _,id in ipairs(ids) do assert(table.find(m.pile,id)) end
+	refuse(m,p.seat,{op="returnChosen",tiles=ids})
+end
 local function pass(m, p)
 	send(m, p.seat, { op = "draw" })
 end
+
+-- Controlled misses, the guaranteed third spin and the pure-run shortcut.
+do
+	local m,p,q=fresh({"A067"})
+	m.rng=function(n) return n end
+	for i,odds in ipairs({25,50,100}) do
+		assert(m:view(1).jackpotChance==odds and not m:view(2).jackpotChance)
+		meld(m,p,{{i,1},{i,2},{i,3}})
+		if i<3 then
+			assert(p.pendingReturn==0 and p.gold==i)
+			pass(m,q)
+		end
+	end
+	assert(p.pendingReturn==1 and p.pendingFreeConvert==1 and p.gold==7 and p.roundUses.A067==1)
+	assert(not m:view(1).jackpotChance and m:view(2).pendingReturn==0)
+	refuse(m,1,{op="returnChosen",tiles={q.hand[1]}})
+	redeem(m,p,1)
+	m:startRound(2)
+	assert(m:view(1).jackpotChance==25)
+end
+do
+	local m,p=fresh({"A067"})
+	m.rng=function(n) return n end
+	meld(m,p,{{3,1},{4,1},{5,1},{6,1},{7,1}})
+	assert(p.pendingReturn==1 and p.pendingFreeConvert==1 and p.gold==5)
+end
+do
+	local m,p,q=fresh({})
+	normalHand(m,q)
+	set(m,q,1,11,3)
+	local twin=m.pile[1]
+	Pool.convertTile(m.tiles,twin,11,3,false)
+	for i=2,#m.pile do Pool.convertTile(m.tiles,m.pile[i],0,0,true) end
+	assert(Attack.resolve(m,1,2,1)==1 and q.hand[#q.hand]==twin and q.duplicateHit)
+	assert(#m:view(1).lastHit==0 and m:view(2).lastHit[1]==twin)
+	State.resetCycleCounters(m)
+	assert(not q.duplicateHit)
+	check(m)
+end
+do
+	local m,p=fresh({"A104"})
+	send(m,1,{op="draw"})
+	assert(#p.pendingDrawPick==2 and jokers(m,p.pendingDrawPick)>=1)
+	send(m,1,{op="pickDraw",pick=1})
+end
+print("PASS progressive jackpot, guaranteed run, private return credits, attack twin and standalone oracle")
 
 -- Every catalogue entry can be equipped on its own in a private lab. Exercise each
 -- manual command, its prerequisites, resolution and the no-replay guarantee.
@@ -159,6 +224,8 @@ for index, def in ipairs(C.items) do
 			color = if id == "A073" then 1 else 3,
 			delta = if id == "A124" then 2 else 1,
 		})
+		if id=="A051" then data.refTile=a data.tile=b end
+		if id=="A057" then data.tiles={p.lastAttackAddedIds[1],p.lastAttackAddedIds[2]} end
 		assert(m:view(1).manualRem[id] > 0)
 		send(m, 1, data)
 		assert(p.roundUses[id] == 1 and m:view(1).used[id], id)
@@ -282,11 +349,11 @@ do
 	refuse(m, 1, use("A113", { tile = p.hand[3] }))
 	refuse(m, 1, use("A113", { tile = q.hand[1] }))
 	assert(not p.roundUses.A113)
-	send(m, 1, use("A115"))
+	send(m, 1, use("A115",{tile=ours}))
 	assert(has(p.hand, theirs) and has(q.hand, ours))
 	local oldP, oldQ = table.clone(p.hand), table.clone(q.hand)
 	local newId = m.pile[#m.pile]
-	send(m, 1, use("A116"))
+	send(m, 1, use("A116",{tile=normals(m,p,1)[1]}))
 	assert(#p.hand == C.opening and #q.hand == C.opening and has(q.hand, newId))
 	local stolen = 0
 	for _, id in ipairs(p.hand) do
@@ -386,12 +453,13 @@ do
 	send(m, 1, use("A113", { tile = t }))
 	assert(not p.roundUses.C045 and has(p.hand, t))
 	send(m, 1, use("A114"))
+	redeem(m,p,3)
 	assert(p.roundUses.C045 == 1 and #p.hand == 9 and jokers(m, p.hand) == 2)
 	assert(contains(m, "C045", "combo") and p.stolen == "A005" and q.owned.A005)
 	for i = 2, 4 do
 		assert(#m.players[i].hand == 15)
 	end
-	send(m, 1, use("A116"))
+	send(m, 1, use("A116",{tile=normals(m,p,1)[1]}))
 	assert(#p.hand == 9 and #q.hand == 15 and p.roundUses.C045 == 1)
 end
 do
@@ -402,6 +470,7 @@ do
 	normalHand(m, p)
 	local boardIds = meld(m, p, { { 7, 1 }, { 7, 2 }, { 7, 3 } })
 	assert(p.roundUses.C046 == 1 and not p.roundUses.A139)
+	redeem(m,p,2)
 	assert(p.pendingFreeConvert == 2 and #p.hand == 7 and contains(m, "C046", "combo"))
 	assert(#q.hand == 12 and #m.players[3].hand == 12 and #m.players[4].hand == 19)
 	for _, id in ipairs(boardIds) do
@@ -460,7 +529,7 @@ for roll = 1, 10 do
 		return if n == 10 then roll else n
 	end
 	m:startRound(2)
-	assert(p.gold == (if roll <= 5 then 1 elseif roll < 10 then 3 else 6))
+	assert(p.gold == (if roll <= 5 then 2 elseif roll < 10 then 4 else 7))
 	check(m)
 end
 for _, roll in ipairs({ 30, 31 }) do
@@ -509,6 +578,7 @@ do
 	assert(found)
 	normalHand(m, p)
 	meld(m, p, { { chosen, 1 }, { chosen, 2 }, { chosen, 3 } })
+	redeem(m,p,2)
 	assert(p.roundUses.A121 == 1 and #p.hand == 7)
 	pass(m, q)
 	meld(m, p, { { chosen, 1 }, { chosen, 2 }, { chosen, 3 } })
@@ -573,7 +643,9 @@ do
 	for j = 0, 5 do
 		Pool.convertTile(m.tiles, m.pile[#m.pile - j], 5, 4, false)
 	end
-	assert(Attack.resolve(m, 1, 2, 4) == 3 and #q.hand == 13 and jokers(m, q.hand) == 1)
+	assert(Attack.resolve(m, 1, 2, 4) == 3)
+	redeem(m,q,2)
+	assert(#q.hand == 13 and jokers(m, q.hand) == 1)
 	assert(q.roundUses.A133 == 1 and q.roundUses.A135 == 1)
 	State.resetCycleCounters(m)
 	assert(Attack.resolve(m, 1, 2, 1) == 0 and q.roundUses.A134 == 2)
@@ -590,6 +662,7 @@ do
 	assert(#p.hand == 17 and not p.roundUses.A144)
 	extra(m, p, 1)
 	Effects.onBaseTurnStart(m, 1, 8)
+	redeem(m,p,2)
 	assert(#p.hand == 16 and p.pendingFreeConvert == 1 and p.roundUses.A144 == 1)
 	check(m)
 end
@@ -605,7 +678,7 @@ do
 	local key = set(m, p, 1, 3, 1)
 	local mate = m.pile[#m.pile]
 	Pool.convertTile(m.tiles, mate, 3, 4, false)
-	send(m, 1, use("A051", { tile = key }))
+	send(m, 1, use("A051", { refTile=key,tile=p.hand[#p.hand] }))
 	assert(has(p.hand, key) and #p.hand == C.opening)
 	local different = false
 	for _, tid in ipairs(p.hand) do
@@ -734,7 +807,7 @@ do
 	local m, p, q = fresh({ "A108", "A113", "A114", "A116" }, { "A117" })
 	send(m, 1, use("A108"))
 	assert(not p.roundUses.C045 and q.roundUses.A117)
-	send(m, 1, use("A116"))
+	send(m, 1, use("A116",{tile=normals(m,p,1)[1]}))
 	assert(p.roundUses.C045)
 	m:startRound(2)
 	q.roundUses.A117 = 1
