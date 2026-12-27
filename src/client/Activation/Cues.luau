@@ -43,6 +43,7 @@ function Cues.result(job)
 	if reverse and (job.credits or 0) > 0 then
 		line ..= "  ·  반납 +" .. job.credits
 	end
+	if job.id == "C051" then line ..= "  ·  암흑" end
 	return line
 end
 
@@ -67,6 +68,13 @@ local component = {
 	C048 = "A150",
 	C049 = "A151",
 	C050 = "A152",
+	C054 = "A164",
+	C055 = "A165",
+	C056 = "A166",
+	C057 = "A168",
+	C058 = "A169",
+	C059 = "A170",
+	C060 = "A172",
 }
 local combined = {
 	C013 = "추가 반격",
@@ -148,9 +156,10 @@ function Cues.headline(batch, catalog, players, shown, round)
 		return a.index < b.index
 	end)
 	local best = table.clone(entries[1].ev)
-	best.trail = {}
+	best.trail, best.cues = {}, {}
 	for i, item in ipairs(entries) do
 		local ev = item.ev
+		table.insert(best.cues, { source = ev.source, kind = ev.kind })
 		local isUnlock = ev.kind == "collab_unlock"
 		if not isUnlock then
 			shown[item.key] = round

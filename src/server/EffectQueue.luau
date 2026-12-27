@@ -77,6 +77,7 @@ function EffectQueue.onRoundStart(m:MatchState.RoundState)
 
 	for _, p in ipairs(m.players) do
 		MatchState.resetPlayerRound(p)
+		if p.combos.C052 then p.soldiers = math.max(3, p.soldiers) end
 		p.startedSoleLast = (soleLast == p.seat)
 		local dealt = m.TilePool.draw(m.pile, C.opening)
 		for _, id in ipairs(dealt) do

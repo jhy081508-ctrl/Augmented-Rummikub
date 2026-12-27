@@ -849,6 +849,13 @@ local themes = {
 	C045 = { hex("8AD6BD"), { 41, 43, 11 } }, C046 = { hex("DBB679"), { 19, 36, 6 } }, C047 = { hex("D68864"), { 17, 1, 20 } },
 	C048 = { hex("8FDDC9"), { 42, 14, 41 } }, C049 = { hex("DABB73"), { 7, 14, 7 } }, C050 = { hex("9BCDE4"), { 24, 14, 24 } },
 	C051 = { moveTints.C051, { 53, 51, 52 } }, C052 = { moveTints.C052, { 50, 49, 50 } }, C053 = { moveTints.C053, { 57, 61, 57 } },
+	C054 = { hex("877FFF"), { 54, 39, 54 } },
+	C055 = { hex("FF596C"), { 55, 41, 55 } },
+	C056 = { hex("ED6B87"), { 56, 35, 56 } },
+	C057 = { hex("FF9439"), { 58, 14, 58 } },
+	C058 = { hex("F6784A"), { 59, 24, 59 } },
+	C059 = { hex("FFD342"), { 60, 18, 60 } },
+	C060 = { hex("65DCFF"), { 62, 8, 62 } },
 	C035 = { c.gold, { 14, 32, 4 } }, C039 = { c.accent, { 3, 27, 28 } },
 }
 for ids, theme in pairs({
@@ -876,6 +883,74 @@ local function clockFinale(host, W, H, cx, cy, tint, ev)
 	clockSeal(host, cx, cy, math.min(H * 0.39, W * 0.37, 260), tint, 4, not ev.seconds or ev.seconds == 0)
 end
 local shows = {
+	-- Keep every extra element below the title band. No characters or
+	-- external textures: all shapes are drawn by the existing effects kit.
+	C054 = function(host, W, H, x, y, tint)
+		local d = math.min(W, H)
+		for i = 1, 3 do
+			later(host, i * 0.09, function()
+				ring(host, x, y, d * 1.45, d * 0.25, if i == 2 then c.blue else tint, 0.48, 3)
+			end)
+		end
+		local void = put(host, "sigil", x, y, d, d, tint, 0.13, 4)
+		tween(void, { Rotation = -100, Size = UDim2.fromOffset(d * 0.41, d * 0.41) }, 0.86, Ease.Quart)
+		melt(void, 0.72, 0.34)
+	end,
+	C055 = function(host, W, H, x, y, tint)
+		for i, turn in ipairs({ 33, -33, 61, -61, 0 }) do
+			cut(host, x + (i % 2 - 0.5) * W * 0.24, y, math.min(W, H * 1.38), turn, tint, (i - 1) * 0.085, 3)
+		end
+	end,
+	C056 = function(host, W, H, x, y, tint)
+		for i = 1, 9 do
+			local p = Art.icon(host, 56, x, y, 48)
+			if not p then continue end
+			p.ZIndex = 4
+			local dx = (i - 5) * math.min(W * 0.11, 94)
+			p.Rotation = i * 11
+			tween(p, { Position = UDim2.fromOffset(x + dx, y + (if i % 2 == 1 then -1 else 1) * H * 0.32),
+				Rotation = dx * 0.3 }, 0.58, Ease.Quart)
+			melt(p, 0.42, 0.4)
+		end
+		cut(host, x, y, W * 0.92, -17, tint, 0.16, 3)
+	end,
+	C057 = function(host, W, H, x, y, tint)
+		local d = math.min(W * 0.8, H)
+		flames(host, x, y + d * 0.3, d, d * 0.46, tint, 11, 3)
+		for i = 1, 3 do cut(host, x, y, d * 1.23, 76 * i, tint, i * 0.11, 3) end
+	end,
+	C058 = function(host, W, H, x, y, tint)
+		for i = 0, 4 do
+			local a = (i * 144 - 90) * math.pi / 180
+			local tx, ty = x + math.cos(a) * W * 0.35, y + math.sin(a) * H * 0.32
+			later(host, i * 0.095, function()
+				local ray = put(host, "streak", x, y, 20, 32, tint, 0.1, 3, math.deg(math.atan2(ty - y, tx - x)))
+				tween(ray, { Position = UDim2.fromOffset(tx, ty), Size = UDim2.fromOffset(W * 0.36, 18) }, 0.16, Ease.Quad, Dir.In)
+				melt(ray, 0.16, 0.11)
+				later(host, 0.15, function() boom(host, tx, ty, 94, tint, 3) end)
+			end)
+		end
+	end,
+	C059 = function(host, W, H, x, y, tint)
+		local d = math.min(W, H)
+		later(host, 0.17, function()
+			boom(host, x, y, d * 0.63, tint, 3)
+			for i = 1, 3 do ring(host, x, y, 40, W * (0.65 + i * 0.17), c.white, 0.28 + i * 0.1, 4) end
+		end)
+	end,
+	C060 = function(host, W, H, x, y, tint)
+		for i = -2, 2 do
+			local tx, ty = x + i * math.min(W * 0.18, 188), y - H * 0.29 + math.abs(i) * 23
+			later(host, math.abs(i) * 0.085, function()
+				puffs(host, tx, ty, 4, 66, tint, 82, 3)
+				local twin = Art.icon(host, 62, x, y, 74)
+				if not twin then return end
+				twin.ZIndex, twin.AnchorPoint = 4, Vector2.new(0.5, 0.5)
+				tween(twin, { Position = UDim2.fromOffset(tx, ty), Rotation = i * 12 }, 0.26, Ease.Back)
+				melt(twin, 0.6, 0.26)
+			end)
+		end
+	end,
 	C026 = clockFinale,
 	C038 = clockFinale,
 	C047 = function(host, W, _H, cx, cy, tint)

@@ -57,6 +57,8 @@ return function(C, Rules)
 	-- Sanitized per-seat snapshot hiding opponent hands & draw pile.
 	function Methods:view(seat)
 		local me = self.players[seat]
+		local eclipsed = self.phase == "turn" and me ~= nil and me.eclipsed == true
+		local publicBoard = if eclipsed then {} else self.board
 		local visibleMap = {}
 		local visible = {}
 		local function addTile(id)
@@ -73,7 +75,7 @@ return function(C, Rules)
 				})
 			end
 		end
-		for _, g in ipairs(self.board) do
+		for _, g in ipairs(publicBoard) do
 			for _, id in ipairs(g.ids) do
 				addTile(id)
 			end
@@ -202,7 +204,8 @@ return function(C, Rules)
 			deadline = self.deadline,
 			pile = #self.pile,
 			emptyPasses = self.emptyPasses,
-			board = Rules.copyBoard(self.board),
+			board = Rules.copyBoard(publicBoard),
+			eclipsed = eclipsed or nil,
 			hand = if me then table.clone(me.hand) else {},
 			visible = visible,
 			players = playerViews,

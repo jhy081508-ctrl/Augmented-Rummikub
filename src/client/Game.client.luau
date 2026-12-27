@@ -187,11 +187,17 @@ end
 
 local lounge = Lounge.new(send, function(which) show(which) end, function(item)
 	if activation:recipe(item.id, s.seat) then return end
+	activation:collab(item.id, "unlock", false)
 	Vfx.finale(vfxLayer,W,H,{source=item.id,kind="collab_unlock",isCollab=true,tier=item.tier+1},item,"연습실 미리보기",reduceMotion,C)
 end)
 
 local function myTurn()
 	return s ~= nil and s.phase == "turn" and s.seat > 0 and s.active == s.seat
+end
+
+-- Use the same response window for the clock, touch actions and overlays.
+local function shortTurn()
+	return myTurn() and (s.turnDuration or C.turnSeconds) < C.turnSeconds
 end
 
 -- Allow planning melds during opponents' turns too!
@@ -876,7 +882,7 @@ local function glide(v, i)
 end
 
 local function screenFlash(tint, punch)
-	if reduceMotion then
+	if reduceMotion or not vfxLayer.Visible then
 		return
 	end
 	flashOverlay.BackgroundColor3 = tint
@@ -951,24 +957,26 @@ local function dispatchEvent(ev, headline, live)
 		-- only needs the winner and points, never a second full-screen cut.
 		if ev.kind == "round_win" then Vfx.roundResult(vfxLayer, W, who, ev.text) end
 		return
-	elseif headline or ev.jackpot then
-		Audio.play("combo")
+	elseif headline or ev.isCollab then
+		-- Dedicated and shared scenes have already mixed one cue per recipe.
+	elseif ev.jackpot then
+		Audio.play("combo", nil, 0.45)
 	elseif (ev.tier or 0) >= 4 and isAugment and not ev.isCollab then
-		Audio.play("transcendent")
+		Audio.play("transcendent", nil, 0.30)
 	elseif ev.kind == "attack" then
-		Audio.play("attack")
+		Audio.play("attack", nil, 0.30)
 	elseif ev.kind == "block" then
-		Audio.play("block")
+		Audio.play("block", nil, 0.30)
 	elseif ev.kind == "reflect" then
-		Audio.play("reflect")
+		Audio.play("reflect", nil, 0.30)
 	elseif ev.kind == "gold" then
-		Audio.play("gold")
+		Audio.play("gold", nil, 0.30)
 	elseif ev.kind == "joker" then
-		Audio.play("joker")
+		Audio.play("joker", nil, 0.30)
 	elseif ev.kind == "convert" then
-		Audio.play("convert")
+		Audio.play("convert", nil, 0.30)
 	elseif ev.kind == "time" or ev.kind == "rulebreak" then
-		Audio.play("extra")
+		Audio.play("extra", nil, 0.30)
 	elseif ev.kind == "luck" or ev.kind == "free" then
 		Audio.play("draftPick", ev.tier or 2)
 	end
@@ -1080,7 +1088,7 @@ local function phaseTitle()
 	if s.phase == "shop" then return "상점 시간" end
 	if s.phase == "over" then return "경기 종료" end
 	if s.pendingDrawPick then return "패 고르기" end
-	if myTurn() then return if (s.turnDuration or C.turnSeconds) < C.turnSeconds then "시간 단축" else "내 차례" end
+	if myTurn() then return if shortTurn() then "시간 단축" else "내 차례" end
 	local active = s.players[s.active]
 	return if active then active.name else ""
 end
@@ -1301,23 +1309,44 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 	tableRect = { x = x, y = y, w = w, h = h }
 	groupRects = {}
 	local felt=Wardrobe.style(K.wear.felt)
-	-- Cloth in the chosen colour, a lamp above the middle, then the walnut and brass rail.
-	K.grad(v,hex(felt.felt):Lerp(hex(felt.foil),0.10),hex(felt.felt):Lerp(hex(felt.shadow),0.6),90)
-	local lamp=K.part(v,"glow",w*0.05,-h*0.12,w*0.9,h*1.2,hex(felt.felt):Lerp(hex(felt.foil),0.5),0.5)
-	if lamp then
-		local round=math.min(h*0.82,w*0.6,430)
-		K.part(v,"sigil",(w-round)/2,h*0.54-round/2,round,round,hex(felt.foil),0.88)
-		K.part(v,"table",-4,-4,w+8,h+8)
+	if s.eclipsed then
+		-- Only newly drafted groups are drawn over this surface. Existing
+		-- board tiles are withheld by the server for this seat.
+		v.Name = "Eclipse"
+		v.BackgroundColor3 = c.white
+		K.grad(v, hex("14102B"), hex("040815"), 82)
+		K.stroke(v, hex("988FFF"), 2, 0.22)
+		local d = math.min(w * 0.57, h * 0.88, 420)
+		local cx, cy = w / 2, h * 0.54
+		K.part(v, "glow", cx - d, cy - d * 0.47, d * 2, d * 0.94, hex("4842C4"), 0.36)
+		K.part(v, "sigil", cx - d / 2, cy - d / 2, d, d, hex("99D7FF"), 0.55)
+		local core = box(v, cx - d * 0.3, cy - d * 0.3, d * 0.6, d * 0.6, hex("030411"), d * 0.3)
+		K.stroke(core, hex("9AD1FF"), 1.6, 0.3)
+		for i = 1, 18 do
+			local dx = ((i * 37) % 101) / 108
+			local dy = ((i * 53) % 97) / 108
+			local dot = box(v, w * (0.04 + dx), h * (0.04 + dy), i % 3 + 1, i % 3 + 1, hex("CEF1FF"), 2)
+			dot.BackgroundTransparency = 0.2 + (i % 5) * 0.13
+		end
 	else
-		K.stroke(v,hex(felt.foil),2,0.3)
-	end
-	Art.corners(v,felt,w,h)
-	local diameter = math.min(156,h*0.54)
-	local crest = Art.icon(v,felt.icon,(w-diameter)*0.5,h*0.54-diameter/2,diameter)
-	if crest then
-		crest.ImageTransparency = 0.82
-	else
-		K.motif(v,felt,w/2,h*0.54,diameter,hex(felt.foil),0.89)
+		-- Cloth in the chosen colour, a lamp above the middle, then the walnut and brass rail.
+		K.grad(v,hex(felt.felt):Lerp(hex(felt.foil),0.10),hex(felt.felt):Lerp(hex(felt.shadow),0.6),90)
+		local lamp=K.part(v,"glow",w*0.05,-h*0.12,w*0.9,h*1.2,hex(felt.felt):Lerp(hex(felt.foil),0.5),0.5)
+		if lamp then
+			local round=math.min(h*0.82,w*0.6,430)
+			K.part(v,"sigil",(w-round)/2,h*0.54-round/2,round,round,hex(felt.foil),0.88)
+			K.part(v,"table",-4,-4,w+8,h+8)
+		else
+			K.stroke(v,hex(felt.foil),2,0.3)
+		end
+		Art.corners(v,felt,w,h)
+		local diameter = math.min(156,h*0.54)
+		local crest = Art.icon(v,felt.icon,(w-diameter)*0.5,h*0.54-diameter/2,diameter)
+		if crest then
+			crest.ImageTransparency = 0.82
+		else
+			K.motif(v,felt,w/2,h*0.54,diameter,hex(felt.foil),0.89)
+		end
 	end
 	local status
 	if not me then
@@ -1339,7 +1368,7 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 			else "타일을 선택하고 새 조합을 누르거나 드래그하세요"
 	end
 	local accent = if check.count > 0 and not check.valid then c.danger elseif check.valid then c.accent else c.sub
-	if not planning or #draft==0 then text(v, 28, 12, 150, 31, if not me then "관전 중" elseif active then "공용 테이블" else "테이블 (구상 중)", 17, c.white) end
+	if not planning or #draft==0 then text(v, 28, 12, 150, 31, if not me then "관전 중" elseif s.eclipsed then "암흑 세계" elseif active then "공용 테이블" else "테이블 (구상 중)", 17, c.white) end
 	if touch then
 		if selection>0 then
 			status=selection.."장 골랐어요"
@@ -1382,6 +1411,13 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 			moveIds(selectionList(),0,nil,"",point and point.point)
 		end)
 		blank.Name="Place on felt"
+	end
+	if #draft == 0 and s.eclipsed then
+		local ty = (h - 59) * 0.5
+		local cw = w - 42
+		K.outline(K.fit(text(area, 10, ty - 31, cw, 32, "무  량  공  처", 24, hex("DDE8FF"), "center", "display"), 15), hex("080923"), 2)
+		K.outline(K.fit(text(area, 10, ty + 3, cw, 25, "내 턴이 끝날 때까지 손패로 새 조합만 낼 수 있어요", 16, hex("B7C6FB"), "center"), 11), hex("080923"), 2)
+		return
 	end
 	if #draft == 0 then
 		local message=if not me then "첫 조합을 기다리고 있어요" elseif touch and selection>0 then "여기를 톡 누르면 새 묶음이 돼요" elseif touch then "손패를 끌어다 여기에 놓으세요" elseif active then "손패를 여기로 끌어 놓으세요" else "내 손패를 끌어와 미리 구상해 보세요"
@@ -1665,8 +1701,8 @@ local function redrawPhone(top, w, check, selection, canReturn)
 		skill = function() Audio.play("click"); show("skills") end,
 		submit = submit,
 		draw = function()
-			-- Drawing ends the turn. With a finished meld on the table ask once more.
-			if check.valid and check.count > 0 and not eatArmed and not s.retryActive then
+			-- Keep a one-tap response during 3s and 0.2s turns.
+			if check.valid and check.count > 0 and not eatArmed and not s.retryActive and not shortTurn() then
 				Audio.play("error")
 				refresh("낼 수 있는 조합이 있어요. 그래도 먹으려면 한 번 더 누르세요")
 				eatArmed = true
@@ -2149,7 +2185,8 @@ local tips = {
 	{ "자유 패 조작", "타일(또는 왼쪽 ⋮⋮ 손잡이로 조합 전체)을 끌어 빈 테이블·다른 조합·손패로 자유롭게 이동하세요. 우클릭 시 손패는 한 장 내려놓기, 테이블 타일은 복귀·떼어놓기." },
 	{ "떼기/쪼개기", "나누기를 누르고 오른쪽 묶음의 첫 타일을 탭하세요. 타일을 선택한 뒤 끼워 넣기를 누르면 기준 타일 앞에 들어갑니다. ＋는 끝에 붙입니다." },
 	{ "타이머", "증강 선택 " .. C.draftSeconds .. "초, 상점 " .. C.shopSeconds .. "초(모두 완료 시 즉시 진행). 기본 턴 " .. C.turnSeconds .. "초. 패 먹기 시 다음 턴. 판 전체 " .. C.roundSeconds .. "초." },
-	{ "시간 기술", "표적이 된 사람의 다음 차례만 단축하거나 봉인합니다. 봉인은 사람마다 판에 한 번, 패 먹기 없이 건너뜁니다. 이후 정상 턴은 시간 기술을 막습니다." },
+	{ "시간 기술", "단축은 표적 3초, 시간의 특이점은 상대 전원 0.2초예요. 미리 짜 둔 조합을 내거나 바로 패를 먹으세요. 봉인은 한 사람당 판에 한 번만 차례를 건너뜁니다." },
+	{ "암흑 세계", "상대의 무량공처에 걸리면 내 차례가 끝날 때까지 공용 보드가 가려져요. 내 손패로 새 조합을 내거나 패를 먹을 수 있어요." },
 	{ "상점", "실버 3G · 골드 5G · 프리즘 8G · 초월 12G. 무료 리롤 1회. 잠근 카드는 다음 상점까지 유지돼요. 팩은 무작위 증강 1개입니다." },
 	{ "패 탐색(보고 고르기)", "삼지선다·타일 교체 탐색·색상 탐색기·운명의 서고·비밀 봉투 발동 시 중앙에 최대 6장 선택창이 열리며 원하는 1장을 골라 가져옵니다." },
 	{ "미리 구상/증강", "내 턴이 아니어도 손패를 미리 묶어 구상하고, 수동 증강·변환권을 미리 사용할 수 있습니다. (확정 제출·패 먹기만 내 턴)" },
@@ -2689,12 +2726,12 @@ clock = function()
 	-- A freshly synced client clock can trail the server by a fraction.
 	remaining = math.min(duration, remaining)
 	local secInt = math.ceil(remaining)
-	local caption = secInt .. "초"
+	local caption = if duration < 1 then string.format("%.1f초", math.max(0, math.ceil(remaining * 10 - 1e-6)) / 10) else secInt .. "초"
 	local tint = if remaining <= 5 then c.danger elseif remaining <= 10 then c.gold else c.accent
 	timer.Text = caption
 	timer.TextColor3 = tint
 	-- The last five seconds tick visibly, even with the sound off.
-	timer.TextSize = timerBase * (if remaining <= 5 and remaining > 0 and not reduceMotion then 1.22 - 0.22 * (remaining % 1) else 1)
+	timer.TextSize = timerBase * (if duration < 1 then 0.90 elseif remaining <= 5 and remaining > 0 and not reduceMotion then 1.22 - 0.22 * (remaining % 1) else 1)
 	if roundTimer and s.roundDeadline then
 		roundTimer.Text = "판 " .. s.round .. "  ·  " .. formatMMSS(s.roundDeadline - nowT)
 	end
@@ -2729,6 +2766,8 @@ render = function()
 	K.wear = (s.profile and s.profile.wear) or {}
 	K.players = s.players
 	K.reduced = reduceMotion
+	-- Do not cover the submit button or board during a 3s / 0.2s response window.
+	vfxLayer.Visible = not shortTurn()
 	activation:setReduced(reduceMotion)
 	scoreRects, chipRefs = {}, {}
 	if s.phase~="turn" then tableRect=nil activation.pieces = {} end
@@ -2814,6 +2853,9 @@ remote.OnClientEvent:Connect(function(update)
 				positions.hand = math.huge
 			end
 		end
+	end
+	if previous and previous.eclipsed ~= update.eclipsed then
+		selected, saved, surface.spots = {}, {}, {}
 	end
 	s = update
 	me = s.players[s.seat]

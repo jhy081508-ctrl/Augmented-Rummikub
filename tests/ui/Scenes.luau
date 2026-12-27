@@ -512,9 +512,22 @@ if touch then
 	assert(#requests == before and eatArmed)
 	click(page, "진짜 먹기?")
 	assert(requests[#requests].op == "draw" and not eatArmed)
+	-- The same valid draft can be sent with one tap during an abbreviated
+	-- turn, and drawing must not use up the window with a second prompt.
+	local regular = s.turnDuration
+	for _, duration in ipairs({ C.flashTurnSeconds, C.timeSkills.A059.seconds }) do
+		s.turnDuration = duration
+		refresh()
+		before = #requests
+		click(page, "3장 내기")
+		assert(#requests == before + 1 and requests[#requests].op == "play")
+		click(page, "패 먹기")
+		assert(#requests == before + 2 and requests[#requests].op == "draw" and not eatArmed)
+	end
+	s.turnDuration = regular
 	refresh()
 end
-for _,cid in ipairs({"C047","C048","C049","C050"}) do
+for _,cid in ipairs({"C047","C048","C049","C050","C054","C055","C056","C057","C058","C059","C060"}) do
 	local recipe=C.comboById[cid]
 	Vfx.finale(vfxLayer,W,H,{kind="combo",isCollab=true,source=cid,text=recipe.summary},recipe,"루나",false,C)
 	advance(2.5)
@@ -633,6 +646,23 @@ for _, g in ipairs(draft) do
 end
 clearDraft()
 do
+	vfxLayer:ClearAllChildren()
+	local dark = match:view(1)
+	dark.eclipsed, dark.board, dark.hints = true, {}, false
+	update(dark, 2)
+	assert(feltBox.Name == "Eclipse" and rackBox and #draft == 0)
+	capture("eclipse")
+	for _, seconds in ipairs({ 0.2, 3 }) do
+		local short = match:view(1)
+		short.active, short.turnDuration, short.deadline = 1, seconds, 2 + seconds
+		update(short, 2)
+		assert(myTurn() and not vfxLayer.Visible and timer.Text == tostring(seconds) .. "초", timer.Text)
+		capture(if seconds < 1 then "singularity" else "short")
+	end
+	snapshot()
+	assert(vfxLayer.Visible and feltBox.Name ~= "Eclipse")
+end
+do
 	-- A late round: twelve melds on the table and twenty-one tiles in hand.
 	local state = match:view(1)
 	local id = 9000
@@ -688,9 +718,9 @@ do
 			{ "A043", "reflect", { seat = 1, to = 2, amount = 3 } },
 			{ "A024", "gold", { seat = 1, amount = 12 } },
 			{ "A013", "joker", { seat = 1, count = 1 } },
-			{ "A053", "time", { seat = 1, to = 2, seconds = 25, text = "2번 다음 턴 25초" } },
-			{ "A054", "time", { seat = 1, to = 2, seconds = 30, text = "2번 다음 턴 30초" } },
-			{ "A059", "time", { seat = 1, to = 2, seconds = 20, text = "2번 다음 턴 20초" } },
+			{ "A053", "time", { seat = 1, to = 2, seconds = 3, text = "2번 다음 턴 3초" } },
+			{ "A054", "time", { seat = 1, to = 2, seconds = 3, text = "2번 다음 턴 3초" } },
+			{ "A059", "time", { seat = 1, to = 2, seconds = 3, text = "2번 다음 턴 3초" } },
 			{ "A060", "time", { seat = 1, to = 2, seconds = 0, text = "2번 다음 턴 봉인" } },
 			{ "A083", "rulebreak", { seat = 1 } },
 			{ "A063", "luck", { seat = 1 } },
@@ -708,7 +738,7 @@ do
 		end
 		still("companion", { 0.75, 1.5 }, function()
 			local batch = {
-				event("C038", "combo", {skill = "A060", text = "2번 다음 턴 봉인 · 다른 2명 20초 · 반납 +2"}),
+				event("C038", "combo", {skill = "A060", seconds=0.2, text = "상대 3명 · 다음 턴 0.2초 · 반납 +2"}),
 				event("C021", "combo", {text = "모든 상대 4장 공격"}),
 				event("C021", "attack", {from=1,seat=2,amount=4}),
 				event("C021", "attack", {from=1,seat=3,amount=2}),
@@ -720,7 +750,7 @@ do
 		still("round", { 0.1, 0.3, 0.9 }, function() dispatchEvent(event(nil, "round_win", { name = "루나", text = "루나 · 1점 획득", tier = 0 })) end)
 		still("match", { 0.3, 0.9 }, function() dispatchEvent(event(nil, "match_win", { name = "루나", text = "루나 · 최종 우승", tier = 0 })) end)
 		still("jackpot", { 0.3, 0.9 }, function() dispatchEvent(event("A139", "luck", { jackpot = true, text = "777 골드 획득" })) end)
-		for _, id in ipairs({ "C001", "C026", "C038", "C047", "C049", "C050" }) do
+		for _, id in ipairs({ "C001", "C026", "C038", "C047", "C049", "C050", "C054", "C055", "C056", "C057", "C058", "C059", "C060" }) do
 			still(id, { 0.2, 0.5, 0.75, 1.5 }, function() dispatchEvent(event(id, "combo", { text = C.comboById[id].summary }), true) end)
 		end
 		events = original

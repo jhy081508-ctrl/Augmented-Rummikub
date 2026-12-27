@@ -321,6 +321,7 @@ do
 end
 do
 	local m, p, q = fresh({ "A159", "A160" })
+	assert(p.soldiers == 3)
 	Attack.resolve(m, 1, 2, 25, { sourceId = "A005", unbound = true })
 	assert(p.soldiers == 6)
 	local before = #q.hand
@@ -366,7 +367,7 @@ do
 	local ids = {}
 	for i, v in ipairs({ { 4, 1 }, { 4, 2 }, { 4, 3 }, { 9, 1 }, { 9, 2 }, { 9, 4 } }) do ids[i] = set(m, p, i, v[1], v[2]) end
 	send(m, 1, { op = "play", board = { { ids = { ids[1], ids[2], ids[3] } }, { ids = { ids[4], ids[5], ids[6] } } } })
-	assert(#q.hand == a + 8 and #r.hand == b + 8)
+	assert(#q.hand == a + 8 and #r.hand == b + 8 and q.eclipsed and r.eclipsed)
 end
 do
 	local m, p, q = fresh({ "A164", "A003" }, { "A047" })
@@ -461,9 +462,102 @@ do
 end
 print("PASS awakened growth, reversal, traps, charge-ups and three recipes")
 
+-- The hidden table stays on the server. Clients can still add a hand-only
+-- group, but copying a known meld or guessing a hidden ID never edits it.
+do
+	local m, p, q = fresh(C.comboById.C054.requiredIds, {}, 3)
+	send(m, 1, use("A164"))
+	assert(p.domain and p.pendingReturn == 2 and p.pendingFreeConvert == 2)
+	assert(contains(m, "C054", "combo") and q.eclipsed and not p.eclipsed)
+	local committed = board(m, p, { { 5, 1 }, { 5, 2 }, { 5, 3 } })
+	assert(p.pendingHalfConvert == 1 and p.roundUses.A173)
+	assert(#m:view(0).board == 1 and #m:view(1).board == 1)
+	local masked = m:view(2)
+	assert(masked.eclipsed and #masked.board == 0 and #masked.visible == #q.hand)
+	for _, tile in ipairs(masked.visible) do assert(not has(committed, tile.id)) end
+	local hidden = Rules.copyBoard(m.board)
+	refuse(m, q.seat, { op = "play", board = hidden })
+	assert(#m.board == 1 and q.eclipsed)
+	local run = { set(m,q,1,8,1), set(m,q,2,9,1), set(m,q,3,10,1) }
+	send(m, q.seat, { op = "play", board = { { ids = run } } })
+	assert(#m.board == 2 and not q.eclipsed and #m:view(2).board == 2)
+	assert(m:view(3).eclipsed and #m:view(3).board == 0)
+	pass(m, m.players[3])
+	assert(not m:view(3).eclipsed and #m:view(3).board == 2)
+end
+do
+	local m, p, q = fresh(C.comboById.C055.requiredIds, {}, 4)
+	normalHand(m, q)
+	for i = 1, #m.players[3].hand do set(m, m.players[3], i, 1, 1) end
+	grant(m, m.players[4], { "A117" })
+	send(m, 1, use("A165", { target = 2 }))
+	assert(#q.hand == 20 and #m.players[3].hand == 16 and #m.players[4].hand == 12)
+	assert(contains(m,"C055","combo") and not m.players[4].eclipsed)
+	board(m,p,{{5,1},{5,2},{5,3}})
+	assert(p.pendingReturn == 1 and p.roundUses.A174)
+end
+do
+	local m, p, q = fresh(C.comboById.C056.requiredIds, { "A047" })
+	send(m, 1, use("A166", { tile = set(m,p,1,7,1), target = 2 }))
+	assert(m:view(1).players[1].notes.A166 and not m:view(2).players[1].notes.A166)
+	board(m,p,{{7,1},{7,2},{7,3}})
+	assert(p.pendingFreeConvert == 1 and p.roundUses.A175)
+	board(m,q,{{6,1},{7,1},{8,1}})
+	assert(contains(m,"C056","combo") and #q.hand == 19 and p.pendingReturn == 2 and not p.noteNumber)
+end
+do
+	local m, p, q = fresh(C.comboById.C057.requiredIds, {}, 3)
+	send(m, 1, { op = "target", target = 2 })
+	board(m,p,RUN3)
+	assert(not contains(m,"C057","combo"))
+	nextTurn(m)
+	local before = #q.hand
+	board(m,p,RUN3)
+	assert(#q.hand == before + 7 and p.pendingReturn == 3 and p.roundUses.A176 == 1 and contains(m,"C057","combo"))
+	nextTurn(m)
+	before = #q.hand
+	board(m,p,RUN3)
+	assert(#q.hand == before + 3 and p.pendingReturn == 3)
+end
+do
+	local m, p, q = fresh(C.comboById.C058.requiredIds, {}, 3)
+	send(m, 1, { op = "target", target = 2 })
+	board(m,p,{{1,2},{2,2},{3,2},{4,2},{5,2},{6,2}})
+	assert(#q.hand == 22 and #m.players[3].hand == 22 and p.pendingHalfConvert == 1 and contains(m,"C058","combo"))
+	nextTurn(m)
+	local before = #q.hand
+	board(m,p,RUN3)
+	assert(#q.hand == before + 1 and p.pendingHalfConvert == 1)
+end
+for _, immune in ipairs({ false, true }) do
+	local m, p, q = fresh(C.comboById.C059.requiredIds, if immune then C.comboById.C034.requiredIds else { "A047", "A043" })
+	board(m, p, RUN3)
+	nextTurn(m)
+	local before = #q.hand
+	local proposal = Rules.copyBoard(m.board)
+	table.insert(proposal[1].ids, set(m, p, 1, 4, 3))
+	send(m, 1, { op = "play", board = proposal })
+	assert(#q.hand == before + (if immune then 0 else 12) and p.pendingReturn == (if immune then 0 else 2))
+	assert(p.roundUses.A170 == 1 and p.pendingHalfConvert == 1 and contains(m,"C059","combo"))
+end
+do
+	local m, p = fresh(C.comboById.C060.requiredIds)
+	normalHand(m,p)
+	refuse(m, 1, use("A172", {tiles={p.hand[1],p.hand[1]}}))
+	assert(not p.roundUses.C060 and p.pendingReturn == 0)
+	send(m,1,use("A172",{tiles={p.hand[1],p.hand[2]}}))
+	assert(p.pendingFreeConvert == 3 and p.pendingReturn == 2 and contains(m,"C060","combo"))
+	board(m,p,{{7,1},{7,2},{7,3}})
+	nextTurn(m)
+	normalHand(m,p)
+	send(m,1,use("A172",{tiles={p.hand[1],p.hand[2]}}))
+	assert(p.pendingFreeConvert == 3 and p.pendingReturn == 3 and p.roundUses.A179 == 1)
+end
+print("PASS 7 awakened finishers and catalysts, immunity, eclipse views, submission and re-entry")
+
 -- Every catalogue entry can be equipped on its own in a private lab. Exercise each
 -- manual command, its prerequisites, resolution and the no-replay guarantee.
-assert(#C.items == 172 and #C.combos == 32)
+assert(#C.items == 179 and #C.combos == 39)
 local manual, seen = 0, {}
 for index, def in ipairs(C.items) do
 	local id = def.id

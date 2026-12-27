@@ -1,8 +1,27 @@
--- Local playback only. Empty slots do not touch SoundService or request data.
--- One channel per client. A late or inaccessible recording must not talk over
--- the next scene. Only locally configured asset IDs can be played.
+-- An anime recipe uses one recording for all of its techniques. Only a real
+-- activation can speak. No sound IDs are taken from server events.
 local Voice = {}
 Voice.__index = Voice
+
+local signature = {
+	C051 = { "A164", "void" },    -- 고죠 · 무량공처
+	C052 = { "A160", "arise" },   -- 성진우 · 일어나라
+	C053 = { "A167", "beam" },    -- 에네르기파
+	C054 = { "A164", "void" },    -- 같은 영역, 같은 대사
+	C055 = { "A165", "cleave" },  -- 스쿠나 · 마다마다
+	C056 = { "A166_verdict", "page" },
+	C057 = { "A168", "blaze" },
+	C058 = { "A169", "rebound" },
+	C059 = { "A170", "strike" },
+	C060 = { "A172", "clones" },
+}
+local grades = { "goldSeal", "prismSeal", "transcendentSeal" }
+
+-- Recipe tiers are 1..3. Public event tiers are 2..4 and must not be used here.
+function Voice.effect(id, recipeTier)
+	local profile = signature[id]
+	return if profile then profile[2] else grades[recipeTier] or grades[1]
+end
 
 local function assetId(value)
 	if type(value) == "number" then
@@ -23,126 +42,87 @@ end
 
 function Voice.new(ids, play, audio)
 	local clips = {}
-	for key, value in pairs(ids) do
-		local id = assetId(value)
-		if id then
-			clips[key] = "rbxassetid://" .. id
-		end
+	for id, profile in pairs(signature) do
+		local key = assetId(ids[profile[1]])
+		if key then clips[id] = "rbxassetid://" .. key end
 	end
-	return setmetatable({ clips = clips, audio = audio, enabled = true, playClip = play, last = -math.huge }, Voice)
+	return setmetatable({ clips = clips, enabled = true, pending = {}, playClip = play, audio = audio }, Voice)
 end
 
-local accents = {
-	A160 = { 2.08, "reroll", 0.27 },
-	C052_unlock = { 1.52, "joker", 0.24 },
-	C051_unlock = { 1.48, "convert", 0.22 },
-	A166_verdict = { 3.22, "tilePlace", 0.32 },
-	A165 = { 2.83, "attack", 0.19 },
-	A162 = { 2.14, "block", 0.18 },
-}
-
-local function release(self)
-	if self.audio and self.audio.setVoiceActive then
-		self.audio.setVoiceActive(false)
-	end
+local function duck(self, active)
+	if self.audio and self.audio.setVoiceActive then self.audio.setVoiceActive(active) end
 end
 
 function Voice:stop()
-	if self.current then
-		local sound = self.current
+	table.clear(self.pending)
+	local sound = self.current
+	if sound then
 		self.current = nil
-		release(self)
 		sound:Destroy()
+		duck(self, false)
 	end
-	self.last, self.lastClip = -math.huge, nil
 end
 
 function Voice:setEnabled(value)
 	self.enabled = value == true
-	if not self.enabled then
-		self:stop()
-	end
+	if not self.enabled then self:stop() end
 end
 
-function Voice:play(id, mode, skill, now)
-	if not self.enabled or not id or mode == "acquire" then
-		return false
-	end
-	local suffix = "_" .. (mode or "effect")
-	local clips = self.clips
-	local key = id .. suffix
-	if not clips[key] and mode ~= "unlock" then
-		if clips[id] then
-			key = id
-		elseif skill and clips[skill .. suffix] then
-			key = skill .. suffix
-		elseif skill then
-			key = skill
+-- Never layer two lines. An inaccessible asset releases the channel and
+-- music mix quickly. The next queued line does not block any UI or action.
+local function begin(self, clip)
+	local sound
+	local function clear()
+		if self.current ~= sound then return end
+		self.current = nil
+		sound:Destroy()
+		local nextClip = table.remove(self.pending, 1)
+		if nextClip then
+			begin(self, nextClip)
+		else
+			duck(self, false)
 		end
 	end
-	local clip = clips[key]
-	if not clip then
-		return false
-	end
-	local elapsed = now - self.last
-	if
-		elapsed < 0.55
-		or (clip == self.lastClip and elapsed < 4)
-		or (self.current and not self.playClip and elapsed < 2.5 and mode ~= "unlock" and not skill)
-	then
-		return false
-	end
-	self:stop()
-	self.last, self.lastClip = now, clip
 	if self.playClip then
-		self.current = self.playClip(clip)
-		return true
+		sound = self.playClip(clip, clear)
+		self.current = sound
+		return
 	end
-	local sound = Instance.new("Sound")
+	sound = Instance.new("Sound")
 	self.current = sound
-	sound.Name = "SkillVoice"
+	sound.Name = "CollabVoice"
 	sound.SoundId = clip
 	sound.Volume = 0.8
 	sound.Looped = false
 	sound.Parent = game:GetService("SoundService")
-	local function clear()
-		if self.current ~= sound then
-			return
-		end
-		self.current = nil
-		release(self)
-		sound:Destroy()
-	end
 	local started = false
-	local function begin()
-		if started or self.current ~= sound then
-			return
-		end
+	local function ready()
+		if started or self.current ~= sound then return end
 		started = true
-		if self.audio and self.audio.setVoiceActive then
-			self.audio.setVoiceActive(true)
-		end
-		local cue = accents[key]
-		if cue and self.audio then
-			task.delay(cue[1], function()
-				if self.current == sound and sound.IsPlaying then
-					self.audio.play(cue[2], nil, cue[3])
-				end
-			end)
-		end
-		task.delay(6, clear)
+		duck(self, true)
+		task.delay(math.clamp(sound.TimeLength + 0.3, 1.5, 8), clear)
 	end
-	sound.Loaded:Connect(begin)
+	sound.Loaded:Connect(ready)
 	sound.Ended:Connect(clear)
-	task.delay(1.25, function()
-		if self.current == sound and not sound.IsLoaded then
-			clear()
-		end
+	task.delay(1.5, function()
+		if self.current == sound and not sound.IsLoaded then clear() end
 	end)
-	if sound.IsLoaded then
-		begin()
-	end
+	if sound.IsLoaded then ready() end
 	sound:Play()
+end
+
+function Voice:play(id, mode)
+	local clip = self.clips[id]
+	if not self.enabled or not clip or mode == "acquire" or mode == "unlock" or mode == "collab_unlock" then
+		return false
+	end
+	-- Deduplication is by command/actor in Events and Cues. A second real
+	-- cast can therefore use the same recording, even inside four seconds.
+	if self.current then
+		table.insert(self.pending, clip)
+	else
+		begin(self, clip)
+	end
 	return true
 end
 

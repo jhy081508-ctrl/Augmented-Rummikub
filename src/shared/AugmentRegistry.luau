@@ -1,9 +1,9 @@
--- RUMMY CHAOS v4.1: 172 augments (A001-A172) + core constants.
+-- RUMMY CHAOS v4.2: 179 augments (A001-A179) + core constants.
 -- Zero Roblox globals so the exact same module runs in Studio and standalone Luau CLI tests.
 
 local AugmentRegistry = {}
 
-AugmentRegistry.version = "4.1"
+AugmentRegistry.version = "4.2"
 AugmentRegistry.seats = 4
 AugmentRegistry.minSeats = 2
 AugmentRegistry.target = 3
@@ -19,10 +19,11 @@ AugmentRegistry.secondShopBonus = 2
 AugmentRegistry.roundSeconds = 480
 AugmentRegistry.turnSeconds = 60
 -- Zero seconds denotes a skipped seat. A later normal turn is protected.
+AugmentRegistry.flashTurnSeconds = 0.2
 AugmentRegistry.timeSkills = {
-	A053 = { count = 3, meld = "handSet", seconds = 25 },
-	A054 = { count = 3, meld = "handRun", seconds = 30 },
-	A059 = { count = 4, seconds = 20 },
+	A053 = { count = 3, meld = "handSet", seconds = 3 },
+	A054 = { count = 3, meld = "handRun", seconds = 3 },
+	A059 = { count = 4, seconds = 3 },
 	A060 = { count = 5, seconds = 0 },
 }
 AugmentRegistry.draftSeconds = 30
@@ -41,8 +42,10 @@ AugmentRegistry.prices = { 3, 5, 8, 12 }
 AugmentRegistry.shopSlots = 4
 AugmentRegistry.rerollCost = 2
 
--- Chance (%) of a same-tier collab piece between rounds, identical for every build.
-AugmentRegistry.collabHintDraft = 50
+-- Only one same-tier suggestion per draft or bonus shop slot, in percent.
+AugmentRegistry.collabHintSecond = 30
+AugmentRegistry.collabHintDraft = 60
+AugmentRegistry.collabHintShop = 25
 
 AugmentRegistry.odds = {
 	draft1 = { 0, 70, 25, 5 },
@@ -100,6 +103,7 @@ AugmentRegistry.starterPool = {
 	"A145", "A146", "A147", "A148", "A149", "A150",
 	"A151", "A152", "A153", "A154", "A155", "A156", "A157", "A158",
 	"A159", "A160", "A161", "A162", "A163", "A166", "A167", "A168", "A169", "A172",
+	"A164", "A165", "A170", "A171", "A173", "A174", "A175", "A176", "A177", "A178", "A179",
 }
 
 -- Gold starter-pool augments without instant rewards (for A068 운명의 상자).
@@ -188,13 +192,13 @@ local items = {
 	-- 턴 전술과 손패 조작 (A051-A060)
 	def("A051", 51, 1, "alchemy", "짝패 자석", "남길 기준 패와 반납할 일반 패를 직접 고릅니다. 더미에서 기준과 숫자가 같고 색이 다른 패를 받습니다. (판 1회)", "manual", "기준 패 선택", "magnet:1", "round", 1, "self", "manual_single"),
 	def("A052", 52, 1, "time", "재시도", "판당 1회, 기본 턴에 패를 1장 뽑은 뒤 턴을 넘기지 않고 남은 시간에 바로 배치를 시도할 수 있습니다.", "on_draw", "기본 턴 패 먹기 시", "retry_draw", "round", 1, "self", "passive"),
-	def("A053", 53, 2, "time", "달빛 봉인", "조커 없이 손에서 같은 숫자 3색 이상을 모아 내면 표적의 다음 턴은 25초입니다. (판 1회)", "on_commit", "손패 순수 세트 3색+", "time_control", "round", 1, "target", "passive"),
-	def("A054", 54, 2, "time", "섬광 베기", "조커 없이 손에서 같은 색 3연속 이상을 내면 표적의 다음 턴은 30초입니다. (판 1회)", "on_commit", "손패 순수 연속 3장+", "time_control", "round", 1, "target", "passive"),
+	def("A053", 53, 2, "time", "달빛 봉인", "조커 없이 손에서 같은 숫자 3색 이상을 모아 내면 표적의 다음 턴은 3초입니다. (판 1회)", "on_commit", "손패 순수 세트 3색+", "time_control", "round", 1, "target", "passive"),
+	def("A054", 54, 2, "time", "섬광 베기", "조커 없이 손에서 같은 색 3연속 이상을 내면 표적의 다음 턴은 3초입니다. (판 1회)", "on_commit", "손패 순수 연속 3장+", "time_control", "round", 1, "target", "passive"),
 	def("A055", 55, 2, "trick", "위조 전문가", "내 일반 패 1장을 골라 상대의 무작위 일반 패와 똑같이 만듭니다. 이미 같은 패는 제외하고 원본은 상대에게 남습니다. (판 1회)", "manual", "상대와 내 패 선택", "forgery:1", "round", 1, "target", "manual_trade"),
 	def("A056", 56, 2, "comeback", "와신상담", "기본 턴에 두 번 연속으로 한 장도 내지 못하고 넘기면 자유 변환권을 1장 받습니다. (판 1회)", "on_turn_end", "연속 2회 패 먹기·패스", "miss_streak:2", "round", 1, "self", "passive"),
 	def("A057", 57, 3, "time", "시간 역행", "직전 공격으로 받은 일반 패 중 1~2장을 직접 골라 반납합니다. 손에 한 장은 남겨야 합니다. (판 1회)", "base_turn_start", "수동 버튼 (피격 후)", "rewind:2", "round", 1, "self", "manual_instant"),
 	def("A058", 58, 3, "combo", "불꽃놀이", "조커 없이 손에서 같은 색 5연속 이상을 내면 남은 일반 패 1장이 조커로 변하고 반자유 변환권 1장을 받습니다. (판 1회)", "on_commit", "순수 5연속 이상", "jokerize:1/grant_half:1", "round", 1, "self", "passive"),
-	def("A059", 59, 3, "time", "빙결 결계", "한 번에 손에서 4장 이상 내면 표적의 다음 턴은 20초입니다. (판 1회)", "on_commit", "내 타일 4장+ 제출", "time_control", "round", 1, "target", "passive"),
+	def("A059", 59, 3, "time", "빙결 결계", "한 번에 손에서 4장 이상 내면 표적의 다음 턴은 3초입니다. (판 1회)", "on_commit", "내 타일 4장+ 제출", "time_control", "round", 1, "target", "passive"),
 	def("A060", 60, 4, "time", "시간 정지", "한 번에 손에서 5장 이상 내면 표적의 다음 차례를 봉인합니다. 봉인된 차례에는 패를 먹지 않습니다. (판 1회)", "on_commit", "내 타일 5장+ 제출", "time_control", "round", 1, "target", "passive"),
 
 	-- 확률 (A061-A070)
@@ -321,6 +325,13 @@ local items = {
 	def("A170",170,3,"attack","진심 펀치","기본 턴에 손에서 딱 1장만 내면 25% 확률로 표적에게 6장 공격! 빗나갈 때마다 확률이 25%씩 오릅니다. (판 1회 적중)","awakened","정확히 1장 제출","A170","round",1,"target","passive"),
 	def("A171",171,3,"comeback","초사이어인","이번 판에 공격으로 받은 타일이 누적 5장이 되면 분노가 폭발해 일반 패 2장이 조커로 변합니다. (판 1회)","awakened","누적 5장 피격","A171","round",1,"self","passive"),
 	def("A172",172,2,"alchemy","그림자 분신술","일반 패 두 장을 차례로 고릅니다. 두 번째 패가 첫 패와 같은 숫자, 아직 내 손에 없는 색의 분신으로 변합니다. (판 2회)","manual","원본과 변할 패 선택","A172","round",2,"self","manual_exchange"),
+	def("A173",173,2,"alchemy","삼색 렌즈","한 번에 일반 패를 세 가지 색 이상 내면 반자유 변환권 1장을 받습니다. (판 1회)","awakened","일반 패 3색 이상","A173","round",1,"self","passive"),
+	def("A174",174,2,"combo","쌍날 갈기","한 번에 같은 숫자의 일반 패를 두 장 이상 내면 선택 반납권 1장을 받습니다. (판 1회)","awakened","같은 숫자 2장 이상","A174","round",1,"self","passive"),
+	def("A175",175,2,"alchemy","붉은 책갈피","일반 패 7을 내면 원하는 색과 숫자로 바꿀 수 있는 자유 변환권 1장을 받습니다. (판 1회)","awakened","일반 패 7 제출","A175","round",1,"self","passive"),
+	def("A176",176,2,"combo","심호흡","이번 판에 패를 두 번 제출하면 선택 반납권 1장을 받습니다. 중간에 패를 뽑아도 됩니다. (판 1회)","awakened","두 번째 제출","A176","round",1,"self","passive"),
+	def("A177",177,2,"alchemy","탄성 발판","손에서 조커 없이 같은 색 3연속 이상을 내면 반자유 변환권 1장을 받습니다. (판 1회)","awakened","순수 3연속 이상","A177","round",1,"self","passive"),
+	def("A178",178,2,"alchemy","빈틈 포착","손에서 정확히 한 장만 내면 반자유 변환권 1장을 받습니다. (판 1회)","awakened","정확히 1장 제출","A178","round",1,"self","passive"),
+	def("A179",179,2,"combo","삼색 인장","손에서 조커 없이 같은 숫자 세 가지 색 이상을 한 묶음으로 내면 선택 반납권 1장을 받습니다. (판 1회)","awakened","순수 세트 3색 이상","A179","round",1,"self","passive"),
 }
 
 local byId = {}

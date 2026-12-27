@@ -366,7 +366,7 @@ local function conversion(m, p, engine)
 			end
 		end
 	end
-	for _, g in ipairs(m.board) do
+	for _, g in ipairs(if p.eclipsed then {} else m.board) do
 		if g.ruleId or #g.ids < 3 then
 			continue
 		end
@@ -460,7 +460,7 @@ local function playTurn(m, p, state, engine, suggest, now)
 		end
 		return send({ op = "pickDraw", pick = best })
 	end
-	if not p.retryActive then
+	if not p.retryActive and (m.turnDuration or 60) > 3 then
 		local worst = chooseTile(m, p)
 		if p.pendingReturn > 0 and #p.hand > 1 and worst and send({ op = "returnChosen", tiles = { worst } }) then
 			return true
@@ -528,7 +528,7 @@ local function playTurn(m, p, state, engine, suggest, now)
 		end
 	end
 	local board =
-		suggest(m.board, p.hand, m.tiles, p.owned, p.combos, engine.MatchState.specialRemaining(m, p), seat)
+		suggest(if p.eclipsed then {} else m.board, p.hand, m.tiles, p.owned, p.combos, engine.MatchState.specialRemaining(m, p), seat)
 	if board and send({ op = "play", board = board }) then
 		return true
 	end

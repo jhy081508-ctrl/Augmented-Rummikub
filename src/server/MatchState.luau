@@ -39,6 +39,7 @@ local function newPlayer(seat, startingGold)
 		boredom = 0,
 		rage = 0,
 		domain = false,
+		eclipsed = false,
 		limitBreak = false,
 		spentGoldTotal = 0,
 		bonusOrders = 0,
@@ -457,7 +458,7 @@ function MatchState.resetPlayerRound(p)
 	p.missStreak = 0
 	p.sevens = 0
 	p.ki, p.dance, p.boredom, p.rage = 0, 0, 0, 0
-	p.domain, p.limitBreak = false, false
+	p.domain, p.limitBreak, p.eclipsed = false, false, false
 	p.noteNumber, p.noteTarget = nil, nil
 	p.roundUses = {}
 	p.eggNumber, p.eggGold = nil, 0

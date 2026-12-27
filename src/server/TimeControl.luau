@@ -30,7 +30,7 @@ function TimeControl.commit(m, p, stats)
 	-- Combined clock techniques replace their component triggers. The
 	-- entire build can put at most one mark on any seat per submission.
 	if p.combos.C038 then
-		id, skill, seconds, special = "C038", "A060", 0, true
+		id, skill, seconds, special = "C038", "A060", m.C.flashTurnSeconds, true
 	elseif p.combos.C026 and count >= 4 then
 		id, skill, seconds, special = "C026", "A059", 0, true
 	elseif not p.combos.C026 then
@@ -50,16 +50,16 @@ function TimeControl.commit(m, p, stats)
 	if not id or p.roundUses[id] then
 		return
 	end
-	local sealed = mark(q, id, p.seat, seconds)
-	local slowed = 0
+	local marked = mark(q, id, p.seat, seconds)
+	local affected = if marked then 1 else 0
 	if id == "C038" then
 		for _, other in ipairs(m.players) do
-			if other ~= p and other ~= q and mark(other, id, p.seat, 20) then
-				slowed += 1
+			if other ~= p and other ~= q and mark(other, id, p.seat, seconds) then
+				affected += 1
 			end
 		end
 	end
-	if not sealed and slowed == 0 then
+	if affected == 0 then
 		return
 	end
 	State.recordUsed(p, id)
@@ -68,23 +68,22 @@ function TimeControl.commit(m, p, stats)
 	end
 	local credits = if special then State.grantReturn(m, p, 2, id, true) else 0
 	local effects = {}
-	if sealed then
+	if id == "C038" then
+		table.insert(effects, "상대 " .. affected .. "명 · 다음 턴 " .. seconds .. "초")
+	else
 		table.insert(
 			effects,
 			target .. "번 " .. (if seconds == 0 then "다음 턴 봉인" else "다음 턴 " .. seconds .. "초")
 		)
-	end
-	if slowed > 0 then
-		table.insert(effects, "다른 " .. slowed .. "명 20초")
 	end
 	if credits > 0 then
 		table.insert(effects, "반납 +" .. credits)
 	end
 	State.emitAugment(m, if special then "combo" else "time", id, {
 		seat = p.seat,
-		to = if sealed then target else nil,
+		to = if marked and id ~= "C038" then target else nil,
 		skill = skill,
-		seconds = if sealed then seconds else 20,
+		seconds = seconds,
 		text = table.concat(effects, " · "),
 	})
 end
@@ -105,6 +104,7 @@ function TimeControl.nextSeat(m)
 			return seat
 		end
 		p.timeMark, p.clockGuard, p.skippedOnce = nil, true, true
+		p.eclipsed = false
 		State.logHistory(m, seat .. "번 · 이번 차례 봉인")
 	end
 	return seat
@@ -113,10 +113,24 @@ end
 function TimeControl.start(m, p)
 	local markInfo = p.timeMark
 	p.timeMark = nil
+	m.flashCaster = if markInfo and markInfo.source == "C038" then markInfo.caster else nil
 	-- A marked seat must receive one full ordinary turn before any new mark.
 	p.clockGuard = markInfo ~= nil
 	m.turnDuration = if markInfo then math.min(m.C.turnSeconds, markInfo.seconds) else m.C.turnSeconds
 	return m.turnDuration
+end
+
+-- Only a server timeout pays out. A fast valid play, a voluntary draw,
+-- a normal shortened turn or a disconnect cannot grant this bonus.
+function TimeControl.timeout(m)
+	local caster = m.flashCaster and m.players[m.flashCaster]
+	m.flashCaster = nil
+	if not caster or caster.seat == m.active then return end
+	caster.pendingFreeConvert += 1
+	local granted = State.grantReturn(m, caster, 1, "C038", true)
+	local note = "시간 회수 · 자유 변환 +1" .. (if granted > 0 then " · 반납 +1" else "")
+	State.emitAugment(m, "effect", "C038", { seat = caster.seat, to = m.active, text = note })
+	State.logHistory(m, caster.seat .. "번 " .. note)
 end
 
 return TimeControl

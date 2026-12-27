@@ -207,9 +207,15 @@ local signals = {
 	MouseButton2Down = true,
 	MouseButton2Up = true,
 	Heartbeat = true,
+	Loaded = true,
+	Ended = true,
 	OnClientEvent = true,
 }
 local common = {}
+function common:Play()
+	self.IsPlaying, self.IsLoaded, self.TimeLength = true, true, 3
+	if self.Loaded.fn then self.Loaded.fn() end
+end
 function common:IsA(key)
 	return self.ClassName == key or (key == "GuiObject" and not self.ClassName:match("^UI"))
 end
@@ -358,6 +364,7 @@ local function setSize(spec)
 	local function noop() end
 	local pg = Instance.new("PlayerGui")
 	services = {
+		SoundService = Instance.new("Folder"),
 		ReplicatedStorage = {
 			WaitForChild = function()
 				return folder
