@@ -5,6 +5,7 @@ local MatchState = require("./MatchState")
 local AttackResolver = require("./AttackResolver")
 
 local Midnight = require("./Midnight")
+local Awakened = require("./Awakened")
 local EffectQueue = {}
 
 local VAULT_PAYOUT = { 2, 5, 9, 14 }
@@ -479,7 +480,10 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		targetSeat = MatchState.getTarget(m, seat)
 	end
 
-	if def.trigger == "manual" then
+	if Awakened.isManual(id) then
+		local err = Awakened.cast(m, p, action, targetSeat)
+		if err then return err end
+	elseif def.trigger == "manual" then
 		local err = Midnight.cast(m, p, action, targetSeat, EffectQueue.openTilePick)
 		if err then return err end
 	elseif id == "A001" then
@@ -1165,6 +1169,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 	end
 
 	Midnight.commit(m, p, stats, isExtraTurn)
+	Awakened.commit(m, p, stats, isExtraTurn)
 	if not isExtraTurn then
 		p.attackedSinceLastTurn = false
 	end
@@ -1173,6 +1178,7 @@ end
 function EffectQueue.onBaseTurnZeroPlace(m:MatchState.RoundState, seat)
 	local p = m.players[seat]
 	Midnight.pass(m, p)
+	Awakened.pass(m, p)
 	-- A033 지하 금고: stage +1 (max 4), persists across rounds!
 	if MatchState.hasAugment(p, "A033") then
 		p.vaultStage = math.min(4, p.vaultStage + 1)

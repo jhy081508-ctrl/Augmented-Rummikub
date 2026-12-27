@@ -674,4 +674,6 @@ function Midnight.commit(m: State.RoundState, p: State.RoundPlayer, stats, extra
 	end
 end
 
+Midnight.say, Midnight.claim, Midnight.sweep = say, claim, sweep
+
 return Midnight

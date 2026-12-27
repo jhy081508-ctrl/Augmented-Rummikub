@@ -2368,7 +2368,7 @@ local function buildView(v, w, h)
 		local row = box(area, 4, 4 + (i - 1) * rowH, w - 50, rowH - 8, c.tile, 12)
 		local accent = K.grades[card.tier]
 		K.emblem(row, 8, 10, 56, card, accent)
-		text(row, 74, 8, 220, 26, card.name .. (if isTemp then " (임시)" elseif p.stolen==id then " (탈취)" elseif id=="A154" and use and s.eggNumber then " · "..s.eggNumber.."번 "..s.eggGold.."G" elseif id=="A121" and p.luckyNumber then " · "..p.luckyNumber else ""), 16, accent)
+		text(row, 74, 8, 220, 26, card.name .. (if isTemp then " (임시)" elseif p.stolen==id then " (탈취)" elseif id=="A154" and use and s.eggNumber then " · "..s.eggNumber.."번 "..s.eggGold.."G" elseif id=="A121" and p.luckyNumber then " · "..p.luckyNumber elseif p.notes and p.notes[id] then " · "..p.notes[id] else ""), 16, accent)
 		text(row, 74, 34, 220, 20, C.tierCodes[card.tier] .. " · " .. (C.categories[card.category] or "") .. " · " .. (if card.kind == "passive" then "자동" else "수동"), 11, c.dim)
 		text(row, 290, 6, w - 455, 64, card.desc, 12, c.sub, nil, "regular", true)
 		if use and card.kind ~= "passive" then

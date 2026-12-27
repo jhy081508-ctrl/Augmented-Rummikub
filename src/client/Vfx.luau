@@ -551,6 +551,9 @@ local headline
 local function burstTheme(id)
 	if id=="C049" then return Color3.fromHex("FFCD58"),{7,14,7} end
 	if id=="C050" then return Color3.fromHex("8CDAFF"),{24,14,24} end
+	if id=="C051" then return Color3.fromHex("B07CFF"),{46,40,48} end
+	if id=="C052" then return Color3.fromHex("7A6BFF"),{11,15,42} end
+	if id=="C053" then return Color3.fromHex("FFD84A"),{32,4,10} end
 	if id=="C047" then return Color3.fromHex("FF8045"),{17,1,20} end
 	if id=="C048" then return Color3.fromHex("7DFADA"),{42,14,41} end
 	if id == "C045" then

@@ -1,4 +1,4 @@
--- RUMMY CHAOS v4.0: 29 collabs. Hard to complete, meant to swing the round once they are.
+-- RUMMY CHAOS v4.0: 32 collabs. Hard to complete, meant to swing the round once they are.
 -- IDs keep their original numbers, so there are gaps.
 -- Pure ID-based matching; temporary augments (e.g. A068) MUST NOT be passed in `owned`.
 
@@ -35,6 +35,9 @@ local headlineText = {
 	C048 = "순수 4연속  ·  금고 강탈  ·  반납권 2장  ·  추가 턴",
 	C049 = "21 달성  ·  잭팟 확정  ·  전원 +3장  ·  추가 턴",
 	C050 = "두 줄 연결  ·  전원 +4장  ·  7연속 시 자유 변환",
+	C051 = "전원 4장 반전  ·  융합포 전원 +8장",
+	C052 = "병사 최대 6명  ·  판마다 2회 출격",
+	C053 = "분노 폭발 시 기 3 충전  ·  전원 +6장",
 }
 
 local function cdef(id, priority, tier, name, requiredIds, overrideIds, desc)
@@ -87,6 +90,9 @@ local combos = {
 	cdef("C048",48,2,"달빛 금고 대탈주",{"A147","A149","A150"},{},"기본 턴에 손에서 조커 없이 같은 색 4연속 이상을 내면 각 상대에게서 최대 2G를 훔치고 선택 반납권 2장과 추가 턴을 받습니다. 추가 턴 한도에 걸리면 자유 변환권 1장. (판 1회)"),
 	cdef("C049",49,2,"하우스 브레이커",{"A151","A067"},{},"기본 턴에 낸 일반 패 합이 정확히 21이면 남은 잭팟도 확정 당첨! 전원 3장 공격 후 추가 턴을 받습니다. 추가 턴 중복·한도 시 자유 변환권 1장. (판 1회)"),
 	cdef("C050",50,2,"대륙 횡단 특급",{"A152","A153"},{},"오작교를 놓으면 전원 4장 공격! 오작교 반납권에 1장을 더 받고, 같은 색 7연속 이상으로 연결하면 자유 변환권도 1장 받습니다. (판 1회)"),
+	cdef("C051",51,3,"하늘 아래 최강",{"A161","A162","A163"},{},"뒤집힌 술식이 모든 상대의 손패를 최대 4장씩 뒤집습니다. 적청 융합포는 모든 상대에게 8장씩 먹이고 방패·반사·공격 제한을 무시합니다. (신성한 방벽 제외)"),
+	cdef("C052",52,2,"그림자 군단장",{"A159","A160"},{},"그림자 병사가 최대 6명까지 늘어나고 판마다 두 번 출격합니다. 병사의 공격은 공격 제한을 무시합니다."),
+	cdef("C053",53,1,"한계 돌파",{"A167","A171"},{},"분노 각성이 터지면 기가 즉시 3까지 차오르고, 다음 방출이 표적 대신 모든 상대를 6장씩 공격합니다."),
 }
 
 local byId = {}

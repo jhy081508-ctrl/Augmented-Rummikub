@@ -1,0 +1,271 @@
+-- Awakened collection (A159-A172, C051-C053): powers that grow, charge up or turn a rival's rack inside out.
+-- Defensive and on-hit hooks live in AttackResolver. Never put hidden numbers or tile IDs in public events.
+local State = require("./MatchState")
+local Attack = require("./AttackResolver")
+local Midnight = require("./Midnight")
+local Awakened = {}
+
+local say, claim = Midnight.say, Midnight.claim
+
+-- Tiles played over the whole match to reach level 2, 3, 4 and 5.
+local LEVELS = { 6, 14, 24, 36 }
+local MANUAL = { A161 = true, A164 = true, A165 = true, A166 = true, A172 = true }
+
+local function level(xp)
+	local n = 1
+	for _, need in ipairs(LEVELS) do
+		if xp >= need then n += 1 end
+	end
+	return n
+end
+
+local function hit(m, p, id, amount, target)
+	Attack.resolve(m, p.seat, target or State.getTarget(m, p.seat), amount, {
+		sourceId = id,
+		isSingleTarget = true,
+		fromCommit = true,
+	})
+end
+
+local function normals(m, p)
+	local ids = {}
+	for _, id in ipairs(p.hand) do
+		local t = m.tiles[id]
+		if not t.joker and t.n > 0 then table.insert(ids, id) end
+	end
+	return ids
+end
+
+local function isNormal(m, p, id)
+	return type(id) == "number" and table.find(normals(m, p), id) ~= nil
+end
+
+-- 7 is its own mirror image, so it never counts as a flip.
+local function flippable(m, q)
+	local ids = {}
+	for _, id in ipairs(normals(m, q)) do
+		if m.tiles[id].n ~= 7 then table.insert(ids, id) end
+	end
+	return ids
+end
+
+local function reverse(m, p, q)
+	local targets = {}
+	for _, r in ipairs(if p.combos.C051 then m.players else { q }) do
+		if r ~= p and not r.pendingDrawPick and #flippable(m, r) > 0 then table.insert(targets, r) end
+	end
+	if #targets == 0 then return "지금은 뒤집을 수 있는 상대 패가 없어요." end
+	local landed = false
+	for _, r in ipairs(targets) do
+		if Midnight.block(m, r) then continue end
+		local ids = m.TilePool.shuffle(flippable(m, r), m.rng)
+		local count = math.min(4, #ids)
+		for i = 1, count do
+			local t = m.tiles[ids[i]]
+			m.TilePool.convertTile(m.tiles, t.id, 14 - t.n, t.c, false)
+		end
+		landed = true
+		say(m, p, if p.combos.C051 then "C051" else "A161", "손패 " .. count .. "장 반전!", "theft", r.seat)
+	end
+	State.grantReturn(m, p, 2, "A161")
+	if landed then Midnight.heist(m, p) end
+	return nil
+end
+
+-- Recolour one half of a neighbouring pair, so a prepared run falls apart.
+local function sever(m, q)
+	local pairsFound = {}
+	local ids = normals(m, q)
+	for _, a in ipairs(ids) do
+		for _, b in ipairs(ids) do
+			local x, y = m.tiles[a], m.tiles[b]
+			if x.c == y.c and y.n == x.n + 1 then table.insert(pairsFound, { a, b }) end
+		end
+	end
+	if #pairsFound == 0 then return false end
+	local t = m.tiles[pairsFound[State.rand(m, #pairsFound)][State.rand(m, 2)]]
+	m.TilePool.convertTile(m.tiles, t.id, t.n, (t.c + State.rand(m, 3) - 1) % 4 + 1, false)
+	return true
+end
+
+local function clone(m, p, list)
+	if type(list) ~= "table" or #list ~= 2 or list[1] == list[2]
+		or not isNormal(m, p, list[1]) or not isNormal(m, p, list[2]) then
+		return "서로 다른 일반 패 두 장을 고르세요."
+	end
+	local n = m.tiles[list[1]].n
+	local held = {}
+	for _, id in ipairs(normals(m, p)) do
+		local t = m.tiles[id]
+		if id ~= list[2] and t.n == n then held[t.c] = true end
+	end
+	local free = {}
+	for c = 1, 4 do
+		if not held[c] then table.insert(free, c) end
+	end
+	if #free == 0 then return "그 숫자는 이미 네 색을 모두 가지고 있어요." end
+	m.TilePool.convertTile(m.tiles, list[2], n, free[State.rand(m, #free)], false)
+	say(m, p, "A172", "분신 등장!", "convert")
+	return nil
+end
+
+function Awakened.isManual(id)
+	return MANUAL[id] == true
+end
+
+function Awakened.cast(m, p, a, target)
+	local id = a.id
+	local q = if target then m.players[target] else nil
+	if id == "A164" then
+		p.domain = true
+		say(m, p, id, "결계 전개! 다음 공격은 피할 수 없다")
+		return nil
+	elseif id == "A172" then
+		return clone(m, p, a.tiles)
+	end
+	if not q or q == p then return "상대를 선택하세요." end
+	if id == "A161" then
+		return reverse(m, p, q)
+	elseif id == "A165" then
+		if q.pendingDrawPick then return "상대가 탐색 중이에요. 선택이 끝나면 다시 시도하세요." end
+		if Midnight.block(m, q) then return nil end
+		local cuts = 0
+		for _ = 1, 2 do
+			if sever(m, q) then cuts += 1 end
+		end
+		if cuts == 0 then
+			Attack.resolve(m, p.seat, q.seat, 2, { sourceId = id, isSingleTarget = true })
+		else
+			say(m, p, id, "이어진 패 " .. cuts .. "곳 절단!", "theft", q.seat)
+			Midnight.heist(m, p)
+		end
+		return nil
+	elseif id == "A166" then
+		if not isNormal(m, p, a.tile) then return "적을 숫자의 일반 패를 고르세요." end
+		p.noteNumber, p.noteTarget = m.tiles[a.tile].n, q.seat
+		say(m, p, id, "금지된 숫자를 적었다…", "luck", q.seat)
+		return nil
+	end
+	return "수동으로 쓸 수 없는 능력이에요."
+end
+
+local function grow(m, p, used)
+	if not State.hasAugment(p, "A159") then return end
+	local before = level(p.hunterXp)
+	p.hunterXp += used
+	local after = level(p.hunterXp)
+	if after > before then
+		p.pendingFreeConvert += after - before
+		say(m, p, "A159", "레벨 업! Lv." .. after .. " · 자유 변환 +" .. after - before, "convert")
+	end
+end
+
+function Awakened.commit(m, p, stats, extra)
+	local ranks, colors = {}, { 0, 0, 0, 0 }
+	for id in pairs(stats.placedIds or stats.usedIds) do
+		local t = m.tiles[id]
+		if not t.joker then
+			ranks[t.n] = true
+			colors[t.c] += 1
+		end
+	end
+	-- Rivals' notes spring on every submission, extra turns included.
+	for _, q in ipairs(m.players) do
+		if q.noteTarget == p.seat and ranks[q.noteNumber] then
+			local n = q.noteNumber
+			q.noteNumber, q.noteTarget = nil, nil
+			say(m, q, "A166", "적힌 숫자는 " .. n .. "!", "luck", p.seat)
+			Attack.resolve(m, q.seat, p.seat, 4, { sourceId = "A166", isSingleTarget = true })
+		end
+	end
+	grow(m, p, stats.usedCount)
+	if extra then return end
+
+	if colors[1] >= 2 and colors[2] >= 2 and claim(m, p, "A163") then
+		local strongest = p.combos.C051
+		for _, q in ipairs(m.players) do
+			if q ~= p and (strongest or q.seat == State.getTarget(m, p.seat)) then
+				Attack.resolve(m, p.seat, q.seat, if strongest then 8 else 6, {
+					sourceId = if strongest then "C051" else "A163",
+					isSingleTarget = not strongest,
+					fromCommit = true,
+					allowEcho = false,
+					isTranscendent = true,
+					pierce = true,
+					unbound = strongest,
+				})
+			end
+		end
+	end
+	if stats.usedCount >= 3 and claim(m, p, "A159") then
+		local lv = level(p.hunterXp)
+		if lv == 5 then
+			Midnight.sweep(m, p, "A159", 3, false)
+		else
+			hit(m, p, "A159", math.ceil(lv / 2))
+		end
+	end
+	local army = p.combos.C052
+	if State.hasAugment(p, "A160") and p.soldiers > 0 and (p.roundUses.A160 or 0) < (if army then 2 else 1) then
+		State.recordUsed(p, "A160")
+		Midnight.sweep(m, p, if army then "C052" else "A160", p.soldiers, army)
+	end
+	if stats.usedCount >= 3 and p.ki > 0 then
+		local power = p.ki * 2
+		local all = p.limitBreak
+		p.ki, p.limitBreak = 0, false
+		if all then
+			Midnight.sweep(m, p, "C053", power, false)
+		else
+			hit(m, p, "A167", power)
+		end
+	end
+	if claim(m, p, "A168") then
+		p.dance = math.min(3, p.dance + 1)
+		hit(m, p, "A168", p.dance)
+	end
+	local run = stats.handRun or 0
+	if run >= 3 and claim(m, p, "A169") then
+		hit(m, p, "A169", math.min(5, run - 2))
+	end
+	if stats.usedCount == 1 and State.hasAugment(p, "A170") and not p.roundUses.A170 then
+		p.boredom += 1
+		if State.rand(m, 100) <= p.boredom * 25 then
+			claim(m, p, "A170")
+			hit(m, p, "A170", 6)
+		else
+			say(m, p, "A170", "하암… 다음 확률 " .. (p.boredom + 1) * 25 .. "%", "luck")
+		end
+	end
+	p.domain = false
+end
+
+function Awakened.pass(m, p)
+	p.dance = 0
+	if State.hasAugment(p, "A167") and p.ki < 3 then
+		p.ki += 1
+		say(m, p, "A167", "기 " .. p.ki .. "/3 충전")
+	end
+end
+
+-- Short progress labels for the augment list. The written number is only sent to its owner.
+function Awakened.notes(p, own)
+	local out = {}
+	if State.hasAugment(p, "A159") then
+		local lv = level(p.hunterXp)
+		out.A159 = "Lv." .. lv .. (if LEVELS[lv] then " " .. p.hunterXp .. "/" .. LEVELS[lv] else " MAX")
+	end
+	if State.hasAugment(p, "A160") then
+		out.A160 = "병사 " .. p.soldiers .. "명"
+	end
+	if p.domain then out.A164 = "전개 중" end
+	if own and p.noteNumber then out.A166 = p.noteNumber .. "번" end
+	if State.hasAugment(p, "A167") then out.A167 = "기 " .. p.ki .. "/3" end
+	if State.hasAugment(p, "A170") and not p.roundUses.A170 then
+		out.A170 = math.min(100, (p.boredom + 1) * 25) .. "%"
+	end
+	if State.hasAugment(p, "A171") and not p.roundUses.A171 then out.A171 = "분노 " .. p.rage .. "/5" end
+	return out
+end
+
+return Awakened

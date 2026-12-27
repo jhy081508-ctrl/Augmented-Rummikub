@@ -6,6 +6,7 @@ local MatchState = require("./MatchState")
 local AttackResolver = require("./AttackResolver")
 local ShopService = require("./ShopService")
 local EffectQueue = require("./EffectQueue")
+local Awakened = require("./Awakened")
 local TurnTransaction = require("./TurnTransaction")
 
 return function(C, Rules)
@@ -126,6 +127,7 @@ return function(C, Rules)
 				returnStamp = p.returnStamp,
 				missStreak = p.missStreak,
 				sevens = p.sevens,
+				notes = Awakened.notes(p, i == seat),
 			})
 		end
 
