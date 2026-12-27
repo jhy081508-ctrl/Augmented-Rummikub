@@ -19,10 +19,10 @@ local targets = { "달", "별", "해" }
 local speeds = { 1, 0.5, 0.25, 1.5, 2 }
 local screens = { { "PC", 1280, 720 }, { "폰 가로", 1060, 520 }, { "폰 세로", 560, 1080 } }
 
-function Preview.new(root, kit, art, audio, catalog)
+function Preview.new(root, kit, art, audio, catalog, vfx)
 	if not game:GetService("RunService"):IsStudio() then return nil end
 	return setmetatable({
-		root = root, kit = kit, art = art, audio = audio, catalog = catalog,
+		root = root, kit = kit, art = art, audio = audio, catalog = catalog, vfx = vfx,
 		id = ids[1], variant = 1, speed = 1, screen = 1, selected = 2, victim = 2, low = false,
 		loop = false, open = false, kind = "one",
 	}, Preview)
@@ -61,8 +61,8 @@ function Preview:play(kind)
 	self.kind = kind
 	local runner = self.runner
 	runner.queue:clear()
-	runner.pool:hide()
-	runner.current, runner.clock = nil, 0
+	runner:stop()
+	runner.clock = 0
 	runner.serial = kind ~= "burst"
 	self.list, self.wait = {}, 0
 	if kind == "one" then
@@ -83,6 +83,7 @@ end
 function Preview:step(dt)
 	local runner = self.runner
 	runner.speed, runner.low = speeds[self.speed], self.low
+	self.vfx.pace = runner.speed
 	if not runner:busy() then
 		if #self.list > 0 then
 			runner:push(table.remove(self.list, 1), 1, true)
@@ -98,7 +99,7 @@ function Preview:step(dt)
 	runner:step(dt)
 	local now = runner.current
 	if now then
-		self.status.Text = string.format("%s   %.2f / %.2f s   ·   %d개", now.job.id, runner.elapsed, now.job.duration, runner.pool.live)
+		self.status.Text = string.format("%s   %.2f / %.2f s   ·   %d개", now.job.id, runner.elapsed, now.job.duration, now.p.live)
 	end
 end
 
@@ -143,6 +144,7 @@ function Preview:board(x, y, w, h)
 	local layer = k.box(stage, 0, 0, W, H, nil)
 	layer.ZIndex = 12
 	self.runner = Controller.new(layer, k, self.art, self.audio, self.catalog, function() return view end)
+	self.runner.vfx, self.runner.sandbox = self.vfx, true
 end
 
 function Preview:controls(w, h, port)
@@ -212,6 +214,7 @@ end
 
 function Preview:clear()
 	if self.runner then self.runner:reset() end
+	self.vfx.pace = 1
 	if self.panel then self.panel:Destroy() end
 	self.runner, self.panel, self.status, self.view, self.list = nil, nil, nil, nil, nil
 end

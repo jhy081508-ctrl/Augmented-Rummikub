@@ -8,7 +8,7 @@ local modules = {
 local TestEngine = requireFile("./src/server/Engine")(modules.Catalog, modules.Rules)
 local TestLab = requireFile("./src/server/Lab")
 local function require(name)
-	return assert(modules[name], tostring(name))
+	return (assert(modules[name], tostring(name)))
 end
 local viewport
 local device, safe

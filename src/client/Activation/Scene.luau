@@ -79,7 +79,7 @@ function Scene:track(view, t, low)
 	self.headerX = self.cx
 	-- Prefer unused felt below, then beside the played tiles. Never move a
 	-- physical group to make room. Crowded boards fall back to a smaller lens.
-	if b and not self.job.acquire and (self.job.mode == "attack" or self.job.mode == "verdict") then
+	if b and not self.job.framed and not self.job.acquire and (self.job.mode == "attack" or self.job.mode == "verdict") then
 		local right, bottom = 0, 0
 		for _, id in ipairs(self.job.origins) do
 			local x, y, w, h = self:piece(id)
@@ -98,6 +98,19 @@ function Scene:track(view, t, low)
 			else
 				self.d *= 0.8
 			end
+		end
+	end
+	-- On the finale stage, stand on the title band or open up behind it.
+	local framed = self.job.framed
+	if framed then
+		local place = self.job.spec.frame
+		self.cx = view.w * 0.5
+		if place.foot then
+			self.d = math.min((framed.top - 8) / place.tall, view.w * 0.55, 270)
+			self.cy = framed.top + 6 - place.foot * self.d
+		else
+			self.d = math.min(view.h * 0.5, view.w * 0.5)
+			self.cy = framed.middle
 		end
 	end
 	self.ax, self.ay = self:seat(self.job.actor)
@@ -225,6 +238,16 @@ function Scene:caption()
 	return captions[j.mode] or captions[j.id] or "발동"
 end
 
+-- Short enough for four seats side by side on a phone.
+function Scene:label(target)
+	local mode = self.job.mode
+	if mode == "charge" then return "기 3 / 3" end
+	if mode == "reverse" then
+		return if (target.count or 0) > 0 then target.count .. "장" else "무효"
+	end
+	return if target.amount ~= nil then "+" .. target.amount .. "장" else nil
+end
+
 function Scene:results(a)
 	if a < 0.01 then return end
 	local j = self.job
@@ -280,6 +303,13 @@ end
 function Scene:draw()
 	local j, t, spec = self.job, self.t, self.job.spec
 	local a = self.a
+	if j.framed then
+		-- Shade, medals, burst, title band and result words belong to the finale.
+		self:cast(a)
+		if not self.simple then spec.draw(self) end
+		for _, target in ipairs(j.targets) do self:tiles(target.tiles, self.color, a * self.ramp(self.beat, -0.01, 0.04)) end
+		return
+	end
 	if self.simple then
 		self:cast(a)
 		self:results(a)
