@@ -310,10 +310,24 @@ local function finish()
 	error("stuck")
 end
 finish()
+local heard, audio = {}, a.audio
+a.audio = { play = function(name) table.insert(heard, name) end }
 a:push(ward(), 1)
 a:step(0.04)
-assert(a.current.simple and a.current.job.duration == 0.32)
+assert(a.current.simple and a.current.job.duration == modules.Registry.A162.duration)
 finish()
+assert(#heard == 1 and heard[1] == "block", "a repeated ward must still be heard")
+table.clear(heard)
+for _ = 1, 2 do
+	a:push({ id = "C052", mode = "attack", actor = 1, targets = { { seat = 2, amount = 6 } }, origins = {} }, 1)
+	finish()
+end
+assert(#heard == 3 and heard[3] == "attack")
+a:push({ id = "C052", mode = "attack", actor = 1, targets = { { seat = 2, amount = 6 } }, origins = {} }, 1)
+a:step(0.04)
+assert(a.current.simple and a.current.job.duration == 0.8)
+finish()
+a.audio = audio
 local baseline = a.pool.created
 for _ = 1, 64 do
 	a:push(ward(), 1)

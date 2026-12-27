@@ -75,9 +75,11 @@ local function sound(self, name)
 end
 
 local function start(self, j)
-	local compact = j.short or (not self.serial and self.clock - j.enqueued > 2.25)
-	local simple = compact or self.reduced
-	j.duration = if compact then 0.32 elseif self.reduced then 0.72
+	-- A repeat keeps its result readable and audible. Only a late backlog is rushed.
+	j.late = not self.serial and self.clock - j.enqueued > 2.25
+	local simple = j.late or j.short or self.reduced
+	j.duration = if j.late then 0.32 elseif self.reduced then 0.72
+		elseif j.short then math.min(0.8, j.spec.duration)
 		elseif j.acquire then math.max(1.65, j.spec.duration) else j.spec.duration
 	self.current = Scene.new(self.pool, j, simple)
 	self.elapsed, self.played, self.hit = 0, self.played + 1, false
@@ -99,7 +101,7 @@ function Controller:step(dt)
 	if not self.hit and t >= job.spec.hit then
 		self.hit = true
 		local hit = if job.acquire then "combo" elseif job.id == "A160" and job.mode == "attack" then "attack" else job.spec.impact
-		if not job.short and job.duration > 0.35 then sound(self, hit) end
+		if not job.late then sound(self, hit) end
 	end
 	if t >= 1 then
 		self.pool:hide()
