@@ -5,30 +5,30 @@ local Wardrobe=require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"
 local K = {wear={},players={}}
 local hex = Color3.fromHex
 local c = {
-	bg = hex("07151E"),
-	deep = hex("030C14"),
-	base = hex("102631"),
-	tile = hex("1C3540"),
-	raised = hex("326470"),
-	edge = hex("4B7380"),
-	dim = hex("A4BCC5"),
-	sub = hex("D4E4E8"),
-	white = hex("FFFAEE"),
-	accent = hex("FFDD90"),
-	bronze = hex("A6662F"),
-	active = hex("14494A"),
-	night = hex("162229"),
-	gold = hex("FFC35C"),
-	purple = hex("D1B0FF"),
-	blue = hex("83DDFD"),
-	danger = hex("FF857B"),
-	felt = hex("155349"),
-	feltDark = hex("0B3031"),
-	red = hex("623139"),
-	emerald = hex("6DE6BB"),
+	bg = hex("2B1670"),
+	deep = hex("190B4A"),
+	base = hex("3A2293"),
+	tile = hex("4D32B4"),
+	raised = hex("7650F0"),
+	edge = hex("8F76F2"),
+	dim = hex("C6B9F7"),
+	sub = hex("E9E2FF"),
+	white = hex("FFFFFF"),
+	accent = hex("FFE04A"),
+	bronze = hex("C96A00"),
+	active = hex("5B35D9"),
+	night = hex("3B1A00"),
+	gold = hex("FFC933"),
+	purple = hex("E2A6FF"),
+	blue = hex("6FDCFF"),
+	danger = hex("FF7C95"),
+	felt = hex("1D9C86"),
+	feltDark = hex("0C5B66"),
+	red = hex("8A1F55"),
+	emerald = hex("5DF2A6"),
 }
 K.c = c
-K.grades = { hex("D2E8FF"), hex("FFCE71"), hex("DAB0FF"), hex("FF9775") }
+K.grades = { hex("CFEBFF"), hex("FFD75E"), hex("F0B0FF"), hex("FFA08A") }
 K.seats = { c.accent, hex("FF8B9D"), hex("BC99FF"), hex("8AE0FF") }
 K.inks = { hex("DA3154"), hex("2461CE"), hex("232030"), hex("B45806"), hex("8733C8") }
 
@@ -87,7 +87,7 @@ local function text(p, x, y, w, h, caption, size, color, align, weight, wrap)
 	v.Text = tostring(caption)
 	v.Font = if weight == "royal"
 		then Enum.Font.Fantasy
-		elseif weight == "display" then Enum.Font.GothamBlack
+		elseif weight == "display" then Enum.Font.FredokaOne
 		elseif weight == "regular" then Enum.Font.GothamMedium
 		else Enum.Font.GothamBold
 	v.TextColor3 = color or c.white
@@ -140,45 +140,186 @@ function K.hover(v, face, offset)
 	v.MouseButton1Up:Connect(function() lift(0) end)
 end
 
+-- Outline around the glyphs. Bright candy surfaces stay readable behind it.
+function K.outline(label, color, weight)
+	local line = Instance.new("UIStroke")
+	line.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	line.Color = color or c.deep
+	line.Thickness = weight or 2
+	line.LineJoinMode = Enum.LineJoinMode.Round
+	line.Parent = label
+	return label
+end
+
+-- Shrink a single line to its box instead of cutting the caption off.
+function K.fit(label, smallest)
+	local cap = Instance.new("UITextSizeConstraint")
+	cap.MaxTextSize = label.TextSize
+	cap.MinTextSize = math.min(smallest or 10, label.TextSize)
+	cap.Parent = label
+	label.TextScaled = true
+	return label
+end
+
+-- top, bottom, side, ink, optional glyph outline
 local styles = {
-	primary = { c.accent, hex("F5AD37"), hex("9C4B10"), c.night },
-	rune = { hex("61D9C2"), hex("29A68F"), hex("145B59"), hex("082726") },
-	ability = { hex("9FDEFC"), hex("6BB9E5"), hex("32628D"), hex("112843") },
-	quiet = { c.tile, c.tile, c.deep, c.sub },
-	secondary = { hex("295160"), hex("1C3B48"), c.deep, c.white },
-	off = { hex("1A303B"), hex("1A303B"), hex("081820"), hex("8AA5B0") },
-	red = { hex("FF92A5"), hex("FF6B84"), hex("A13A60"), hex("401932") },
-	split = { hex("7BE3FF"), hex("38A7DC"), hex("184F78"), hex("082237") },
+	primary = { hex("FFEB6B"), hex("FFB21E"), hex("C96A00"), hex("5A2A00") },
+	go = { hex("8CF768"), hex("22BF4B"), hex("0E7A3A"), c.white, hex("0B5A2B") },
+	rune = { hex("6FF5DA"), hex("16BFA5"), hex("0A756D"), hex("04413B") },
+	ability = { hex("6FD8FF"), hex("2B86FF"), hex("1A4BBD"), c.white, hex("173D9A") },
+	secondary = { hex("A184FF"), hex("6D47EE"), hex("3E20A8"), c.white, hex("3A1D9C") },
+	quiet = { hex("6547CF"), hex("5134B8"), hex("2C1778"), c.sub },
+	off = { hex("4A3990"), hex("43337F"), hex("30226A"), hex("A99BDB") },
+	red = { hex("FF92AB"), hex("FF4777"), hex("AE1B4E"), c.white, hex("8E1440") },
+	split = { hex("FFA3EC"), hex("E34FD2"), hex("962691"), c.white, hex("7D1B7A") },
 }
-function K.button(p, x, y, w, h, caption, style, fn, size)
+K.styles = styles
+
+-- Chunky key cap: a dark rim, a side wall that sinks on press and a glossy face.
+function K.cap(p, x, y, w, h, style, fn, name)
 	local palette = styles[if fn then style else "off"] or styles.secondary
-	local v = K.hit(p, x, y, w, h, fn, 11)
-	v.Name = "Action · " .. caption
-	local depth = if h >= 50 then 4 else 2
-	box(v, 0, depth, w, h - depth, palette[3], 11)
-	local face = box(v, 0, 0, w, h - depth, palette[1], 11)
-	if palette[1] ~= palette[2] then
-		K.grad(face, palette[1], palette[2])
-	end
+	local r = math.min(16, math.floor(h * 0.3))
+	local v = K.hit(p, x, y, w, h, fn, r)
+	v.Name = name or "Action"
+	local depth = if h >= 60 then 7 elseif h >= 44 then 5 else 3
+	local wall = box(v, 0, depth, w, h - depth, palette[3], r)
+	K.stroke(wall, c.deep, if h >= 44 then 2.5 else 1.5, if fn then 0 else 0.45)
+	local face = box(v, 0, 0, w, h - depth, palette[1], r)
+	K.grad(face, palette[1], palette[2])
 	if fn then
-		K.stroke(face, if style == "quiet" or style == "secondary" then c.edge else c.white, 1, 0.56)
-		K.hover(v, face)
-		if style == "primary" and h >= 50 and w >= 185 then
-			local inset = box(face, 4, 4, w - 8, h - depth - 8, nil, 8)
-			K.stroke(inset, hex("FFF0B1"), 1.3, 0.18)
-			for _, a in ipairs({ 17, w - 17 }) do
-				K.diamond(face, a, (h - depth) / 2, 6, c.bronze, 0.15)
-			end
+		local shine = box(face, 5, 4, w - 10, math.max(3, (h - depth) * 0.3), c.white, math.max(3, r - 5))
+		shine.BackgroundTransparency = 0.72
+		local origin = face.Position
+		local function sink(d)
+			K.tween(face, { Position = UDim2.fromOffset(origin.X.Offset, origin.Y.Offset + d) }, 0.07)
+		end
+		v.MouseEnter:Connect(function() sink(-2) end)
+		v.MouseLeave:Connect(function() sink(0) end)
+		v.MouseButton1Down:Connect(function() sink(depth - 1) end)
+		v.MouseButton1Up:Connect(function() sink(0) end)
+	end
+	return v, face, palette, h - depth
+end
+
+local function ink(label, palette, size)
+	if palette[5] and size >= 13 then
+		K.outline(label, palette[5], if size >= 22 then 2.5 else 1.6)
+	end
+	return K.fit(label, 9)
+end
+
+function K.button(p, x, y, w, h, caption, style, fn, size)
+	local v, face, palette, fh = K.cap(p, x, y, w, h, style, fn, "Action · " .. caption)
+	size = size or 18
+	ink(text(face, 6, 0, w - 12, fh, caption, size, palette[4], "center", if size >= 20 then "display" else "bold"), palette, size)
+	return v
+end
+
+-- Picture first, caption second. `art` is an icon index or a function(parent, x, y, d).
+function K.iconButton(p, x, y, w, h, art, caption, style, fn, size, row)
+	local v, face, palette, fh = K.cap(p, x, y, w, h, style, fn, "Action · " .. caption)
+	size = size or 14
+	local d = if row then math.min(fh - 8, 52) else math.min(fh - size - 9, w - 8)
+	local px = if row then math.max(8, math.min(18, w * 0.07)) else (w - d) / 2
+	local py = if row then (fh - d) / 2 else 3
+	local pic = if type(art) == "function" then art(face, px, py, d) else Art.icon(face, art, px, py, d)
+	if pic and not fn and pic:IsA("ImageLabel") then
+		pic.ImageTransparency = 0.45
+	end
+	local label
+	if not pic then
+		label = text(face, 5, 0, w - 10, fh, caption, size, palette[4], "center")
+	elseif row then
+		label = text(face, px + d + 5, 0, w - px - d - 13, fh, caption, size, palette[4], "center", if size >= 20 then "display" else "bold")
+	else
+		label = text(face, 2, fh - size - 6, w - 4, size + 4, caption, size, palette[4], "center")
+	end
+	ink(label, palette, size)
+	return v
+end
+
+function K.glyph(mark)
+	return function(p, x, y, d)
+		return text(p, x, y, d, d, mark, math.floor(d * 0.78), c.white, "center", "bold")
+	end
+end
+
+function K.bars(p, x, y, d)
+	local v = box(p, x, y, d, d, nil)
+	for i = 0, 2 do
+		box(v, d * 0.14, d * (0.2 + i * 0.24), d * 0.72, d * 0.13, c.white, d * 0.07)
+	end
+	return v
+end
+
+-- Rounded toy-like panel with a dark rim and a light inner line.
+function K.panel(p, x, y, w, h, top, bottom, r)
+	r = r or 20
+	local v = box(p, x, y, w, h, top or c.base, r)
+	K.grad(v, top or c.base, bottom or c.bg)
+	K.stroke(v, c.deep, 3)
+	local rim = box(v, 3, 3, w - 6, h - 6, nil, r - 3)
+	K.stroke(rim, c.white, 1.5, 0.78)
+	return v
+end
+
+function K.dot(p, x, y, caption, tint)
+	local w = 24 + math.max(0, utf8.len(caption) - 1) * 9
+	local v = box(p, x - w / 2, y - 12, w, 24, tint or hex("FF3B5F"), 12)
+	v.ZIndex = 9
+	K.stroke(v, c.white, 2)
+	text(v, 0, 0, w, 24, caption, 15, c.white, "center", "display").ZIndex = 10
+	return v
+end
+
+-- Endless soft breathing for the one thing the player should press next.
+function K.pulse(v, amount, duration)
+	if K.reduced then return end
+	local fit = Instance.new("UIScale")
+	fit.Parent = v
+	local size, at = v.Size, v.Position
+	v.AnchorPoint = Vector2.new(0.5, 0.5)
+	v.Position = UDim2.fromOffset(at.X.Offset + size.X.Offset / 2, at.Y.Offset + size.Y.Offset / 2)
+	Tween:Create(fit, TweenInfo.new(duration or 0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = amount or 1.04 }):Play()
+end
+
+-- Edge-to-edge playfield behind the safe area: candy gradient, bubbles and drifting tiles.
+function K.sky(p, still)
+	local v = box(p, 0, 0, 1, 1, c.bg)
+	v.Size = UDim2.fromScale(1, 1)
+	v.ClipsDescendants = true
+	K.gradSeq(v, ColorSequence.new({
+		ColorSequenceKeypoint.new(0, hex("4320C4")),
+		ColorSequenceKeypoint.new(0.55, hex("7A35DD")),
+		ColorSequenceKeypoint.new(1, hex("D04FC0")),
+	}), 65)
+	local function put(sx, sy, d, color, fade, r)
+		local f = box(v, 0, 0, d, d, color, r)
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale(sx, sy)
+		f.BackgroundTransparency = fade
+		return f
+	end
+	for _, b in ipairs({ { 0.06, 0.18, 190 }, { 0.93, 0.08, 150 }, { 0.5, 0.52, 330 }, { 0.98, 0.7, 230 }, { 0.12, 0.92, 260 } }) do
+		put(b[1], b[2], b[3], c.white, 0.94, b[3])
+	end
+	local shades = { hex("FF6FA8"), hex("5AD4FF"), hex("FFD93B"), hex("6DF2A5") }
+	for i, t in ipairs({ { 0.03, 0.42, 7 }, { 0.97, 0.36, 3 }, { 0.3, 0.05, 9 }, { 0.7, 0.96, 5 }, { 0.04, 0.72, 1 }, { 0.83, 0.55, 12 } }) do
+		local f = put(t[1], t[2], 46, shades[(i - 1) % 4 + 1], 0.72, 11)
+		f.Rotation = (i % 2 * 2 - 1) * 14
+		text(f, 0, 0, 46, 46, t[3], 24, c.white, "center", "display").TextTransparency = 0.45
+		if not still then
+			local info = TweenInfo.new(3 + i * 0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+			Tween:Create(f, info, { Rotation = -f.Rotation, Position = UDim2.new(t[1], 0, t[2], -18) }):Play()
 		end
 	end
-	text(face, 3, 0, w - 6, h - depth, caption, size or 18, palette[4], "center")
 	return v
 end
 
 function K.pill(p, x, y, w, h, caption, tint, size)
-	local v = box(p, x, y, w, h, tint:Lerp(c.bg, 0.80), h / 2)
-	K.stroke(v, tint, 1.1, 0.45)
-	text(v, 2, 0, w - 4, h, caption, size or 13, tint, "center")
+	local v = box(p, x, y, w, h, tint:Lerp(c.deep, 0.78), h / 2)
+	K.stroke(v, tint, 1.6, 0.2)
+	K.fit(text(v, 6, 0, w - 12, h, caption, size or 13, tint, "center"), 8)
 	return v
 end
 
@@ -287,10 +428,10 @@ end
 
 -- High-craft rarity card frame for S/G/P/X augment cards (metallic bevel + holographic sheen on P/X).
 local surfaces={
-	{"344D61","132638","0C1927","C3DAF3","84B1E2"},
-	{"664122","382B23","151C24","FFF0A8","E69D41"},
-	{"41467B","1A2447","140F2B","88FFF2","ED91FF"},
-	{"8C2D38","381D33","170F21","FFE4A4","FF614C"},
+	{"5E8FD6","3A5FB0","263C86","E8F6FF","8FC4FF"},
+	{"F08A24","C25A1B","7A2B2E","FFF6B0","FFC63D"},
+	{"B04DF0","6A35D8","3A1D9C","A6FFF6","FF8BF0"},
+	{"FF4D6D","C4257A","5E1470","FFE9A6","FF7A4D"},
 }
 local function spectrum(colors)
 	local stops = {}
@@ -305,7 +446,7 @@ function K.cardFrame(v, w, h, tier, animated)
 	local i = math.clamp(tier or 1, 1, 4)
 	local swatch = surfaces[i]
 	local bright, low = hex(swatch[4]), hex(swatch[5])
-	local edge = K.stroke(v, Color3.new(1, 1, 1), if i > 2 then 2.6 else 1.6)
+	local edge = K.stroke(v, Color3.new(1, 1, 1), if i > 2 then 5 else 4)
 	local rim = Instance.new("UIGradient")
 	rim.Color = spectrum({ low, bright, c.white, low, bright, low })
 	rim.Rotation = 34
@@ -314,7 +455,7 @@ function K.cardFrame(v, w, h, tier, animated)
 	local inset = box(v, 5, 5, w - 10, h - 10, nil, 15)
 	K.stroke(inset, bright, 1, 0.68)
 	local foil = box(v, 2, 2, w - 4, h - 4, c.white, 18)
-	foil.BackgroundTransparency = if i >= 3 then 0.69 else 0.81
+	foil.BackgroundTransparency = if i >= 3 then 0.6 else 0.76
 	local film = K.gradSeq(foil, spectrum({ low, bright, c.white, if i == 3 then c.blue else low, bright }), 30)
 	film.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
@@ -461,8 +602,8 @@ function K.logo(p, x, y)
 	local front = box(v, 16, 6, 24, 33, c.accent, 6)
 	front.Rotation = 11
 	K.jewel(front, 12, 16, 15, hex("106555"))
-	text(v, 51, 0, 94, 46, "RUMMY", 22, c.white, nil, "display")
-	text(v, 143, 0, 103, 46, "CHAOS", 22, c.accent, nil, "display")
+	K.outline(text(v, 51, 0, 94, 46, "RUMMY", 24, c.white, nil, "display"), c.deep, 2.5)
+	K.outline(text(v, 143, 0, 103, 46, "CHAOS", 24, c.accent, nil, "display"), c.deep, 2.5)
 end
 
 function K.avatar(p, x, y, size, seat, empty)

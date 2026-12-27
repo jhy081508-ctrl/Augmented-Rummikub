@@ -119,11 +119,15 @@ function Lounge.new(send, show, preview)
 			end
 		end
 		local wide = w > 760
-		local lw = if wide then 370 else 270
-		local x = lw + 34
+		-- Phones in portrait stack the big preview above the shelf.
+		local tall = w < 640 and h > w
+		local lw = if tall then w - 44 elseif wide then 370 else 270
+		local x = if tall then 22 else lw + 34
 		local rw = w - x - 22
 		local top = 132
-		local height = h - top - 92
+		local height = if tall then 250 else h - top - 92
+		local shelfY = if tall then top + height + 12 else top
+		local shelfH = if tall then h - shelfY - 92 else height
 		local display = box(v, 22, top, lw, height, hex(style.shadow), 17)
 		display.ClipsDescendants = true
 		local tint = hex(style.foil)
@@ -165,10 +169,10 @@ function Lounge.new(send, show, preview)
 			else "타일 · 테이블 · 프로필 각 3종\n이모티콘 2종  " .. packItems(pack)
 		text(display, 8, band + 75, lw - 16, 50, description, 13, c.sub, "center", "regular", true)
 		local entries = if stickers then W.emotes else W.styles
-		local cols = if wide then 4 else 3
+		local cols = if wide or tall then 4 else 3
 		local step = math.floor((rw - 9) / cols)
 		local rowH = math.min(129, step + 10)
-		local area = K.scroll(v, x, top, rw, height, math.ceil(#entries / cols) * rowH + 10, scroll, "boutique" .. slot)
+		local area = K.scroll(v, x, shelfY, rw, shelfH, math.ceil(#entries / cols) * rowH + 10, scroll, "boutique" .. slot)
 		for i, item in ipairs(entries) do
 			local focus = if stickers then chosen == i else styleIndex == i
 			local isOwned = profile.owned[item.pack]
@@ -209,7 +213,7 @@ function Lounge.new(send, show, preview)
 				Art.inlay(card, item, 0, 0, step - 8, rowH - 9, 0.60)
 				K.motif(card, item, cx, 7 + size / 2, size * 0.7, hex(item.foil), 0.12)
 			end
-			text(card, 3, rowH - 39, step - 14, 25, item.name, 13, if focus then c.accent else c.white, "center")
+			K.fit(text(card, 3, rowH - 36, step - 14, 25, item.name, 15, if focus then c.accent else c.white, "center"), 9)
 			if equipped or not isOwned then
 				K.pill(
 					card,
@@ -230,6 +234,10 @@ function Lounge.new(send, show, preview)
 				then "현재 서버에서 사용"
 				else "보유 중 · 외형만 변경")
 			else "패스 사전 체험 · 게임 능력 변화 없음"
+		if tall then
+			-- The status sits beside the action, not across the full width.
+			x, rw, lw = 190, w - 212, 154
+		end
 		text(v, 22, h - 79, lw + 6, 60, message, 14, c.sub, "left", "regular", true)
 		local pass = profile.passes[pack]
 		if profile.busy then
@@ -506,14 +514,16 @@ function Lounge.new(send, show, preview)
 
 	local lastSent = -math.huge
 	function api.emotes(v, w, h, s)
-		local step = math.min(math.floor((h - 158) / 4), math.floor((w - 40) / 4))
-		local ox = (w - step * 4) / 2
+		local cols = if w > h * 1.3 then 8 else 4
+		local step = math.min(math.floor((h - 158) / (16 / cols)), math.floor((w - 40) / cols))
+		local ox = (w - step * cols) / 2
+		local oy = 80 + math.max(0, h - 158 - step * 16 / cols) / 2
 		for i, item in ipairs(W.emotes) do
 			local allowed = s.profile.owned[item.pack]
 			local card = K.hit(
 				v,
-				ox + ((i - 1) % 4) * step + 4,
-				80 + math.floor((i - 1) / 4) * step,
+				ox + ((i - 1) % cols) * step + 4,
+				oy + math.floor((i - 1) / cols) * step,
 				step - 8,
 				step - 8,
 				function()
@@ -548,12 +558,12 @@ function Lounge.new(send, show, preview)
 				"center"
 			)
 		end
-		btn(v, 22, h - 65, 161, 43, if muted then "표현 다시 보기" else "표현 숨기기", "quiet", function()
+		btn(v, 22, h - 68, 161, 50, if muted then "표현 다시 보기" else "표현 숨기기", "quiet", function()
 			muted = not muted
 			show("emotes")
 		end, 14)
-		text(v, 185, h - 65, w - 371, 43, "3초에 한 번 전송", 14, c.dim, "center")
-		btn(v, w - 180, h - 65, 158, 43, "컬렉션", "primary", function()
+		text(v, 185, h - 65, w - 371, 43, "3초에 한 번", 15, c.sub, "center")
+		btn(v, w - 180, h - 68, 158, 50, "꾸미기", "primary", function()
 			slot = "emote"
 			show("closet")
 		end, 15)

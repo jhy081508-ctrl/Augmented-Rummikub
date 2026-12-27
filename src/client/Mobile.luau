@@ -1,6 +1,7 @@
 -- Shared pointer capture and touch-specific controls for the tabletop.
 -- The rack and felt are fixed surfaces. Capture one pointer until release.
 local K = require(script.Parent:WaitForChild("Kit"))
+local Art = require(script.Parent:WaitForChild("Art"))
 local Wardrobe = require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"):WaitForChild("Wardrobe"))
 local Mobile = {}
 local c, box, text, btn = K.c, K.box, K.text, K.button
@@ -98,125 +99,151 @@ function Mobile.bind(input, canStart, drag, finish, clear)
 	return api
 end
 
--- Keep all four seats visible in one row on a narrow phone.
-function Mobile.scores(page, s, width, pad, target, rects, selectSeat, inspect)
-	local n = #s.players
-	local w = (width - 2 * pad - (n - 1) * 8) / n
-	local h = if width < 800 then 96 else 76
-	for i, p in ipairs(s.players) do
-		local x = pad + (i - 1) * (w + 8)
-		local chosen = s.seat ~= i and s.selectedTarget == i
-		local playing = s.active == i
-		local tint = if chosen then c.danger elseif playing then c.accent else c.edge
-		rects[i] = { x = x, y = 6, w = w, h = h }
-		local v = K.hit(page, x, 6, w, h, function()
-			if s.seat == 0 or s.seat == i or chosen then
-				inspect(i)
-			else
-				selectSeat(i)
-			end
-		end, 12)
-		v.Name = "Seat " .. i
-		v.BackgroundColor3 = if playing then c.active else c.base
-		v.BackgroundTransparency = 0
-		K.stroke(v, tint, if chosen or playing then 2 else 1, 0.08)
-		local narrow = w < 208
-		local d = if narrow then 31 else 42
-		K.badge(v, 9, 8, d, Wardrobe.style(p.wear and p.wear.aura))
-		local marker = if p.disconnected
-			then "이탈"
-			elseif chosen then "표적"
-			elseif s.seat == i then "나"
-			else p.name
-		local label = if marker ~= p.name and not narrow then marker .. " · " .. p.name else p.name
-		local tx = d + 15
-		text(
-			v,
-			tx,
-			6,
-			w - tx - 7,
-			if narrow then 32 else 25,
-			label,
-			16,
-			if chosen then c.danger else c.white,
-			"left",
-			"display"
-		)
-		local y = if narrow then 42 else 31
-		local start = if narrow then 9 else tx
-		local effect = if p.returnStamp
-			then "반송"
-			elseif p.guarding or p.shield > 0 then "방어"
-			elseif p.reflect > 0 then "반사"
-			else ""
-		text(
-			v,
-			start,
-			y,
-			w - start - 5,
-			24,
-			p.count .. "장  " .. p.gold .. "G" .. (if not narrow then "  " .. effect else ""),
-			15,
-			c.sub
-		)
-		if narrow then
-			local role = if marker == p.name then "" else marker
-			text(v, 9, 64, w - 62, 18, role .. " " .. effect, 13, if chosen then c.danger else c.accent)
+local hex = Color3.fromHex
+
+-- One seat: portrait, name, tiles left, gold and the race to the target score.
+function Mobile.seat(page, s, i, x, y, w, h, target, selectSeat, inspect)
+	local p = s.players[i]
+	local mine = s.seat == i
+	local chosen = not mine and s.phase == "turn" and s.selectedTarget == i
+	local playing = s.phase == "turn" and s.active == i
+	local v = K.hit(page, x, y, w, h, function()
+		if s.phase ~= "turn" or s.seat == 0 or mine or chosen then
+			inspect(i)
+		else
+			selectSeat(i)
 		end
-		text(
-			v,
-			w - 52,
-			h - 29,
-			44,
-			22,
-			p.vp .. "/" .. target,
-			15,
-			if playing then c.accent else c.sub,
-			"right",
-			"display"
-		)
-		local unit = (w - 66 - (target - 1) * 3) / target
-		for j = 1, target do
-			box(v, 9 + (j - 1) * (unit + 3), h - 12, unit, 6, if j <= p.vp then K.seats[i] else c.edge, 3)
+	end, 15)
+	v.Name = "Seat " .. i
+	v.BackgroundTransparency = 0
+	if playing then
+		K.grad(v, hex("FFB52E"), hex("F0592B"))
+	elseif mine then
+		K.grad(v, hex("4A8DFF"), hex("3451DB"))
+	else
+		K.grad(v, hex("6A48DA"), hex("432AA6"))
+	end
+	K.stroke(v, if chosen then hex("FF3B5F") elseif playing then c.accent else c.deep, if chosen or playing then 4 else 2.5)
+	local d = math.min(h - 28, w * 0.3, 46)
+	K.badge(v, 6, 5, d, Wardrobe.style(p.wear and p.wear.aura))
+	local tx = d + 12
+	K.outline(K.fit(text(v, tx, 3, w - tx - 5, 24, p.name, 16, c.white, "left", "bold"), 11), c.deep, 1.5)
+	local low = s.phase == "turn" and p.count <= 3
+	K.outline(K.fit(text(v, tx, 25, (w - tx) * 0.55, 23, p.count .. "장", 18, if low then hex("FFE04A") else c.white, "left", "display"), 12), c.deep, 1.5)
+	text(v, w - 58, 23, 51, 22, p.gold .. "G", 15, c.accent, "right", "bold")
+	local gain
+	if s.phase ~= "turn" then
+		for _, r in ipairs(s.results or {}) do
+			if r.seat == i and (r.points or 0) > 0 then gain = "+" .. r.points .. "점" end
 		end
 	end
-	return 6 + h + 8
+	local tag = if p.disconnected then "이탈"
+		elseif gain then gain
+		elseif s.phase ~= "turn" then (if p.ready then "준비" else nil)
+		elseif chosen then "표적"
+		elseif p.returnStamp then "반송"
+		elseif p.guarding or p.shield > 0 then "방어"
+		elseif p.reflect > 0 then "반사"
+		elseif low then "위험!"
+		elseif mine then "나"
+		else nil
+	if tag then
+		local tint = if chosen or low or p.disconnected then hex("FF3B5F") elseif mine then hex("1FB64A") else hex("2B86FF")
+		local mark = box(v, w - 47, h - 21, 43, 18, tint, 9)
+		mark.ZIndex = 4
+		K.stroke(mark, c.white, 1.5)
+		K.fit(text(mark, 2, 0, 39, 18, tag, 13, c.white, "center", "bold"), 9).ZIndex = 5
+	end
+	local unit = (w - 16 - (if tag then 45 else 0) - (target - 1) * 4) / target
+	for j = 1, target do
+		local pip = box(v, 8 + (j - 1) * (unit + 4), h - 16, unit, 9, if j <= p.vp then c.accent else c.deep, 5)
+		if j > p.vp then pip.BackgroundTransparency = 0.35 end
+	end
+	return { x = x, y = y, w = w, h = h }
+end
+
+function Mobile.scores(page, s, x, y, width, h, target, rects, selectSeat, inspect)
+	local n = #s.players
+	local w = (width - (n - 1) * 7) / n
+	for i = 1, n do
+		rects[i] = Mobile.seat(page, s, i, x + (i - 1) * (w + 7), y, w, h, target, selectSeat, inspect)
+	end
+	return y + h + 9
+end
+
+-- The whole top row is ours except the corner under the Roblox button.
+-- o: title, sub, mine, lobby, target, rects, actions
+function Mobile.header(page, s, layout, o)
+	local W, P, row = layout.w, layout.pad, layout.row
+	local left = math.max(P, layout.corner + 4)
+	local h = row - 8
+	local bw = math.max(62, h)
+	local x = W - P
+	for i = #o.actions, 1, -1 do
+		local a = o.actions[i]
+		x -= bw
+		K.iconButton(page, x, 4, bw, h, a.art, a.label, a.style, a.fn, 14)
+		x -= 7
+	end
+	if o.lobby then
+		if not s.rooms and not layout.portrait and x - left >= 262 then K.logo(page, left, (row - 46) / 2) end
+		return nil
+	end
+	local inline = not layout.portrait and #s.players > 0
+	local room = x - left
+	local pw = if inline then math.clamp(room * 0.22, 158, 230) else room
+	if inline then
+		Mobile.scores(page, s, left, 4, room - pw - 7, h + 1, o.target, o.rects, o.selectSeat, o.inspect)
+		left += room - pw
+	end
+	local pill = K.panel(page, left, 4, pw, h, if o.mine then hex("42DB6B") else hex("5A3BD0"), if o.mine then hex("0F9A5A") else hex("351E92"), 18)
+	local tw = if inline then 66 else 92
+	local label = text(pill, 13, 4, pw - tw - 18, (h - 14) * 0.55, o.title, if inline then 18 else 23, c.white, "left", "display")
+	K.outline(K.fit(label, 11), c.deep, 1.8)
+	local sub = text(pill, 13, 3 + (h - 14) * 0.55, pw - tw - 18, (h - 14) * 0.42, o.sub or "", if inline then 13 else 15, c.sub, "left", "bold")
+	K.fit(sub, 9)
+	local timer = text(pill, pw - tw - 5, 1, tw, h - 13, "", if inline then 27 else 34, c.accent, "center", "display")
+	K.outline(timer, c.deep, 2.2)
+	local track = box(pill, 11, h - 15, pw - 22, 8, c.deep, 4)
+	track.BackgroundTransparency = 0.35
+	local bar = box(pill, 11, h - 15, pw - 22, 8, c.accent, 4)
+	return { timer = timer, sub = sub, bar = bar, width = pw - 22 }
 end
 
 function Mobile.menu(panel, w, h, s, open, closet, recipes, leave)
 	local bw = (w - 58) / 2
-	local function cell(column, row, caption, style, fn)
-		btn(panel, 22 + (column - 1) * (bw + 14), 86 + (row - 1) * 78, bw, 65, caption, style, fn, 19)
+	local function cell(column, row, icon, caption, style, fn)
+		K.iconButton(panel, 22 + (column - 1) * (bw + 14), 82 + (row - 1) * 78, bw, 68, icon, caption, style, fn, 19, true)
 	end
-	cell(1, 1, "컬렉션", "primary", function()
+	cell(1, 1, 45, "꾸미기", "primary", function()
 		closet(s)
 	end)
-	cell(2, 1, "감정 표현", "rune", function()
+	cell(2, 1, function(p, x, y, d) return K.sticker(p, 9, x, y, d) end, "감정 표현", "split", function()
 		open("emotes")
 	end)
-	cell(1, 2, "콜라보 도감", "ability", function()
+	cell(1, 2, 39, "콜라보 도감", "ability", function()
 		recipes()
 	end)
-	cell(2, 2, "환경 설정", "secondary", function()
+	cell(2, 2, 26, "환경 설정", "secondary", function()
 		open("settings")
 	end)
-	cell(1, 3, "플레이 방법", "secondary", function()
+	cell(1, 3, 38, "플레이 방법", "rune", function()
 		open("help")
 	end)
 	if s.roomId and s.seat==0 then
-		cell(2,3,"관전 종료","secondary",leave)
+		cell(2,3,30,"관전 종료","red",leave)
 	elseif s.lab then
-		cell(2, 3, "관리자 연습실", "primary", function()
+		cell(2, 3, 35, "관리자 연습실", "primary", function()
 			open("lab")
 		end)
 	elseif s.seat > 0 and s.phase == "turn" then
-		cell(2, 3, "내 증강체", "secondary", function()
+		cell(2, 3, 10, "내 증강체", "ability", function()
 			open("skills")
 		end)
 	end
 	local history = s.history or {}
-	text(panel, 24, 332, w - 48, 32, "최근 기록", 19, c.accent)
-	local list = K.scroll(panel, 23, 378, w - 46, h - 400, math.max(1, #history) * 55, {}, "log")
+	text(panel, 24, 318, w - 48, 32, "최근 기록", 19, c.accent)
+	local list = K.scroll(panel, 23, 356, w - 46, h - 372, math.max(1, #history) * 55, {}, "log")
 	if #history == 0 then
 		text(list, 0, 0, w - 62, 40, "아직 기록이 없어요", 16, c.dim)
 	end
@@ -225,38 +252,71 @@ function Mobile.menu(panel, w, h, s, open, closet, recipes, leave)
 	end
 end
 
-function Mobile.footer(parent, pad, y, width, height, portrait, s, active, selected, check, actions)
-	local gap = 8
-	local left = pad
-	local editW = if portrait then width else math.floor(width * 0.59)
-	local unit = (editW - 5 * gap) / 6
-	local function item(w, name, color, fn, size)
-		btn(parent, left, y, w, height, name, color, fn, size or 16)
-		left += w + gap
+-- Only the edits that work right now are shown, so there is no wall of grey keys.
+function Mobile.tools(parent, x, y, width, h, selected, actions, info)
+	local keys = {}
+	local function add(label, style, fn, weight)
+		if fn then table.insert(keys, { label, style, fn, weight or 1 }) end
 	end
-	item(unit, if selected > 0 then "묶기 " .. selected else "새 조합", "secondary", actions.group)
-	item(unit, "쪼개기", "split", actions.split)
-	item(unit, "복귀", "quiet", actions.back)
-	item(unit, "조커", "quiet", actions.joker)
-	item(unit, "되돌리기", "quiet", actions.undo)
-	item(unit, if selected > 0 then "선택 해제" else "초기화", "quiet", actions.clear)
+	if selected > 0 then
+		add("새 묶음 " .. selected, "primary", actions.group, 1.35)
+		add("쪼개기", "split", actions.split)
+		add("손패로", "ability", actions.back)
+		add("조커 바꾸기", "rune", actions.joker, 1.15)
+		add("선택 해제", "quiet", actions.clear)
+	else
+		add("선택 반납 " .. actions.returns, "primary", actions.giveBack, 1.3)
+		add("되돌리기", "secondary", actions.undo)
+		add("처음부터", "quiet", actions.clear)
+	end
+	local total = 0
+	for _, k in ipairs(keys) do total += k[4] end
+	local unit = math.min(132, (width - 7 * math.max(0, #keys - 1)) / math.max(1, total))
+	local at = x
+	for _, k in ipairs(keys) do
+		local w = unit * k[4]
+		btn(parent, at, y, w, h, k[1], k[2], k[3], 17)
+		at += w + 7
+	end
+	local rest = x + width - at
+	if selected == 0 and rest > 90 and info ~= "" then
+		K.outline(K.fit(text(parent, at + 4, y, rest - 8, h - 4, info, 16, c.accent, if #keys == 0 then "center" else "right", "bold"), 11), c.deep, 1.6)
+	end
+end
+
+-- Portrait keeps the three big decisions under the thumbs. Landscape stacks
+-- them at the right edge, so the table gets every remaining pixel.
+function Mobile.actions(parent, x, y, width, h, portrait, s, active, check, o)
+	local skillArt, eatArt = 10, 12
+	local drawing = active and not s.pendingDrawPick
+	local eat = if s.retryActive then "재시도 끝" elseif o.armed then "진짜 먹기?" elseif s.pile > 0 then "패 먹기" else "패스"
+	local ready = active and check.valid
+	local go = if ready then "내기!  " .. check.count .. "장"
+		elseif active then "조합을 만들어요"
+		elseif check.valid and check.count > 0 then "준비 끝!  " .. check.count .. "장"
+		else "상대 차례"
+	local skill, confirm, draw
 	if portrait then
-		y += height + 10
-		left = pad
+		local a, b = math.floor(width * 0.24), math.floor(width * 0.25)
+		local cw = width - a - b - 16
+		skill = K.iconButton(parent, x, y, a, h, skillArt, "내 능력", "ability", o.skill, 16)
+		draw = K.iconButton(parent, x + a + 8, y, b, h, eatArt, eat, if o.armed then "red" else "secondary", if drawing then o.draw else nil, 16)
+		confirm = btn(parent, x + a + b + 16, y, cw, h, go, "go", if ready then o.submit else nil, if ready then 27 else 19)
+	else
+		local small = math.floor((h - 16) * 0.29)
+		local big = h - 2 * small - 16
+		skill = K.iconButton(parent, x, y, width, small, skillArt, "내 능력", "ability", o.skill, 19, true)
+		draw = K.iconButton(parent, x, y + small + 8, width, small, eatArt, eat, if o.armed then "red" else "secondary", if drawing then o.draw else nil, 19, true)
+		confirm = btn(parent, x, y + 2 * small + 16, width, big, go, "go", if ready then o.submit else nil, if ready then 28 else 18)
 	end
-	local rest = width + pad - left
-	local slot = math.floor((rest - 2 * gap) * 0.30)
-	item(slot, "내 능력", "ability", actions.skill, 18)
-	local label = if s.retryActive
-		then "재시도 종료"
-		elseif s.pile > 0 then "패 먹기 · " .. s.pile
-		else "패스"
-	item(slot, label, "secondary", if active and not s.pendingDrawPick then actions.draw else nil, 17)
-	local confirm = if not active
-		then "내 차례 대기"
-		elseif check.valid then "확정  ·  " .. check.count .. "장"
-		else "제출하기"
-	item(width + pad - left, confirm, "primary", if active and check.valid then actions.submit else nil, 19)
+	if ready then K.pulse(confirm, 1.035) end
+	if o.usable > 0 then
+		K.dot(skill, skill.Size.X.Offset - 12, 8, tostring(o.usable))
+	end
+	if s.pile > 0 and not s.retryActive then
+		local tag = K.dot(draw, draw.Size.X.Offset - 16, 8, tostring(s.pile), hex("3451DB"))
+		tag.BackgroundTransparency = 0
+	end
 end
 
 return Mobile

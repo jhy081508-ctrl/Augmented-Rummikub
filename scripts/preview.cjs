@@ -1,8 +1,13 @@
 // Optional, approximate layout and animation preview. The Luau fixture emits the actual widget tree.
 // Requires @napi-rs/canvas and Node 24+. No interaction with a running Studio.
-const { createCanvas, ImageData } = require("@napi-rs/canvas");
+const { createCanvas, ImageData, GlobalFonts } = require("@napi-rs/canvas");
 const fs = require("node:fs");
 const cp = require("node:child_process");
+// Optional: PREVIEW_FONTS=folder with latin.ttf, 500.ttf, 700.ttf and 900.ttf. Otherwise Windows fonts are used.
+const fontDir = process.env.PREVIEW_FONTS;
+if (fontDir) {
+  for (const name of ["latin", "500", "700", "900"]) GlobalFonts.registerFromPath(fontDir + "/" + name + ".ttf", "P" + name);
+}
 const worker = process.argv.includes("--batch");
 const zlib = require("node:zlib");
 const out = "tools/preview/";
@@ -12,11 +17,43 @@ let ctx,
   level = 0,
   canvas,
   shot,
+  inset = false,
+  safeX = 0,
+  safeY = 0,
+  corner = 0,
   imgs = {},
   issues = [];
 const style = (v) => (v ? "#" + v : "#000000");
+function unwind() {
+  while (level > 0) {
+    ctx.restore();
+    level--;
+  }
+}
+// Stand-in for the one Roblox button that an experience cannot remove.
+function systemButton() {
+  if (!corner) return;
+  ctx.save();
+  ctx.translate(safeX, safeY);
+  ctx.scale(1 / corner, 1 / corner);
+  ctx.fillStyle = "rgba(18,18,21,.72)";
+  ctx.beginPath();
+  ctx.roundRect(14, 7, 44, 44, 22);
+  ctx.fill();
+  ctx.translate(36, 29);
+  ctx.rotate(0.26);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(-9, -9, 18, 18);
+  ctx.fillStyle = "#222";
+  ctx.fillRect(-3, -3, 6, 6);
+  ctx.restore();
+}
 function finish() {
   if (!canvas) return;
+  unwind();
+  if (inset) ctx.restore();
+  inset = false;
+  systemButton();
   fs.mkdirSync("tools/preview", { recursive: true });
   if (shot.startsWith("clip")) {
     const small = createCanvas(960, 540);
@@ -30,10 +67,16 @@ function finish() {
 function frame(p) {
   finish();
   shot = p[1];
+  // Logical units at 2x the physical pixels of the simulated device.
+  const px = 2 * (+p[6] || 1);
+  safeX = +p[4] || 0;
+  safeY = +p[5] || 0;
+  corner = (+p[7] || 0) > 0 ? +p[6] : 0;
   W = +p[2];
   H = +p[3];
-  canvas = createCanvas(W, H);
+  canvas = createCanvas(Math.round(W * px), Math.round(H * px));
   ctx = canvas.getContext("2d");
+  ctx.scale(px, px);
   ctx.fillStyle = "#091921";
   ctx.fillRect(0, 0, W, H);
   level = 0;
@@ -88,7 +131,7 @@ function render(p) {
     ctx.fill();
     ctx.globalAlpha = 1;
   }
-  if (+p[12] > 0) {
+  if (+p[12] > 0 && p[33] !== "Contextual") {
     ctx.lineWidth = +p[12];
     ctx.globalAlpha = 1 - p[13];
     ctx.strokeStyle = style(p[11]);
@@ -130,49 +173,89 @@ function render(p) {
       } else ctx.drawImage(im, sx, sy, cell, cell, 0, 0, w, h);
     } else {
       let s = Math.max(w / im.width, h / im.height);
-      ctx.drawImage(im, (im.width - w / s) / 2, (im.height - h / s) / 2, w / s, h / s, 0, 0, w, h);
+      const cut = createCanvas(Math.ceil(w), Math.ceil(h)),
+        local = cut.getContext("2d");
+      local.drawImage(im, (im.width - w / s) / 2, (im.height - h / s) / 2, w / s, h / s, 0, 0, w, h);
+      if (p[22]) {
+        const g = local.createLinearGradient(0, 0, 0, h);
+        for (let pair of p[22].split(",")) {
+          let [t, v] = pair.split(":");
+          g.addColorStop(+t, "rgba(255,255,255," + (1 - v) + ")");
+        }
+        local.globalCompositeOperation = "destination-in";
+        local.fillStyle = g;
+        local.fillRect(0, 0, w, h);
+      }
+      ctx.drawImage(cut, 0, 0);
     }
     ctx.globalAlpha = 1;
   }
   if (p[14]) {
     let str = p[14],
       size = +p[15],
-      weight = p[17] === "GothamBlack" ? 900 : p[17] === "GothamMedium" ? 400 : 700;
-    ctx.font = weight + " " + size + 'px "' + (weight === 900 ? "Arial Black" : "Arial") + '","Malgun Gothic"';
+      weight = p[17] === "FredokaOne" ? 900 : p[17] === "GothamMedium" ? 400 : 700;
+    ctx.font = fontDir
+      ? size + "px " + (weight === 900 ? "Platin," : "") + "P" + (weight === 400 ? 500 : weight) + ',"Noto Color Emoji"'
+      : weight + " " + size + 'px "' + (weight === 900 ? "Arial Black" : "Arial") + '","Malgun Gothic"';
     ctx.textAlign = (p[18] || "left").toLowerCase();
     ctx.textBaseline = "middle";
     ctx.fillStyle = style(p[16]);
-    let rows = [],
-      measure = (t) => ctx.measureText(t).width;
-    for (let line of str.split("|")) {
-      if (p[19] === "true") {
+    const font = ctx.font.replace(/[\d.]+px/, "@px");
+    const lines = str.split("|");
+    const scaled = p[34] === "true",
+      least = +p[35] || 8;
+    let rows = [];
+    const measure = (t) => ctx.measureText(t).width;
+    const wrap = () => {
+      rows = [];
+      for (let line of lines) {
+        if (p[19] !== "true" && !scaled) {
+          rows.push(line);
+          continue;
+        }
         let row = "";
-        for (let char of line) {
-          if (measure(row + char) > w + 0.5) {
+        for (let word of line.split(/(?<= )/)) {
+          if (row && measure(row + word.trimEnd()) > w + 0.5) {
             rows.push(row);
-            row = char;
-          } else row += char;
+            row = "";
+          }
+          for (let char of word) {
+            if (measure(row + char) > w + 0.5) {
+              rows.push(row);
+              row = char;
+            } else row += char;
+          }
         }
         rows.push(row);
-      } else {
-        if (measure(line) > w + 3) {
-          issues.push([shot, "width", Math.round(measure(line) - w), line]);
-          while (line.length > 1 && measure(line + "…") > w) line = line.slice(0, -1);
-          line += "…";
-        }
-        rows.push(line);
+      }
+    };
+    wrap();
+    while (scaled && size > least && rows.length * size * 1.15 > h + 1) {
+      size -= 0.5;
+      ctx.font = font.replace("@px", size + "px");
+      wrap();
+    }
+    if (p[19] !== "true" && !scaled) {
+      let line = rows[0];
+      if (measure(line) > w + 3) {
+        issues.push([shot, "width", Math.round(measure(line) - w), line]);
+        while (line.length > 1 && measure(line + "…") > w) line = line.slice(0, -1);
+        rows[0] = line + "…";
       }
     }
     let lh = size * 1.15;
     if (rows.length * lh > h + 2) issues.push([shot, "height", Math.ceil(rows.length * lh - h), str]);
     let start = p[25] === "Top" ? 0 : (h - rows.length * lh) / 2;
-    rows.forEach((t, i) =>
-      ctx.fillText(
-        t,
-        ctx.textAlign === "center" ? w / 2 : ctx.textAlign === "right" ? w : 0,
-        start + (i + 0.5) * lh,
-      ),
-    );
+    const at = ctx.textAlign === "center" ? w / 2 : ctx.textAlign === "right" ? w : 0;
+    ctx.globalAlpha = 1 - (+p[36] || 0);
+    if (p[33] === "Contextual") {
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 2 * p[12];
+      ctx.strokeStyle = style(p[11]);
+      rows.forEach((t, i) => ctx.strokeText(t, at, start + (i + 0.5) * lh));
+    }
+    rows.forEach((t, i) => ctx.fillText(t, at, start + (i + 0.5) * lh));
+    ctx.globalAlpha = 1;
   }
 }
 function drawBatch() {
@@ -194,6 +277,12 @@ function drawBatch() {
   for (let line of lines) {
     let p = line.split("\t");
     if (p[0] === "FRAME") frame(p);
+    if (p[0] === "SAFE" && canvas) {
+      unwind();
+      ctx.save();
+      ctx.translate(safeX, safeY);
+      inset = true;
+    }
     if (p[0] === "F" && canvas) render(p);
   }
   finish();

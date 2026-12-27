@@ -663,7 +663,7 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
 		bw - offset - 18,
 		if reduced then 42 else 48,
 		recipe.name,
-		if reduced then 24 else 35,
+		if reduced then 24 elseif W < 700 then 27 else 35,
 		c.white,
 		"left",
 		"display"
@@ -806,6 +806,68 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
 		if headline == holder then
 			headline = nil
 		end
+	end)
+end
+
+-- Paper confetti from both sides. Used only for wins and really big plays.
+function Vfx.confetti(layer, W, H, count, reduced)
+	if reduced or not layer or not layer.Parent then return end
+	local shades = { "FF4777", "FFD93B", "35D66B", "3FA9FF", "C46BFF", "FF9A3D" }
+	for i = 1, count do
+		local side = if i % 2 == 0 then 1 else -1
+		local size = 9 + i % 4 * 4
+		local bit = box(layer, W / 2 + side * W * 0.5, H * 0.72, size, size * (0.5 + i % 3 * 0.3), Color3.fromHex(shades[i % #shades + 1]), 3)
+		bit.ZIndex = 38
+		bit.Active = false
+		local peakX = W / 2 + side * W * (0.46 - (i * 37 % 100) / 100 * 0.5)
+		local peakY = H * (0.08 + (i * 53 % 100) / 100 * 0.4)
+		local rise = 0.42 + i % 5 * 0.05
+		tween(bit, { Position = UDim2.fromOffset(peakX, peakY), Rotation = side * 260 }, rise)
+		task.delay(rise, function()
+			if not bit.Parent then return end
+			tween(bit, { Position = UDim2.fromOffset(peakX + side * 26, H + 30), Rotation = side * 700 }, 1.15 + i % 4 * 0.12, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+			task.delay(1.6, function()
+				if bit.Parent then bit:Destroy() end
+			end)
+		end)
+	end
+end
+
+-- One big word that pops, holds and leaves: turn starts and praise.
+local shout
+function Vfx.shout(layer, W, H, word, sub, tint, reduced)
+	if not layer or not layer.Parent then return end
+	if shout and shout.Parent then shout:Destroy() end
+	local w, h = math.min(W - 24, 560), if sub then 122 else 92
+	local host = box(layer, W / 2, H * 0.36, w, h, nil)
+	host.AnchorPoint = Vector2.new(0.5, 0.5)
+	host.ZIndex = 35
+	shout = host
+	local size = if W < 700 then 56 else 64
+	K.outline(K.fit(text(host, 0, 0, w, 84, word, size, tint, "center", "display"), 26), c.deep, 6)
+	if sub then
+		K.outline(K.fit(text(host, 0, 82, w, 34, sub, 24, c.white, "center", "display"), 14), c.deep, 3)
+	end
+	makeNonBlocking(host)
+	if not reduced then
+		local sc = Instance.new("UIScale")
+		sc.Scale = 0.3
+		sc.Parent = host
+		host.Rotation = -7
+		tween(sc, { Scale = 1 }, 0.3, Enum.EasingStyle.Back)
+		tween(host, { Rotation = -2 }, 0.3, Enum.EasingStyle.Back)
+		spawnRadialSparks(layer, W / 2, H * 0.36, 12, math.min(W * 0.4, 260), tint, 20, 0.5, 34)
+	end
+	task.delay(if reduced then 0.9 else 1.05, function()
+		if not host.Parent then return end
+		if not reduced then
+			tween(host, { Position = UDim2.fromOffset(W / 2, H * 0.36 - 60) }, 0.16)
+			local sc = host:FindFirstChildOfClass("UIScale")
+			if sc then tween(sc, { Scale = 0.2 }, 0.16) end
+			task.wait(0.17)
+		end
+		if host.Parent then host:Destroy() end
+		if shout == host then shout = nil end
 	end)
 end
 
