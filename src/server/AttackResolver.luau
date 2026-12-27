@@ -56,6 +56,13 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		end
 	end
 
+	-- A164: until its caster's next base submission, direct attacks cannot be blocked or bounced.
+	local pierce = opts.pierce
+	if not isDerived and attacker.domain then
+		amount += 1
+		pierce = true
+	end
+
 	local function emitAttackTrigger()
 		if not isDerived and opts.sourceId then
 			MatchState.emitAugment(m, "trigger", opts.sourceId, {
@@ -90,7 +97,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		end
 	end
 
-	if not opts.pierce then
+	if not pierce then
 		-- 3) A041 보호막 before A047 절대 방패.
 		if MatchState.hasAugment(target, "A041") then
 			local hasC012 = MatchState.hasCollab(target, "C012")
@@ -199,6 +206,11 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 			amount = math.max(0, amount - 2)
 			MatchState.emitAugment(m, "block", "A136", {seat=targetSeat, text="경비 방어"})
 		end
+		if amount > 0 and MatchState.hasAugment(target, "A162") and (target.roundUses.A162 or 0) < 3 then
+			MatchState.recordUsed(target, "A162")
+			amount = math.floor(amount / 2)
+			MatchState.emitAugment(m, "block", "A162", { seat = targetSeat, text = if amount == 0 then "닿지 않는다!" else "피해 절반" })
+		end
 		-- 6) A049 불굴: hand 1~3 tiles -> ceil(amount / 2).
 		if MatchState.hasAugment(target, "A049") and #target.hand >= 1 and #target.hand <= 3 then
 			amount = math.ceil(amount / 2)
@@ -263,6 +275,33 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 
 	-- 8) Post-hit effects (only if actual >= 1).
 	target.attackedSinceLastTurn = true
+
+	-- A160: soldiers stay for the whole match. A full army does not bank extra progress.
+	if MatchState.hasAugment(attacker, "A160") then
+		local slots = if MatchState.hasCollab(attacker, "C052") then 6 else 3
+		if attacker.soldiers < slots then
+			attacker.soldierAcc += actual
+			local joined = math.min(slots - attacker.soldiers, attacker.soldierAcc // 4)
+			if joined > 0 then
+				attacker.soldiers += joined
+				attacker.soldierAcc = if attacker.soldiers == slots then 0 else attacker.soldierAcc % 4
+				MatchState.emitAugment(m, "effect", "A160", { seat = attackerSeat, text = "그림자 병사 " .. attacker.soldiers .. "명" })
+			end
+		end
+	end
+	-- A171: the hit that fills the gauge can itself become a joker.
+	if MatchState.hasAugment(target, "A171") and not target.roundUses.A171 then
+		target.rage = math.min(5, target.rage + actual)
+		if target.rage == 5 then
+			MatchState.recordUsed(target, "A171")
+			local count = #m.TilePool.jokerizeRandom(m.tiles, target.hand, 2, m.rng)
+			MatchState.emitAugment(m, "joker", "A171", { seat = targetSeat, count = count, text = "분노 폭발! 조커 +" .. count })
+			if MatchState.hasCollab(target, "C053") then
+				target.ki, target.limitBreak = 3, true
+				MatchState.emitAugment(m, "combo", "C053", { seat = targetSeat, text = "기 완전 충전!" })
+			end
+		end
+	end
 
 	if duplicate and target.owned.A148 and not target.roundUses.A148 then
 		MatchState.recordUsed(target,"A148")

@@ -11,6 +11,7 @@ local function require(name)
 	return assert(modules[name], tostring(name))
 end
 local viewport
+local device, safe
 local Enum = setmetatable({}, {
 	__index = function(self, key)
 		local enum = setmetatable({}, {
@@ -38,6 +39,11 @@ function Vector2.new(x, y)
 	return setmetatable({ X = x, Y = y, Magnitude = math.sqrt(x * x + y * y) }, vector)
 end
 Vector2.zero = Vector2.new(0, 0)
+local Rect = {
+	new = function(l, t, r, b)
+		return { Min = Vector2.new(l, t), Max = Vector2.new(r, b) }
+	end,
+}
 local UDim = {
 	new = function(s, o)
 		return { Scale = s, Offset = o }
@@ -253,7 +259,6 @@ function Instance.new(kind)
 		{
 			ClassName = kind,
 			children = {},
-			Name = kind,
 			AbsoluteSize = viewport,
 			AbsolutePosition = Vector2.zero,
 			Size = UDim2.fromOffset(0, 0),
@@ -268,6 +273,9 @@ function Instance.new(kind)
 					self[k] = signal()
 					return self[k]
 				end
+				if k == "Name" then
+					return rawget(self, "ClassName")
+				end
 				return common[k]
 			end,
 			__newindex = function(self, k, value)
@@ -275,6 +283,10 @@ function Instance.new(kind)
 					table.insert(value.children, self)
 				end
 				rawset(self, k, value)
+				if k == "Name" and value == "TopbarProbe" then
+					rawset(self, "AbsolutePosition", Vector2.new(device[8], 0))
+					rawset(self, "AbsoluteSize", Vector2.new(viewport.X - device[8], 58))
+				end
 			end,
 		}
 	)
@@ -298,7 +310,10 @@ local game = {
 		return assert(services[key], key)
 	end,
 }
-local function setSize(w, h)
+local function setSize(spec)
+	device = spec
+	safe = { l = spec[4], t = spec[5], r = spec[6], b = spec[7] }
+	local w, h = spec[2] - safe.l - safe.r, spec[3] - safe.t - safe.b
 	viewport = Vector2.new(w, h)
 	requests = {}
 	events = {}
@@ -312,6 +327,8 @@ local function setSize(w, h)
 				then { 1024, 576 }
 				elseif name == "reactions" then { 640, 640 }
 				elseif name == "inlay" or name == "gilding" then { 384, 384 }
+				elseif name == "chrome" or name == "stage" or name == "letters" then { 1024, 1024 }
+				elseif name == "wordmark" then { 512, 252 }
 				else { 512, 512 }
 			decodedLength = size[1] * size[2] * 4
 			return { Value = table.concat(size, " ") .. " 1" }
@@ -325,7 +342,7 @@ local function setSize(w, h)
 	child = {
 		Parent = script,
 		WaitForChild = function(_, name)
-			return atlas
+			return if name == "Atlas" then atlas else name
 		end,
 	}
 	local remote = Instance.new("RemoteEvent")
@@ -352,7 +369,10 @@ local function setSize(w, h)
 			end,
 		} },
 		GuiService = { ReducedMotionEnabled = false },
-		StarterGui = { SetCoreGuiEnabled = noop },
+		StarterGui = { SetCoreGuiEnabled = function(_, kind, on)
+			services.hidden = services.hidden or {}
+			services.hidden[kind] = not on
+		end },
 		UserInputService = Instance.new("Input"),
 		RunService = Instance.new("Run"),
 		MarketplaceService = {},
@@ -384,7 +404,7 @@ local function setSize(w, h)
 		},
 	}
 	services.UserInputService.GetFocusedTextBox = noop
-	services.UserInputService.TouchEnabled = w == 680 or w == 1200 or w == 1364
+	services.UserInputService.TouchEnabled = device[8] > 0
 	modules.Audio = setmetatable({
 		isBgmEnabled = function()
 			return true
@@ -398,4 +418,4 @@ local function setSize(w, h)
 		end,
 	})
 end
-setSize(1280, 720)
+setSize({ "pc", 1280, 720, 0, 0, 0, 0, 0 })

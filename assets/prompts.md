@@ -1,6 +1,23 @@
 # Midnight artwork
 
-Generated with the built-in image tool. Each source PNG is preserved in `original/`.
+Every source PNG is preserved in `original/`. Seven sheets were generated with the built-in image tool and their prompts follow. The other six are painted by [scripts/art](../scripts/art).
+
+## Painted by code
+
+`LETTERING=<font folder> node scripts/art/build.cjs` repaints these sheets, then `node scripts/atlas.cjs` packs them.
+
+| Sheet | Contents | Script |
+| --- | --- | --- |
+| chrome.png | buttons, panels, seat plates, card frames for the four grades, medals, badges, tags, timer, numerals of the pieces | chrome.cjs |
+| stage.png | slashes, bolts, flames, smoke, the title card band, the trophy | stage.cjs |
+| letters.png | engraved Korean letters for calls and praise | stage.cjs |
+| wordmark.png | RUMMY CHAOS logo | chrome.cjs |
+| legends.png | 17 relics for A159-A172 and C051-C053, icons for music, sound and help | legends.cjs |
+| lounge.png | rooftop.png out of focus under a dim lamplight grade | build.cjs |
+
+Art direction: a card club after dark, 1920s. Ink lacquer, aged brass, green baize, ivory, oxblood and walnut. Satin buttons carry a hairline label frame with bitten corners, as on old playing cards. Type is level and engraved, never outlined or tilted. Looked at for style only: the augment picks of Teamfight Tactics, the card finishes of MARVEL SNAP, and the frames and cut-ins of Yu-Gi-Oh! Master Duel. No image, logo or character of these games is used.
+
+Lettering is set in [Abril Fatface](https://github.com/google/fonts/tree/main/ofl/abrilfatface) (logo and numerals) and [Nanum Myeongjo ExtraBold](https://github.com/google/fonts/tree/main/ofl/nanummyeongjo) (Korean). Both fonts are under the SIL Open Font License 1.1, which allows commercial use. The font files are not part of this repository or the game.
 
 ## rooftop.png
 

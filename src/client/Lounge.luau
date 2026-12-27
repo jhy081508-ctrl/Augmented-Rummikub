@@ -119,17 +119,21 @@ function Lounge.new(send, show, preview)
 			end
 		end
 		local wide = w > 760
-		local lw = if wide then 370 else 270
-		local x = lw + 34
+		-- Phones in portrait stack the big preview above the shelf.
+		local tall = w < 640 and h > w
+		local lw = if tall then w - 44 elseif wide then 370 else 270
+		local x = if tall then 22 else lw + 34
 		local rw = w - x - 22
 		local top = 132
-		local height = h - top - 92
-		local display = box(v, 22, top, lw, height, hex(style.shadow), 17)
+		local height = if tall then 264 else h - top - 92
+		local shelfY = if tall then top + height + 12 else top
+		local shelfH = if tall then h - shelfY - 92 else height
+		local display = box(v, 22, top, lw, height, hex(style.shadow), 8)
 		display.ClipsDescendants = true
 		local tint = hex(style.foil)
 		K.grad(display, hex(style.felt), hex(style.shadow), 60)
-		K.stroke(display, tint, 1.5, 0.22)
-		local band = math.min(height * 0.56, 240)
+		K.rim(box(v, 22, top, lw, height, nil), lw, height, tint)
+		local band = if tall then 136 else math.min(height * 0.56, 240)
 		if slot == "felt" then
 			Art.corners(display, style, lw, height)
 		end
@@ -158,17 +162,17 @@ function Lounge.new(send, show, preview)
 				tile.Rotation = (i - 2) * 10
 			end
 		end
-		text(display, 8, band + 8, lw - 16, 34, name, 23, c.white, "center", "display")
-		text(display, 6, band + 44, lw - 12, 26, packName .. "  /  " .. W.labels[slot], 14, tint, "center")
+		text(display, 8, band + 6, lw - 16, 32, name, 23, c.white, "center", "display")
+		text(display, 6, band + 38, lw - 12, 24, packName .. "  /  " .. W.labels[slot], 14, tint, "center")
 		local description = if pack == "house"
 			then "모두에게 열려 있는 기본 컬렉션"
 			else "타일 · 테이블 · 프로필 각 3종\n이모티콘 2종  " .. packItems(pack)
-		text(display, 8, band + 75, lw - 16, 50, description, 13, c.sub, "center", "regular", true)
+		text(display, 8, band + 66, lw - 16, 50, description, 14, c.sub, "center", "regular", true)
 		local entries = if stickers then W.emotes else W.styles
-		local cols = if wide then 4 else 3
+		local cols = if wide or tall then 4 else 3
 		local step = math.floor((rw - 9) / cols)
 		local rowH = math.min(129, step + 10)
-		local area = K.scroll(v, x, top, rw, height, math.ceil(#entries / cols) * rowH + 10, scroll, "boutique" .. slot)
+		local area = K.scroll(v, x, shelfY, rw, shelfH, math.ceil(#entries / cols) * rowH + 10, scroll, "boutique" .. slot)
 		for i, item in ipairs(entries) do
 			local focus = if stickers then chosen == i else styleIndex == i
 			local isOwned = profile.owned[item.pack]
@@ -187,7 +191,7 @@ function Lounge.new(send, show, preview)
 					end
 					show("closet")
 				end,
-				12
+				7
 			)
 			card.Name = "Preview " .. (if stickers then tostring(i) else item.id)
 			card.BackgroundColor3 = if stickers then c.tile else hex(item.shadow)
@@ -195,7 +199,8 @@ function Lounge.new(send, show, preview)
 			if not stickers then
 				K.grad(card, hex(item.felt), hex(item.shadow), 75)
 			end
-			K.stroke(card, if focus then c.accent else c.edge, if focus then 2.2 else 1, if focus then 0 else 0.6)
+			K.rim(card, step - 8, rowH - 9, if focus then c.accent else hex(item.foil or "B7A98A"):Lerp(c.edge, 0.4), if focus then 0 else 0.15)
+			if focus then K.halo(card, step - 8, rowH - 9, c.accent) end
 			local size = math.min(step - 42, rowH - 49)
 			local cx = (step - 8) / 2
 			if stickers then
@@ -209,7 +214,7 @@ function Lounge.new(send, show, preview)
 				Art.inlay(card, item, 0, 0, step - 8, rowH - 9, 0.60)
 				K.motif(card, item, cx, 7 + size / 2, size * 0.7, hex(item.foil), 0.12)
 			end
-			text(card, 3, rowH - 39, step - 14, 25, item.name, 13, if focus then c.accent else c.white, "center")
+			K.fit(text(card, 3, rowH - 36, step - 14, 25, item.name, 15, if focus then c.accent else c.white, "center"), 9)
 			if equipped or not isOwned then
 				K.pill(
 					card,
@@ -230,6 +235,10 @@ function Lounge.new(send, show, preview)
 				then "현재 서버에서 사용"
 				else "보유 중 · 외형만 변경")
 			else "패스 사전 체험 · 게임 능력 변화 없음"
+		if tall then
+			-- The status sits beside the action, not across the full width.
+			x, rw, lw = 190, w - 212, 154
+		end
 		text(v, 22, h - 79, lw + 6, 60, message, 14, c.sub, "left", "regular", true)
 		local pass = profile.passes[pack]
 		if profile.busy then
@@ -305,7 +314,7 @@ function Lounge.new(send, show, preview)
 		field.Font = Enum.Font.GothamMedium
 		field.ClearTextOnFocus = false
 		field.Text = query
-		K.stroke(field, c.edge, 1, 0.2)
+		K.rim(field, width - 68, 37, c.edge)
 		local function search()
 			query = string.upper(string.match(field.Text, "^%s*(.-)%s*$") or "")
 			page = 1
@@ -366,7 +375,7 @@ function Lounge.new(send, show, preview)
 			end
 			local active = table.find(labIds, item.id)
 			local accent = K.grades[item.tier + (if combos then 1 else 0)]
-			local row = box(v, 20, 122 + (i - 1) * rowH, w - 40, rowH - 6, if active then c.active else c.tile, 10)
+			local row = K.well(v, 20, 122 + (i - 1) * rowH, w - 40, rowH - 6, if active then c.accent else nil)
 			local d = math.min(56, rowH - 18)
 			K.emblem(row, 8, (rowH - d - 6) / 2, d, item, accent)
 			text(row, 74, 6, 164, 26, item.name, 16, accent)
@@ -395,7 +404,7 @@ function Lounge.new(send, show, preview)
 				true
 			)
 			if combos then
-				btn(row, w - 202, rowH / 2 - 21, 70, 38, "연출", "rune", function()
+				btn(row, w - 202, rowH / 2 - 21, 70, 38, "연출", "secondary", function()
 					preview(item)
 				end, 13)
 			end
@@ -506,14 +515,16 @@ function Lounge.new(send, show, preview)
 
 	local lastSent = -math.huge
 	function api.emotes(v, w, h, s)
-		local step = math.min(math.floor((h - 158) / 4), math.floor((w - 40) / 4))
-		local ox = (w - step * 4) / 2
+		local cols = if w > h * 1.3 then 8 else 4
+		local step = math.min(math.floor((h - 158) / (16 / cols)), math.floor((w - 40) / cols))
+		local ox = (w - step * cols) / 2
+		local oy = 80 + math.max(0, h - 158 - step * 16 / cols) / 2
 		for i, item in ipairs(W.emotes) do
 			local allowed = s.profile.owned[item.pack]
 			local card = K.hit(
 				v,
-				ox + ((i - 1) % 4) * step + 4,
-				80 + math.floor((i - 1) / 4) * step,
+				ox + ((i - 1) % cols) * step + 4,
+				oy + math.floor((i - 1) / cols) * step,
 				step - 8,
 				step - 8,
 				function()
@@ -532,8 +543,10 @@ function Lounge.new(send, show, preview)
 				end,
 				12
 			)
-			card.BackgroundTransparency = 0
-			card.BackgroundColor3 = if allowed then c.tile else c.deep
+			if not K.dress(card, "chip", step - 8, step - 8, 1, if allowed then hex("B4BAC4") else hex("6C7079")) then
+				card.BackgroundTransparency = 0
+				card.BackgroundColor3 = if allowed then c.tile else c.deep
+			end
 			local d = step - 40
 			K.sticker(card, i, (step - 8 - d) / 2, 3, d)
 			text(
@@ -548,12 +561,12 @@ function Lounge.new(send, show, preview)
 				"center"
 			)
 		end
-		btn(v, 22, h - 65, 161, 43, if muted then "표현 다시 보기" else "표현 숨기기", "quiet", function()
+		btn(v, 22, h - 68, 161, 50, if muted then "표현 다시 보기" else "표현 숨기기", "quiet", function()
 			muted = not muted
 			show("emotes")
 		end, 14)
-		text(v, 185, h - 65, w - 371, 43, "3초에 한 번 전송", 14, c.dim, "center")
-		btn(v, w - 180, h - 65, 158, 43, "컬렉션", "primary", function()
+		text(v, 185, h - 65, w - 371, 43, "3초에 한 번", 15, c.sub, "center")
+		btn(v, w - 180, h - 68, 158, 50, "꾸미기", "primary", function()
 			slot = "emote"
 			show("closet")
 		end, 15)
@@ -568,8 +581,10 @@ function Lounge.new(send, show, preview)
 		end
 		local d = if reduced then 60 else 88
 		local badge = box(layer, rect.x + rect.w - d - 6, rect.y + 15, d, d, c.deep, d / 2)
-		badge.BackgroundTransparency = 0.1
-		K.stroke(badge, c.accent, 1.5, 0.12)
+		if not K.dress(badge, "medal", d, d, 5) then
+			badge.BackgroundTransparency = 0.1
+			K.stroke(badge, c.accent, 1.5, 0.12)
+		end
 		K.sticker(badge, id, 1, 1, d - 2)
 		bubbles[seat] = badge
 		if not reduced then

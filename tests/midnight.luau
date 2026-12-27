@@ -287,9 +287,174 @@ do
 end
 print("PASS vault prices and reset, 21 jackpot, seven-tile bridge and toll, egg growth, low ranks")
 
+-- Awakened collection: match growth, rack reversal, charge-ups, traps and their recipes.
+local function board(m, p, spec)
+	normalHand(m, p)
+	return meld(m, p, spec)
+end
+local function nextTurn(m)
+	while m.active ~= 1 do pass(m, m.players[m.active]) end
+end
+local RUN3 = { { 1, 3 }, { 2, 3 }, { 3, 3 } }
+do
+	local m, p, q = fresh({ "A159" })
+	p.hunterXp = 5
+	local before = #q.hand
+	board(m, p, RUN3)
+	assert(p.hunterXp == 8 and p.pendingFreeConvert == 1 and #q.hand == before + 1)
+	assert(string.find(m:view(2).players[1].notes.A159, "Lv.2 8/14", 1, true))
+	m:settle(2, 2)
+	assert(p.hunterXp == 8 and p.soldiers == 0)
+end
+do
+	local m, p, q = fresh({ "A159" }, {}, 3)
+	p.hunterXp = 36
+	local r = m.players[3]
+	local a, b = #q.hand, #r.hand
+	board(m, p, RUN3)
+	assert(#q.hand == a + 3 and #r.hand == b + 3)
+end
+do
+	local m, p, q = fresh({ "A160" })
+	Attack.resolve(m, 1, 2, 5, { sourceId = "A005", unbound = true })
+	assert(p.soldiers == 1 and p.soldierAcc == 1)
+	Attack.resolve(m, 1, 2, 12, { sourceId = "A005", unbound = true })
+	assert(p.soldiers == 3 and p.soldierAcc == 0)
+	State.resetCycleCounters(m)
+	local before = #q.hand
+	board(m, p, RUN3)
+	assert(#q.hand == before + 3 and p.roundUses.A160 == 1 and p.soldiers == 3)
+end
+do
+	local m, p, q = fresh({ "A159", "A160" })
+	Attack.resolve(m, 1, 2, 25, { sourceId = "A005", unbound = true })
+	assert(p.soldiers == 6)
+	local before = #q.hand
+	board(m, p, { { 2, 3 }, { 2, 4 }, { 2, 1 } })
+	assert(#q.hand > before and p.roundUses.A160 == 1 and contains(m, "C052", "attack"))
+end
+do
+	local m, p, q = fresh({ "A161" })
+	normalHand(m, q)
+	local before = {}
+	for _, id in ipairs(q.hand) do before[id] = m.tiles[id].n end
+	send(m, 1, use("A161", { target = 2 }))
+	local flipped = 0
+	for _, id in ipairs(q.hand) do
+		if m.tiles[id].n ~= before[id] then
+			assert(m.tiles[id].n == 14 - before[id])
+			flipped += 1
+		end
+	end
+	assert(flipped == 4 and p.pendingReturn == 2)
+end
+do
+	local m, _, q = fresh({}, { "A162" })
+	assert(Attack.resolve(m, 1, 2, 1, {}) == 0)
+	State.resetCycleCounters(m)
+	assert(Attack.resolve(m, 1, 2, 5, {}) == 2 and q.roundUses.A162 == 2)
+end
+do
+	local m, p, q = fresh({ "A163" }, { "A047", "A043" })
+	local before, own = #q.hand, #p.hand
+	normalHand(m, p)
+	local ids = {}
+	for i, v in ipairs({ { 4, 1 }, { 4, 2 }, { 4, 3 }, { 9, 1 }, { 9, 2 }, { 9, 4 } }) do ids[i] = set(m, p, i, v[1], v[2]) end
+	send(m, 1, { op = "play", board = { { ids = { ids[1], ids[2], ids[3] } }, { ids = { ids[4], ids[5], ids[6] } } } })
+	assert(#q.hand == before + 6 and #p.hand == own - 6)
+end
+do
+	local m, p, q = fresh({ "A161", "A162", "A163" }, {}, 3)
+	local r = m.players[3]
+	send(m, 1, use("A161", { target = 2 }))
+	normalHand(m, p)
+	local a, b = #q.hand, #r.hand
+	local ids = {}
+	for i, v in ipairs({ { 4, 1 }, { 4, 2 }, { 4, 3 }, { 9, 1 }, { 9, 2 }, { 9, 4 } }) do ids[i] = set(m, p, i, v[1], v[2]) end
+	send(m, 1, { op = "play", board = { { ids = { ids[1], ids[2], ids[3] } }, { ids = { ids[4], ids[5], ids[6] } } } })
+	assert(#q.hand == a + 8 and #r.hand == b + 8)
+end
+do
+	local m, p, q = fresh({ "A164", "A003" }, { "A047" })
+	send(m, 1, use("A164"))
+	local before = #q.hand
+	board(m, p, RUN3)
+	assert(#q.hand == before + 3 and not q.roundUses.A047 and not p.domain)
+end
+do
+	local m, p, q = fresh({ "A165" })
+	for i = 1, #q.hand do set(m, q, i, 1, 1) end
+	local a, b = set(m, q, 1, 5, 2), set(m, q, 2, 6, 2)
+	send(m, 1, use("A165", { target = 2 }))
+	assert(m.tiles[a].c ~= m.tiles[b].c and m.tiles[a].n == 5 and m.tiles[b].n == 6)
+end
+do
+	local m, p, q = fresh({ "A166" })
+	local id = set(m, p, 1, 5, 1)
+	send(m, 1, use("A166", { tile = id, target = 2 }))
+	assert(m:view(1).players[1].notes.A166 == "5번" and m:view(2).players[1].notes.A166 == nil)
+	for _, e in ipairs(m:view(2).events) do assert(e.source ~= "A166" or not string.find(e.text, "5")) end
+	pass(m, p)
+	local before = #q.hand
+	board(m, q, { { 5, 1 }, { 5, 2 }, { 5, 3 } })
+	assert(#q.hand == before - 3 + 4 and not p.noteNumber)
+end
+do
+	local m, p, q = fresh({ "A167", "A171" })
+	pass(m, p)
+	assert(p.ki == 1)
+	Attack.resolve(m, 2, 1, 5, { unbound = true })
+	assert(p.ki == 3 and p.limitBreak and p.roundUses.A171 == 1 and jokers(m, p.hand) >= 2)
+	nextTurn(m)
+	State.resetCycleCounters(m)
+	local before = #q.hand
+	board(m, p, RUN3)
+	assert(#q.hand == before + 6 and p.ki == 0 and not p.limitBreak)
+end
+do
+	local m, p, q = fresh({ "A168" })
+	board(m, p, RUN3)
+	nextTurn(m)
+	local before = #q.hand
+	board(m, p, RUN3)
+	assert(#q.hand == before + 2 and p.dance == 2)
+	nextTurn(m)
+	pass(m, p)
+	assert(p.dance == 0)
+end
+do
+	local m, p, q = fresh({ "A169" })
+	local before = #q.hand
+	board(m, p, { { 1, 3 }, { 2, 3 }, { 3, 3 }, { 4, 3 }, { 5, 3 } })
+	assert(#q.hand == before + 3)
+end
+do
+	local m, p, q = fresh({ "A170" })
+	board(m, p, RUN3)
+	assert(p.boredom == 0)
+	nextTurn(m)
+	p.boredom = 3
+	local before = #q.hand
+	normalHand(m, p)
+	local id = set(m, p, 1, 4, 3)
+	local grown = Rules.copyBoard(m.board)
+	table.insert(grown[1].ids, id)
+	send(m, 1, { op = "play", board = grown })
+	assert(#q.hand == before + 6 and p.roundUses.A170 == 1)
+end
+do
+	local m, p = fresh({ "A172" })
+	for i = 1, #p.hand do set(m, p, i, 13, 4) end
+	local a, b = set(m, p, 1, 5, 1), set(m, p, 2, 9, 1)
+	set(m, p, 3, 5, 2)
+	send(m, 1, use("A172", { tiles = { a, b } }))
+	assert(m.tiles[b].n == 5 and m.tiles[b].c >= 3 and m.tiles[a].c == 1)
+end
+print("PASS awakened growth, reversal, traps, charge-ups and three recipes")
+
 -- Every catalogue entry can be equipped on its own in a private lab. Exercise each
 -- manual command, its prerequisites, resolution and the no-replay guarantee.
-assert(#C.items == 158 and #C.combos == 29)
+assert(#C.items == 172 and #C.combos == 32)
 local manual, seen = 0, {}
 for index, def in ipairs(C.items) do
 	local id = def.id
@@ -437,7 +602,7 @@ do
 	send(m, 1, use("A114"))
 	assert(p.pendingHalfConvert == 1 and not p.stolen and next(q.roundUses) == nil)
 end
-for _, id in ipairs({ "A055", "A108", "A113", "A114", "A115", "A116", "A118" }) do
+for _, id in ipairs({ "A055", "A108", "A113", "A114", "A115", "A116", "A118", "A161", "A165" }) do
 	local m, p, q = fresh({ id }, { "A117", "A001" })
 	local before = table.concat(q.hand, ",")
 	local v = set(m, p, 1, 3, 1)

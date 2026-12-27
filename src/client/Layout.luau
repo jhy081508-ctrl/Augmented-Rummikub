@@ -1,27 +1,47 @@
--- Logical sizes use the player's safe area. Landscape opens a side rail, portrait stacks it.
+-- Logical sizes use the player's safe area.
+-- Phones get a small canvas, so a 16-unit label is still legible on glass.
 local Layout = {}
 
-function Layout.screen(w, h, touch)
+-- corner: the physical size taken by the one system button at the top left.
+-- Nothing of ours is drawn there. The rest of that row belongs to the game.
+function Layout.screen(w, h, touch, corner)
 	w, h = math.max(w, 1), math.max(h, 1)
 	local ratio = w / h
 	local portrait = ratio < 1.06
+	if touch then
+		local phone = math.min(w, h) < 600
+		local scale = if portrait
+			then math.min(w / (if phone then 560 else 760), h / 900)
+			else math.min(h / (if phone then 520 else 760), w / 900)
+		local W, H = math.round(w / scale), math.round(h / scale)
+		local cw = if corner then corner.w / scale else 0
+		local ch = if corner then corner.h / scale else 0
+		return {
+			w = W,
+			h = H,
+			portrait = portrait,
+			compact = not portrait and H < 640,
+			scale = scale,
+			pad = 10,
+			corner = math.ceil(math.clamp(cw, 0, W * 0.42)),
+			row = math.ceil(math.clamp(ch * 0.9, 64, 92)),
+		}
+	end
 	local narrow = ratio > 1.94
 	local W = if portrait then 680 elseif narrow then 1200 else 1280
 	local H = if portrait
 		then math.clamp(math.round(W / ratio), 960, 1430)
 		elseif narrow then 604
 		else math.clamp(math.round(W / ratio), 670, 900)
-	local scale = math.min(w / W, h / H)
-	if touch then
-		W, H = math.round(w / scale), math.round(h / scale)
-	end
 	return {
 		w = W,
 		h = H,
 		portrait = portrait,
 		compact = narrow,
-		scale = scale,
-		pad = if touch then 10 elseif portrait then 16 else 24,
+		scale = math.min(w / W, h / H),
+		pad = if portrait then 16 else 24,
+		corner = 0,
+		row = 72,
 	}
 end
 
@@ -29,9 +49,12 @@ local function groupIds(group)
 	return if type(group) == "table" and group.ids then group.ids else group
 end
 
+-- Grip 32, attach key 44 and the gaps around them.
+Layout.touchPadding = 88
+
 -- Pack complete melds left to right. A 13-tile run never crosses a line.
 function Layout.pack(groups, width, preferred, touch)
-	local padding = if touch then 112 else 62
+	local padding = if touch then Layout.touchPadding else 62
 	local x, y, rowHeight = 0, 0, 0
 	local result = {}
 	for index, group in ipairs(groups) do
@@ -251,22 +274,23 @@ function Layout.cardMetrics(w, h, portrait, hasSyn)
 			desc = { x = tx, y = descY, w = w - tx - 22, h = descH },
 			syn = { x = 16, y = synY, w = btnX - 26, h = synH },
 			btn = { x = btnX, y = synY + (synH - btnH) * 0.5, w = btnW, h = btnH },
-			descFontSize = if descH < 75 then 14 elseif descH < 97 then 16 else 18,
-			synFontSize = if extra then 14 elseif big then 13 else 12,
+			descFontSize = if descH < 75 then 16 else 19,
+			synFontSize = if big then 15 else 14,
 		}
 	end
 
-	local compactHead = h < 360
+	local compactHead = h < 400
 	local btnH = if h < 310 then 38 elseif h >= 450 then 50 else 44
 	local btnY = h - btnH - 12
 	local icon, title, cond, headEnd
 	if compactHead then
-		local d = if h < 280 then 44 else 56
+		local d = if h < 280 then 44 elseif h < 320 then 56 else 84
 		icon = { x = 17, y = 40, w = d, h = d }
 		local tx = icon.x + d + 16
 		local tw = w - tx - 14
-		title = { x = tx, y = icon.y, w = tw, h = 25 }
-		cond = { x = tx, y = icon.y + 25, w = tw, h = 20 }
+		local drop = (d - 48) / 2
+		title = { x = tx, y = icon.y + drop, w = tw, h = 28 }
+		cond = { x = tx, y = icon.y + drop + 28, w = tw, h = 20 }
 		headEnd = math.max(icon.y + d, cond.y + 20) + 3
 	else
 		local d = math.clamp(math.floor(0.43 * (h - 206)), 66, 152)
@@ -288,13 +312,13 @@ function Layout.cardMetrics(w, h, portrait, hasSyn)
 		pillY = 12,
 		icon = icon,
 		title = title,
-		titleSize = if compactHead then 17 elseif h >= 440 then 26 else 21,
+		titleSize = if compactHead then (if h >= 320 then 24 else 18) elseif h >= 440 then 26 else 21,
 		cond = cond,
 		desc = { x = 18, y = bodyStart, w = w - 36, h = descH },
 		syn = { x = 14, y = synY, w = w - 28, h = synH },
 		btn = { x = 14, y = btnY, w = w - 28, h = btnH },
-		descFontSize = if descH < 60 then 11 elseif descH < 75 then 13 elseif h >= 440 then 16 else 14,
-		synFontSize = if synH < 66 then 11 elseif synH < 84 then 12 else 13,
+		descFontSize = if descH < 60 then 14 elseif descH < 75 then 16 else 18,
+		synFontSize = if synH < 66 then 13 else 14,
 	}
 end
 

@@ -31,6 +31,15 @@ local function newPlayer(seat, startingGold)
 		vaultStage = 0,
 		wasLastPrevRound = false,
 		matchCounts = {},
+		hunterXp = 0,
+		soldiers = 0,
+		soldierAcc = 0,
+		ki = 0,
+		dance = 0,
+		boredom = 0,
+		rage = 0,
+		domain = false,
+		limitBreak = false,
 		spentGoldTotal = 0,
 		futureInvestRounds = nil,
 		lateBloomerRounds = nil,
@@ -427,6 +436,9 @@ function MatchState.resetPlayerRound(p)
 	p.returnStamp = false
 	p.missStreak = 0
 	p.sevens = 0
+	p.ki, p.dance, p.boredom, p.rage = 0, 0, 0, 0
+	p.domain, p.limitBreak = false, false
+	p.noteNumber, p.noteTarget = nil, nil
 	p.roundUses = {}
 	p.eggNumber, p.eggGold = nil, 0
 	p.vaultUsed = false

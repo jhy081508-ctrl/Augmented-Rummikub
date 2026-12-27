@@ -22,18 +22,22 @@ local function sequence(seq)
 	end
 	return table.concat(parts, ",")
 end
+local cornerFree
 local function capture(name)
 	local count = 0
 	if dump then
-		print("FRAME", name .. "_" .. w .. "x" .. h, W, H)
+		-- Paint the full glass: the page sits inside the device insets.
+		print("FRAME", name .. "_" .. device[1], device[2] / scale.Scale, device[3] / scale.Scale, safe.l / scale.Scale, safe.t / scale.Scale, scale.Scale, device[8])
 	end
-	local function draw(node, depth)
+	local drawW, drawH = W, H
+	local function draw(node, depth, fw, fh)
+		fw, fh = fw or drawW, fh or drawH
 		if not node.Visible or not node:IsA("GuiObject") then
 			return
 		end
 		count += 1
 		local at, size = node.Position, node.Size
-		local ww, hh = size.X.Offset + W*size.X.Scale, size.Y.Offset + H*size.Y.Scale
+		local ww, hh = size.X.Offset + fw*size.X.Scale, size.Y.Offset + fh*size.Y.Scale
 		assert(ww >= 0 and hh >= 0, name .. " negative UI size " .. node.Name .. " " .. ww .. "x" .. hh)
 		assert(node.Text ~= "추천 조합" or (s.hints and myTurn()), "hint button requires opt-in")
 		if dump then
@@ -45,8 +49,8 @@ local function capture(name)
 				"F",
 				depth,
 				node.Name,
-				at.X.Offset,
-				at.Y.Offset,
+				at.X.Offset + fw * at.X.Scale,
+				at.Y.Offset + fh * at.Y.Scale,
 				ww,
 				hh,
 				node.Rotation or 0,
@@ -74,7 +78,18 @@ local function capture(name)
 				grad.Offset and grad.Offset.Y or 0,
 				(node:FindFirstChildOfClass("UIScale") or {}).Scale or 1,
 				node.AnchorPoint and node.AnchorPoint.X or 0,
-				node.AnchorPoint and node.AnchorPoint.Y or 0
+				node.AnchorPoint and node.AnchorPoint.Y or 0,
+				stroke.ApplyStrokeMode or "",
+				node.TextScaled or false,
+				node:FindFirstChildOfClass("UITextSizeConstraint") and node:FindFirstChildOfClass("UITextSizeConstraint").MinTextSize or 0,
+				node.TextTransparency or 0,
+				node.ImageRectOffset and node.ImageRectOffset.X or "",
+				node.ImageRectOffset and node.ImageRectOffset.Y or "",
+				node.ImageRectSize and node.ImageRectSize.X or "",
+				node.ImageRectSize and node.ImageRectSize.Y or "",
+				node.SliceCenter and table.concat({ node.SliceCenter.Min.X, node.SliceCenter.Min.Y, node.SliceCenter.Max.X, node.SliceCenter.Max.Y }, ",") or "",
+				node.SliceScale or 1,
+				colorText(node.ImageColor3)
 			)
 		end
 		local children = node:GetChildren()
@@ -88,10 +103,13 @@ local function capture(name)
 			return a.ZIndex < b.ZIndex
 		end)
 		for _, kid in ipairs(children) do
-			draw(kid, depth + 1)
+			draw(kid, depth + 1, ww, hh)
 		end
 	end
-	if panorama then draw(panorama,0) end
+	if panorama then
+		draw(panorama, 0, device[2] / scale.Scale, device[3] / scale.Scale)
+	end
+	if dump then print("SAFE") end
 	for _, n in ipairs(root:GetChildren()) do
 		if n ~= vfxLayer then
 			draw(n, 0)
@@ -99,6 +117,7 @@ local function capture(name)
 	end
 	draw(vfxLayer, 0)
 	assert(count > 40, name)
+	if cornerFree and not dump then cornerFree(name) end
 end
 
 local function click(parent, label)
@@ -136,7 +155,34 @@ local function update(snapshot, session)
 	remote.OnClientEvent.fn(snapshot)
 end
 assert(requests[1].op == "hello")
-assert(W == w and H == h, "bad safe area")
+assert(math.abs(W * scale.Scale - viewport.X) < 1.5 or not touch, "page must fill the width")
+assert(math.abs(H * scale.Scale - viewport.Y) < 1.5 or not touch, "page must fill the height")
+assert(panorama == nil or panorama.Size.X.Scale == 1)
+if touch then
+	assert(gui.ScreenInsets == Enum.ScreenInsets.DeviceSafeInsets and underlay.ScreenInsets == Enum.ScreenInsets.None)
+	assert(services.hidden[Enum.CoreGuiType.All] and services.hidden[Enum.CoreGuiType.Chat])
+end
+-- Nothing visible of ours may sit under the one button Roblox keeps.
+-- "Backdrop" holds only soft light behind the page, like the sky itself.
+cornerFree = function(name)
+	if not touch then return end
+	local limitX, limitY = device[8] / scale.Scale, 51 / scale.Scale
+	local function walk(node, ox, oy, depth)
+		for _, kid in ipairs(node:GetChildren()) do
+			if kid:IsA("GuiObject") and kid.Visible and kid ~= vfxLayer and kid.Name ~= "Backdrop" then
+				local at, size = kid.Position, kid.Size
+				local x, y = ox + at.X.Offset, oy + at.Y.Offset
+				local full = size.X.Offset >= W and size.Y.Offset >= H
+				if not full and size.X.Offset > 0 and size.X.Scale == 0 and kid.AnchorPoint == nil then
+					assert(kid.Name == "Shade" or x >= limitX - 1 or y >= limitY - 1, name .. " covers the system corner: " .. kid.Name .. " " .. x .. "," .. y)
+				elseif full then
+					walk(kid, x, y, depth + 1)
+				end
+			end
+		end
+	end
+	walk(root, 0, 0, 0)
+end
 update({phase="lobby",players={},seat=0,count=0,rooms={{id=7,host="루나",count=2,hints=false,playing=false}}})
 capture("lobby")
 click(page,"추천 조합  끔")
@@ -144,7 +190,7 @@ click(page,"방 만들기")
 assert(requests[#requests].op=="roomCreate" and requests[#requests].hints)
 update(lobbyState)
 capture("room")
-click(page, "컬렉션")
+click(page, "꾸미기")
 capture("closet")
 choose("quasar")
 capture("purple")
@@ -163,6 +209,9 @@ for _, label in ipairs({ "프로필", "테이블", "타일", "이모티콘" }) d
 	end
 end
 show(nil)
+-- The match is shown in the clothes every player starts with.
+profile.wear.tile, profile.wear.felt, profile.wear.aura = "ivory", "ivory", "ivory"
+update(lobbyState)
 click(page, "감정 표현")
 capture("stickers")
 reactions.OnClientEvent.fn(s.session, 1, 3)
@@ -201,6 +250,12 @@ click(popup, "봇과 연습 시작")
 assert(requests[#requests].op == "labStart")
 local practice = TestLab.new(TestEngine, C, requests[#requests].ids, 4242, 0)
 assert(practice and practice.match.players[1].combos.C001)
+do
+	-- One tap play joins the fullest open room and never a running match.
+	update({phase="lobby",players={},seat=0,count=0,rooms={{id=3,host="A",count=4,playing=false},{id=5,host="B",count=2,playing=true},{id=8,host="C",count=1,playing=false},{id=9,host="D",count=3,playing=false}}})
+	click(page,"바로 플레이")
+	assert(requests[#requests].op=="roomJoin" and requests[#requests].id==9)
+end
 local match = TestEngine.new(16, 0, 4)
 local function snapshot()
 	local state = match:view(1)
@@ -275,20 +330,23 @@ do
 end
 if touch then
 	assert(gui.Parent.ScreenOrientation == "Sensor" and services.GuiService.TouchControlsEnabled == false)
-	assert(hud and hud.Parent.ScreenInsets == Enum.ScreenInsets.TopbarSafeInsets and scoreRects[1].y==6)
-	hud.AbsoluteSize = Vector2.new(if port then 162 else 510,58)
-	phoneControls()
+	assert(probe and probe.Parent.ScreenInsets == Enum.ScreenInsets.TopbarSafeInsets)
+	for i = 1, 4 do assert(scoreRects[i] and scoreRects[i].w > 0) end
 	assert(timer.AbsoluteSize and barWidth>0)
-	click(hud,"표현")
+	click(page,"표현")
 	assert(modal=="emotes")
 	show(nil)
-	click(hud, "메뉴")
+	click(page, "메뉴")
 	assert(modal == "mobileMenu")
+	capture("menu")
 	show(nil)
-	click(page, "확대")
-	assert(boardFocus)
-	click(page, "원래대로")
-	assert(not boardFocus)
+	if port then
+		click(page, "확대")
+		assert(boardFocus)
+		capture("focus")
+		click(page, "원래대로")
+		assert(not boardFocus)
+	end
 end
 show("settings")
 capture("settings")
@@ -330,7 +388,17 @@ for _, id in ipairs(selectedIds) do
 end
 move(0)
 assert(currentCheck.valid and currentCheck.count == 3)
+vfxLayer:ClearAllChildren()
 capture("meld")
+if touch then
+	-- Drawing with a finished meld on the table asks once before it ends the turn.
+	local before = #requests
+	click(page, "패 먹기")
+	assert(#requests == before and eatArmed)
+	click(page, "진짜 먹기?")
+	assert(requests[#requests].op == "draw" and not eatArmed)
+	refresh()
+end
 for _,cid in ipairs({"C047","C048","C049","C050"}) do
 	local recipe=C.comboById[cid]
 	Vfx.finale(vfxLayer,W,H,{kind="combo",isCollab=true,source=cid,text=recipe.summary},recipe,"루나",false,C)
@@ -359,6 +427,8 @@ if touch then
 	tap("Tile " .. selectedIds[1])
 	assert(selected[selectedIds[1]])
 	findButton("Place on felt").Activated.fn()
+	vfxLayer:ClearAllChildren()
+	capture("select")
 	assert(#draft == 1 and #draft[1].ids == 1)
 	tap("Tile " .. selectedIds[2])
 	tap("Tile " .. selectedIds[3])
@@ -443,6 +513,117 @@ for _, g in ipairs(draft) do
 	assert(not table.find(g.ids or g, removed))
 end
 clearDraft()
+do
+	-- A late round: twelve melds on the table and twenty-one tiles in hand.
+	local state = match:view(1)
+	local id = 9000
+	local function add(n, color)
+		id += 1
+		table.insert(state.visible, { id = id, n = n, c = color })
+		return id
+	end
+	state.board, state.hand = {}, {}
+	for g = 1, 12 do
+		local ids = {}
+		for j = 1, (if g % 4 == 0 then 6 elseif g % 3 == 0 then 4 else 3) do
+			table.insert(ids, if g % 2 == 0 then add(j + g % 5, g % 4 + 1) else add(g, j % 4 + 1))
+		end
+		table.insert(state.board, { ids = ids })
+	end
+	for i = 1, 21 do table.insert(state.hand, add(i % 13 + 1, i % 4 + 1)) end
+	state.players[1].count = 21
+	state.players[2].count = 2
+	update(state, 2)
+	vfxLayer:ClearAllChildren()
+	assert(#groupRects == 12)
+	toggle(state.hand[1])
+	toggle(state.hand[2])
+	toggle(state.board[1].ids[1])
+	capture("busy")
+	clearDraft()
+	if effects then
+		-- Stills from the middle of every effect, to look at them side by side.
+		refresh()
+		local original = events
+		local function still(name, times, fn)
+			vfxLayer:ClearAllChildren()
+			events, tracks, motionTime, recording = {}, {}, 0, true
+			fn()
+			for _, at in ipairs(times) do
+				sample(at)
+				capture("fx-" .. name .. string.format("-%03d", at * 100))
+			end
+			sample(4)
+			assert(#vfxLayer:GetChildren() == 0, "stale effect " .. name)
+			recording = false
+		end
+		local function event(id, kind, extra)
+			local card = C.byId[id] or C.comboById[id]
+			local ev = { source = id, name = card and card.name, tier = card and (if C.byId[id] then card.tier else card.tier + 1), kind = kind, seat = 1, isCollab = C.comboById[id] ~= nil, text = "표적에게 6장 공격!" }
+			for k, v in pairs(extra or {}) do ev[k] = v end
+			return ev
+		end
+		for _, item in ipairs({
+			{ "A003", "attack", { from = 1, seat = 3, amount = 4 } },
+			{ "A041", "block", { seat = 1 } },
+			{ "A043", "reflect", { seat = 1, to = 2, amount = 3 } },
+			{ "A024", "gold", { seat = 1, amount = 12 } },
+			{ "A013", "joker", { seat = 1, count = 1 } },
+			{ "A053", "extra", { seat = 1 } },
+			{ "A083", "rulebreak", { seat = 1 } },
+			{ "A063", "luck", { seat = 1 } },
+			{ "A159", "attack", { from = 1, seat = 2, amount = 3 } },
+			{ "A160", "attack", { from = 1, seat = 3, amount = 3 } },
+			{ "A161", "theft", { seat = 1, to = 2 } },
+			{ "A162", "block", { seat = 1 } },
+			{ "A163", "attack", { from = 1, seat = 4, amount = 6 } },
+			{ "A164", "effect", { seat = 1 } },
+			{ "A165", "theft", { seat = 1, to = 3 } },
+			{ "A166", "luck", { seat = 1, to = 2 } },
+			{ "A167", "attack", { from = 1, seat = 4, amount = 6 } },
+			{ "A168", "attack", { from = 1, seat = 3, amount = 3 } },
+			{ "A169", "attack", { from = 1, seat = 4, amount = 5 } },
+			{ "A170", "attack", { from = 1, seat = 3, amount = 6 } },
+			{ "A171", "joker", { seat = 1, count = 2 } },
+			{ "A172", "convert", { seat = 1 } },
+		}) do
+			still(item[1], { 0.12, 0.3, 0.5 }, function() dispatchEvent(event(item[1], item[2], item[3])) end)
+		end
+		still("round", { 0.1, 0.3, 0.9 }, function() dispatchEvent(event(nil, "round_win", { name = "루나", text = "루나 · 1점 획득", tier = 0 })) end)
+		still("match", { 0.3, 0.9 }, function() dispatchEvent(event(nil, "match_win", { name = "루나", text = "루나 · 최종 우승", tier = 0 })) end)
+		still("jackpot", { 0.3, 0.9 }, function() dispatchEvent(event("A139", "luck", { jackpot = true, text = "777 골드 획득" })) end)
+		still("shout", { 0.08, 0.2, 0.5 }, function() Vfx.shout(vfxLayer, W, H, "내 차례", nil, c.accent, false) end)
+		-- A real play praises the player while its augments hang their plates.
+		still("praise", { 0.2, 0.6 }, function()
+			local plays = { event("A003", "attack", { from = 1, seat = 3, amount = 4 }), event("A024", "gold", { seat = 1, amount = 12 }) }
+			for i, ev in ipairs(plays) do ev.seq = lastEventSeq + i end
+			local staged, below = processEvents(plays)
+			assert(not staged and below > 170)
+			Vfx.shout(vfxLayer, W, H, "전설의 한 수", "한 번에 9장", c.accent, false, below)
+		end)
+		for _, id in ipairs({ "C001", "C047", "C049", "C050", "C051", "C052", "C053" }) do
+			still(id, { 0.2, 0.5, 0.75, 1.5 }, function() dispatchEvent(event(id, "combo", { text = C.comboById[id].summary }), true) end)
+		end
+		events = original
+	end
+	Vfx.shout(vfxLayer, W, H, "놀라운 수", "한 번에 7장", c.accent, false)
+	Vfx.confetti(vfxLayer, W, H, 30, false)
+	capture("shout")
+	advance(2)
+	vfxLayer:ClearAllChildren()
+	snapshot()
+	vfxLayer:ClearAllChildren()
+	clearDraft()
+	refresh()
+	local winner = match:view(1)
+	winner.phase, winner.winner, winner.results = "over", 1, {}
+	for i = 1, 4 do table.insert(winner.results, { seat = i, points = if i == 1 then 1 else 0, gold = 0 }) end
+	update(winner, 2)
+	vfxLayer:ClearAllChildren()
+	capture("over")
+	snapshot()
+end
+vfxLayer:ClearAllChildren()
 show("combos")
 capture("recipes")
 show(nil)
@@ -450,6 +631,8 @@ match.players[1].gold = 20
 match:settle(4, 2)
 TestEngine.ShopService.startShop(match, 6)
 snapshot()
+advance(9)
+vfxLayer:ClearAllChildren()
 capture("shop")
 if audit then
 	checkCards(false)
@@ -488,17 +671,14 @@ if clip then
 			end
 		end
 		assert(#filtered > 0, cid .. " did not emit a replay event")
-		nextState.events = {}
+		nextState.events = filtered
+		events, tracks, motionTime, recording = {}, {}, 0, true
 		update(nextState, j + 10)
-		events = {}
-		tracks = {}
-		motionTime = 0
-		recording = true
-		processEvents(filtered)
 		for frame = 0, 47 do
 			sample(frame / 20)
 			capture(string.format("clip%03d", (j - 1) * 48 + frame))
 		end
+		sample(4)
 		assert(#vfxLayer:GetChildren() == 0, "stale finale")
 		recording = false
 	end
@@ -520,4 +700,4 @@ show(nil)
 for _, e in ipairs(page:GetDescendants()) do
 	assert(e.Name ~= "Action · 관리자 연습실")
 end
-print("PASS", "client", w, h, "catalog, practice, effects, manual play, guest")
+print("PASS", "client", device[1], W, H, "catalog, practice, effects, manual play, guest")

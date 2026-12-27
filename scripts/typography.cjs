@@ -1,6 +1,9 @@
 // Offline approximation of the screen font. See docs/RELEASE.md for the
 // difference between this estimate and Studio's real text rendering.
-const { createCanvas } = require("@napi-rs/canvas");
+const { createCanvas, GlobalFonts } = require("@napi-rs/canvas");
+const fontDir = process.env.PREVIEW_FONTS;
+if (fontDir)
+  for (const name of ["latin", "500", "700", "900"]) GlobalFonts.registerFromPath(`${fontDir}/${name}.ttf`, "P" + name);
 module.exports = function measureCards(output) {
   const metrics = output
     .replaceAll("\r", "")
@@ -18,7 +21,9 @@ module.exports = function measureCards(output) {
     const weight = font === "GothamBlack" ? 900 : font === "GothamMedium" ? 400 : 700;
     const smallest = scale === "true" ? +min : +size;
     for (let s = +size; s >= smallest; s--) {
-      ctx.font = weight + " " + s + 'px "' + (weight === 900 ? "Arial Black" : "Arial") + '","Malgun Gothic"';
+      ctx.font = fontDir
+        ? s + "px " + "P" + (weight === 400 ? 500 : weight)
+        : weight + " " + s + 'px "' + (weight === 900 ? "Arial Black" : "Arial") + '","Malgun Gothic"';
       const measure = (char) => {
         const key = s + "/" + weight + char;
         if (!cache.has(key)) cache.set(key, ctx.measureText(char).width);
@@ -31,7 +36,7 @@ module.exports = function measureCards(output) {
         let row = 0;
         for (const c of value) {
           const cw = measure(c);
-          if (wrapped === "true" && row + cw > +w) {
+          if ((wrapped === "true" || scale === "true") && row + cw > +w) {
             rows++;
             row = 0;
           }

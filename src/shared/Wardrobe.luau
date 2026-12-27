@@ -13,7 +13,7 @@ Wardrobe.packs = {
 }
 -- id, collection, localized name, face, rim, felt, felt shadow, foil, insignia, motif
 local rows = {
-	{ "ivory", "house", "상아와 황동", "FFF5DF", "C99E5F", "10554F", "082F33", "FFD287", 15, "diamond" },
+	{ "ivory", "house", "상아와 황동", "FFF5DF", "C99E5F", "1B5340", "0A2B21", "E9C88A", 15, "diamond" },
 	{ "porcelain", "house", "청화백자", "F3F9FF", "519BCB", "244E76", "102840", "A0DCFF", 5, "wave" },
 	{ "sage", "house", "옥빛 비취", "DBFFEE", "189982", "195946", "0B2A2B", "76FFCB", 24, "leaf" },
 	{ "paper", "house", "수묵", "FFFDF4", "69697A", "353744", "151A25", "DFE7FB", 11, "seal" },
