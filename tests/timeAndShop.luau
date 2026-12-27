@@ -122,7 +122,9 @@ local function order(m, p, id, recipe)
 	local price = Shop.quotePrice(m, p, C.byId[id])
 	local stocked
 	for index, item in ipairs(p.offer) do
-		if item and item.id == id then stocked = index end
+		if item and item.id == id then
+			stocked = index
+		end
 	end
 	return { op = "order", recipe = recipe, id = id, round = m.round, price = price, slot = stocked }
 end
@@ -310,3 +312,53 @@ for _, recipe in ipairs(C.combos) do
 	end
 end
 print("PASS technique identity for all", #C.combos, "recipes")
+
+do
+	local ids = {
+		A160 = 1,
+		C052_unlock = 2,
+		A161 = 3,
+		C051_reverse = 4,
+		A162 = 5,
+		A163 = 6,
+		A164 = 7,
+		C051_unlock = 8,
+		A165 = 9,
+		A166_verdict = 10,
+		A167 = 11,
+		A171 = 12,
+		A172 = 13,
+	}
+	local call
+	local v = Voice.new(ids, function(path)
+		call = path
+		return { Destroy = function() end }
+	end)
+	local now = 0
+	for _, row in ipairs({
+		{ "A160", "join", 1 },
+		{ "C052", "unlock", 2 },
+		{ "A161", "reverse", 3 },
+		{ "C051", "reverse", 4 },
+		{ "A162", "ward", 5 },
+		{ "A163", "attack", 6 },
+		{ "A164", "effect", 7 },
+		{ "C051", "unlock", 8 },
+		{ "A165", "theft", 9 },
+		{ "A166", "verdict", 10 },
+		{ "A167", "attack", 11 },
+		{ "A171", "joker", 12 },
+		{ "A172", "convert", 13 },
+		{ "C053", "attack", 11 },
+		{ "C053", "charge", 12 },
+		{ "C051", "attack", 6 },
+		{ "C052", "attack", 1 },
+	}) do
+		now += 7
+		assert(v:play(row[1], row[2], Cues.skill(row[1], row[2]), now))
+		assert(call == "rbxassetid://" .. row[3])
+	end
+	assert(not v:play("A166", "write", "A166", now + 9))
+	assert(not v:play("C053", "unlock", "A171", now + 10))
+end
+print("PASS 13 recordings and 4 shared collab modes")

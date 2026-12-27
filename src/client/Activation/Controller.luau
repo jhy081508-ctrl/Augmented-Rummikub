@@ -14,7 +14,7 @@ Controller.__index = Controller
 
 function Controller.new(layer, kit, art, audio, catalog, view)
 	return setmetatable({
-		pool = Pool.new(layer, kit, art), queue = Queue.new(), audio = audio, voice = Voice.new(Recordings),
+		pool = Pool.new(layer, kit, art), queue = Queue.new(), audio = audio, voice = Voice.new(Recordings, nil, audio),
 		catalog = catalog, view = view, clock = 0, deferred = {}, elapsed = 0, played = 0,
 		pieces = {}, speed = 1, low = false, reduced = false, serial = false,
 	}, Controller)
@@ -58,6 +58,7 @@ function Controller:push(job, round, preview)
 	local spec = Registry[job.id]
 	if not spec then return false end
 	job.enqueued = self.clock
+	job.preview = preview == true
 	job.skill = Cues.skill(job.id, job.mode)
 	return self.queue:push(job, spec, round or 0, preview)
 end
@@ -146,7 +147,14 @@ local function start(self, j)
 		-- A completed recipe hurts nobody, so the finale has no second beat.
 		self.hit = j.acquire and j.framed ~= nil
 	end
-	if not simple or j.framed then sound(self, j.spec.intro) end
+	if not j.late and not self.silent and not self.sandbox and not j.preview and j.mode ~= "acquire" then
+		local landed = j.mode ~= "verdict"
+		for _, target in ipairs(j.targets or {}) do
+			if (target.amount or 0) > 0 then landed = true end
+		end
+		if landed then j.voiced = self.voice:play(j.id,j.mode,j.skill,os.clock()) end
+	end
+	if not j.voiced and (not simple or j.framed) then sound(self, j.spec.intro) end
 end
 
 -- Unframed cards share the same recording table. Multi-target consequences
@@ -181,12 +189,6 @@ function Controller:step(dt)
 	local t = progress(self, job)
 	-- Another finale may have taken the screen.
 	if job.framed and not self.show.Parent then t, self.hit = 1, true end
-	if not job.voiced and not job.acquire and not job.late and not self.silent and not self.sandbox
-		and t < 1 and (not job.framed or scene.simple or self.elapsed >= self.vfx.finaleBurst)
-	then
-		job.voiced = true
-		self.voice:play(job.id, job.mode, job.skill, os.clock())
-	end
 	if job.framed and t < 1 and not job.announced and t >= job.spec.hit then
 		job.announced = true
 		announce(self, scene)
@@ -194,7 +196,7 @@ function Controller:step(dt)
 	if not self.hit and t >= job.spec.hit then
 		self.hit = true
 		local hit = if job.acquire then "combo" elseif job.id == "A160" and job.mode == "attack" then "attack" else job.spec.impact
-		if not job.late then sound(self, hit) end
+		if not job.late and not job.voiced then sound(self, hit) end
 	end
 	if t >= 1 then
 		self:stop()
