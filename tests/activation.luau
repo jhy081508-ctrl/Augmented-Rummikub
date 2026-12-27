@@ -1,0 +1,197 @@
+-- Real commands and attack resolutions shared by the offline VFX fixtures.
+-- Leave the public log intact while testing each recipient, including seat 0.
+local C = require("../src/shared/Catalog")
+local Rules = require("../src/shared/Rules")
+local Engine = require("../src/server/Engine")(C, Rules)
+local State, Attack = Engine.MatchState, Engine.AttackResolver
+
+local function fresh(build, target, n)
+	local m = Engine.new(5118, 0, n or 3)
+	for seat, ids in ipairs({build or {}, target or {}}) do
+		for _, id in ipairs(ids) do assert(Engine.ShopService.grantAugment(m, m.players[seat], id)) end
+	end
+	m:startRound(0)
+	return m, m.players[1], m.players[2]
+end
+
+local function command(m, seat, data)
+	local err = m:command(seat, data, 1)
+	assert(not err, tostring(err))
+end
+
+local function value(m, p, i, n, c)
+	local id = p.hand[i]
+	assert(Engine.TilePool.convertTile(m.tiles, id, n, c, false))
+	return id
+end
+
+local function submit(m, seat, both)
+	local p, board = m.players[seat], {}
+	for i = 1, (if both then 2 else 1) do
+		local ids = {}
+		for suit = 1, 3 do table.insert(ids, value(m, p, 3*(i-1)+suit, if i == 1 then 5 else 9, suit)) end
+		table.insert(board, { ids = ids })
+	end
+	command(m, seat, { op = "play", board = board })
+end
+
+local function results(m, callback)
+	local base = m.eventSeq
+	local before, after = {}, {}
+	for i = 0, #m.players do
+		before[i] = m:view(i)
+		before[i].events = {}
+	end
+	callback()
+	for i = 0, #m.players do
+		local view = m:view(i)
+		local events = {}
+		for _, ev in ipairs(view.events) do
+			if ev.seq > base then
+				if ev.fxTiles then
+					assert(i > 0)
+					for _, id in ipairs(ev.fxTiles) do assert(table.find(view.hand, id), "non-owner tile leaked") end
+				end
+				table.insert(events, ev)
+			end
+		end
+		view.events = events
+		after[i] = view
+	end
+	for _, ev in ipairs(m.events) do
+		assert(not ev.fxTiles, "private anchors must never enter the public log")
+	end
+	return { before = before, after = after }
+end
+
+local function find(case, viewer, source, kind)
+	for _, ev in ipairs(case.after[viewer].events) do
+		if ev.source == source and ev.kind == kind then return ev end
+	end
+	error("Missing " .. source .. " " .. kind .. " event")
+end
+
+local function cases()
+	local data = {}
+	do
+		local m, p, q = fresh({ "A161" })
+		local old = {}
+		for _, id in ipairs(q.hand) do old[id] = m.tiles[id].n end
+		data.A161 = results(m, function() command(m, 1, { op = "use", id = "A161", target = 2 }) end)
+		for i = 0, 3 do
+			local ev = find(data.A161, i, "A161", "theft")
+			assert(ev.count == 4 and ev.credits == 2 and ev.to == 2 and ev.seat == 1)
+			if i == 2 then
+				assert(#ev.fxTiles == 4)
+				for _, id in ipairs(ev.fxTiles) do assert(m.tiles[id].n == 14 - old[id] and old[id] ~= 7) end
+			else assert(not ev.fxTiles) end
+		end
+		assert(p.pendingReturn == 2)
+		m,p,q = fresh({ "A161" }, { "A117" })
+		p.pendingReturn = 3
+		data.blocked = results(m, function() command(m, 1, { op = "use", id = "A161", target = 2 }) end)
+		local noFlip = find(data.blocked, 2, "A161", "trigger")
+		assert(noFlip.count == 0 and noFlip.credits == 1 and not noFlip.fxTiles and p.pendingReturn == 4)
+	end
+	do
+		local m, p, q = fresh({}, { "A162" })
+		data.A162 = results(m, function() assert(Attack.resolve(m, 1, 2, 5, { sourceId = "A160" }) == 2) end)
+		local ev = find(data.A162, 0, "A162", "block")
+		assert(ev.before == 5 and ev.after == 2 and ev.incomingSeat == 1 and ev.incomingSource == "A160")
+		assert(not ev.fxTiles and #find(data.A162, 2, "A162", "block").fxTiles == 2)
+		State.resetCycleCounters(m)
+		data.zero = results(m, function() assert(Attack.resolve(m, 1, 2, 1, { sourceId = "A160" }) == 0) end)
+		assert(find(data.zero, 0, "A162", "block").after == 0 and find(data.zero, 1, "A160", "trigger"))
+		assert(q.roundUses.A162 == 2)
+		m,p,q = fresh({}, { "A162" })
+		data.wards = results(m, function()
+			assert(Attack.resolve(m, 1, 2, 4, { sourceId = "A003" }) == 2)
+			assert(Attack.resolve(m, 3, 2, 2, { sourceId = "A160" }) == 0)
+		end)
+		assert(q.roundUses.A162 == 2)
+	end
+	do
+		local m, p, q = fresh({ "A160" })
+		data.A160 = results(m, function() assert(Attack.resolve(m, 1, 2, 4, {}) == 4) end)
+		local ev = find(data.A160, 2, "A160", "effect")
+		assert(ev.soldiers == 1 and ev.joined == 1 and ev.to == 2 and #ev.fxTiles == 4 and p.soldiers == 1)
+		State.resetCycleCounters(m)
+		data.sortie = results(m, function() submit(m, 1) end)
+		assert(find(data.sortie, 0, "A160", "attack").amount == 1)
+	end
+	do
+		local m, p, q = fresh({ "A163" }, { "A047", "A043" }, 2)
+		data.A163 = results(m, function() submit(m, 1, true) end)
+		local ev = find(data.A163, 2, "A163", "attack")
+		assert(ev.from == 1 and ev.seat == 2 and ev.amount == 6 and #ev.fxTiles == 6)
+		assert(not find(data.A163, 1, "A163", "attack").fxTiles)
+		assert(not q.roundUses.A047 and not q.roundUses.A043)
+		m,p,q = fresh({ "A163" }, {}, 2)
+		q.attackAddedInCycle = 8
+		data.cap = results(m, function() submit(m, 1, true) end)
+		assert(find(data.cap, 1, "A163", "trigger").to == 2)
+	end
+	do
+		local m, p = fresh({ "A166" }, {}, 2)
+		local id = value(m, p, 1, 5, 1)
+		data.A166 = results(m, function() command(m, 1, { op = "use", id = "A166", tile = id, target = 2 }) end)
+		for i = 0, 2 do
+			local ev = find(data.A166, i, "A166", "luck")
+			assert(ev.fx == "write" and not ev.number and not string.find(ev.text, "5"))
+			if i == 1 then assert(ev.fxTiles[1] == id and data.A166.after[i].players[1].notes.A166 == "5번")
+			else assert(not ev.fxTiles and not data.A166.after[i].players[1].notes.A166) end
+		end
+		command(m, 1, {op = "draw"})
+		data.verdict = results(m, function() submit(m, 2) end)
+		local reveal = find(data.verdict, 0, "A166", "luck")
+		assert(reveal.fx == "verdict" and reveal.number == 5 and not p.noteNumber)
+		assert(find(data.verdict, 0, "A166", "attack").amount == 4)
+	end
+	do
+		local m = fresh({ "A161", "A162", "A163" }, {}, 4)
+		data.reverseAll = results(m, function() command(m, 1, { op = "use", id = "A161", target = 2 }) end)
+		data.C051 = results(m, function() submit(m, 1, true) end)
+		for i = 2, 4 do
+			local n = 0
+			for _, ev in ipairs(data.C051.after[i].events) do
+				if ev.source == "C051" and ev.kind == "attack" then
+					assert(ev.amount == 8 and (ev.fxTiles ~= nil) == (ev.seat == i))
+					n += 1
+				end
+			end
+			assert(n == 3)
+		end
+	end
+	do
+		local m, p = fresh({ "A159", "A160" }, {}, 4)
+		assert(Attack.resolve(m, 1, 2, 24, {unbound = true}) == 24 and p.soldiers == 6)
+		State.resetCycleCounters(m)
+		data.C052 = results(m, function() submit(m, 1) end)
+		local ev = find(data.C052, 0, "C052", "attack")
+		assert(ev.power == 6 and ev.amount == 6 and p.roundUses.A160 == 1)
+	end
+	do
+		local m, p = fresh({ "A167", "A171" })
+		data.C053 = results(m, function() assert(Attack.resolve(m, 2, 1, 5, {unbound = true}) == 5) end)
+		assert(p.limitBreak and p.ki == 3 and data.C053.after[0].players[1].notes.C053)
+		assert(find(data.C053, 0, "C053", "combo").fx == "charge")
+		assert(not find(data.C053, 0, "C053", "combo").fxTiles)
+		local converted = find(data.C053, 1, "C053", "combo").fxTiles
+		assert(#converted == 2)
+		for _, id in ipairs(converted) do assert(m.tiles[id].joker) end
+		State.resetCycleCounters(m)
+		data.release = results(m, function() submit(m, 1) end)
+		assert(not p.limitBreak and not data.release.after[0].players[1].notes.C053 and p.ki == 0)
+		assert(find(data.release, 1, "C053", "attack").amount == 6)
+	end
+	do
+		local m = fresh()
+		data.plain = results(m, function() submit(m, 1, true) end)
+		m = fresh({ "A159" })
+		data.unlock = results(m, function() assert(Engine.ShopService.grantAugment(m, m.players[1], "A160")) end)
+		assert(find(data.unlock, 2, "C052", "collab_unlock"))
+	end
+	return data
+end
+
+return cases

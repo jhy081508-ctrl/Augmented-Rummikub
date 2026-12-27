@@ -246,11 +246,6 @@ local function plateTop(tableRect)
 	return (if tableRect then tableRect.y else 150) + 14
 end
 
--- The line under the given number of plates, which hang from the top of the table.
-function Vfx.underPlates(count, tableRect)
-	return if count > 0 then plateTop(tableRect) + math.min(count, 3) * (plateHeight + plateGap) else 0
-end
-
 local function restack(W)
 	for i, entry in ipairs(activeCards) do
 		if entry.frame.Parent then
@@ -425,16 +420,25 @@ end
 -- The running collab finale and the running cut-in.
 local headline, cutIn
 
-function Vfx.isShow(ev)
-	return ev.jackpot or ev.kind == "round_win" or ev.kind == "match_win" or (ev.tier or 0) >= 4
+-- Only a new dedicated scene asks whether a legacy headline still owns
+-- the stage. Existing shows keep their original duration and priority.
+function Vfx.occupied()
+	if (headline and headline.Parent) or (cutIn and cutIn.Parent) then return true end
+	for _, entry in ipairs(activeCards) do
+		if entry.frame.Parent then return true end
+	end
+	return false
 end
 
--- X-tier augments, round and match wins, the jackpot.
+function Vfx.isShow(ev)
+	return ev.jackpot or (ev.tier or 0) >= 4
+end
+
+-- X-tier augments and the jackpot.
 function Vfx.showCutIn(layer, W, H, ev, card, who, reduced)
 	if not layer or not layer.Parent then return end
-	local won = ev.kind == "match_win" or ev.kind == "round_win"
 	-- A finale owns the stage: hits that belong to it only show on the seats.
-	if headline and headline.Parent and not won then return end
+	if headline and headline.Parent then return end
 	if cutIn and cutIn.Parent then cutIn:Destroy() end
 	local tint = tintOf(ev, card)
 	local host = box(layer, 0, 0, W, H, nil)
@@ -445,14 +449,13 @@ function Vfx.showCutIn(layer, W, H, ev, card, who, reduced)
 	local sub = summary(ev)
 	local lift = shade(host, W, H, tint, if reduced then 0.75 else 0.42)
 	local leave = banner(host, W, H * (if W < 800 then 0.36 else 0.43), tint, {
-		heading = if ev.jackpot then "잭팟" elseif ev.kind == "match_win" then "최종 우승" elseif won then "판 승리"
+		heading = if ev.jackpot then "잭팟"
 			elseif ev.kind == "collab_unlock" then "콜라보 완성" elseif ev.isCollab then "콜라보 발동" else "초월 발동",
 		title = title,
 		sub = if sub ~= title then sub else "",
 		who = who,
-		stars = if won then 0 else math.clamp(ev.tier or 0, 0, 4),
+		stars = math.clamp(ev.tier or 0, 0, 4),
 		relic = function(p, d)
-			if won and Art.part(p, "trophy", 0, d * 0.015, d, d * 0.97) then return end
 			K.emblem(p, 0, 0, d, card, tint)
 		end,
 		foot = if not ev.jackpot then nil else function(p, x, y, w)
@@ -499,80 +502,6 @@ function moves.A159(f)
 	end
 end
 
-function moves.A160(f)
-	-- Soldiers rise from the shadow and charge together.
-	puffs(f.layer, f.ax, f.ay + 20, 6, 74, hex("3C325C"), 90, 35)
-	for i = -1, 1 do
-		local x, y = f.ax + i * 46, f.ay + 8
-		local soldier = Art.icon(f.layer, 50, x, y + 26, 54)
-		if soldier then
-			soldier.AnchorPoint = Vector2.new(0.5, 0.5)
-			soldier.ZIndex = 37
-			tween(soldier, { Position = UDim2.fromOffset(x, y - 12) }, 0.2, Ease.Back)
-			later(soldier, 0.26 + math.abs(i) * 0.05, function()
-				if f.hit then
-					tween(soldier, { Position = UDim2.fromOffset(f.tx + i * 16, f.ty) }, 0.2, Ease.Quad, Dir.In)
-					cut(f.layer, f.tx + i * 14, f.ty, 150, i * 38 + 12, f.tint, 0.18)
-				end
-				melt(soldier, 0.16, 0.14)
-			end)
-		end
-	end
-end
-
-function moves.A161(f)
-	-- Space folds inwards, then bursts out in red.
-	for i = 0, 2 do
-		later(f.layer, i * 0.07, function()
-			local v = put(f.layer, "wave", f.tx, f.ty, 260 - i * 40, 260 - i * 40, f.tint, 0.2, 36)
-			swell(v, 12, 12, 0.32 - i * 0.05, Ease.Quad, Dir.In)
-			melt(v, 0.28 - i * 0.05, 0.05)
-		end)
-	end
-	local core = put(f.layer, "sigil", f.tx, f.ty, 190, 190, f.tint:Lerp(c.white, 0.3), 0.1, 37)
-	tween(core, { Rotation = 300, Size = UDim2.fromOffset(20, 20) }, 0.36, Ease.Quad, Dir.In)
-	melt(core, 0.32, 0.05)
-	later(f.layer, 0.36, function()
-		boom(f.layer, f.tx, f.ty, 150, f.tint, 37)
-		light(f.layer, f.tx, f.ty, 90, 20, hex("120208"), 0.3, 40)
-	end)
-end
-
-function moves.A162(f)
-	-- Whatever comes near slows down and never arrives.
-	for i = 1, 4 do
-		later(f.layer, (i - 1) * 0.06, function() ring(f.layer, f.ax, f.ay, 30, 70 + i * 42, f.tint, 0.66, 36, 0.1) end)
-	end
-	for i = 1, 8 do
-		local a = i * math.pi / 4 + 0.3
-		local v = put(f.layer, "shard", f.ax + math.cos(a) * 230, f.ay + math.sin(a) * 180, 20, 34, c.mark, 0, 37, math.deg(a) - 90)
-		tween(v, { Position = UDim2.fromOffset(f.ax + math.cos(a) * 88, f.ay + math.sin(a) * 74) }, 0.6, Ease.Quart)
-		melt(v, 0.44, 0.24)
-	end
-	light(f.layer, f.ax, f.ay, 60, 200, f.tint, 0.7, 35)
-end
-
-function moves.A163(f)
-	-- Red and blue orbs spiral together and leave as one violet ray.
-	for side = -1, 1, 2 do
-		local tint = if side < 0 then hex("D45D68") else hex("5D8DD4")
-		for i, d in ipairs({ 150, 62 }) do
-			local orb = put(f.layer, "glow", f.cx + side * 170, f.cy - side * 56, d, d, if i == 2 then c.white else tint, 0, 37 + i)
-			tween(orb, { Position = UDim2.fromOffset(f.cx + side * 60, f.cy + side * 60) }, 0.17, Ease.Sine)
-			if orb then
-				later(orb, 0.17, function()
-					tween(orb, { Position = UDim2.fromOffset(f.cx, f.cy) }, 0.13, Ease.Quad, Dir.In)
-					melt(orb, 0.13, 0.08)
-				end)
-			end
-		end
-	end
-	later(f.layer, 0.3, function()
-		boom(f.layer, f.cx, f.cy, 120, f.tint, 37)
-		if f.hit then lance(f.layer, f.cx, f.cy, f.tx, f.ty, 120, f.tint, 38) end
-	end)
-end
-
 function moves.A164(f)
 	-- A dark dome swallows the table and shows its seal.
 	local host = box(f.layer, 0, 0, f.W, f.H, nil)
@@ -602,26 +531,6 @@ function moves.A165(f)
 		local line = put(f.layer, "streak", f.tx, f.ty, 40, 6, c.white, 0, 40, i * 28)
 		swell(line, math.max(f.W, 700), 5, 0.14)
 		melt(line, 0.24, 0.16)
-	end
-end
-
-function moves.A166(f)
-	-- Ink smoke, black feathers and the notebook itself over the marked player.
-	puffs(f.layer, f.tx, f.ty, 7, 80, hex("1A1020"), 110, 35)
-	light(f.layer, f.tx, f.ty, 60, 190, f.tint, 0.7, 36)
-	local book = Art.icon(f.layer, 56, f.tx, f.ty - 34, 78)
-	if book then
-		book.AnchorPoint = Vector2.new(0.5, 0.5)
-		book.ZIndex = 38
-		book.Rotation = -14
-		tween(book, { Position = UDim2.fromOffset(f.tx, f.ty), Rotation = 4 }, 0.34, Ease.Back)
-		melt(book, 0.62, 0.22)
-	end
-	for i = 1, 7 do
-		local x = f.tx + (i - 4) * 24
-		local v = put(f.layer, "shard", x, f.ty - 76 - i % 3 * 16, 12, 28, hex("241628"), 0, 37, i * 40)
-		tween(v, { Position = UDim2.fromOffset(x + (i % 2 * 2 - 1) * 26, f.ty + 66), Rotation = i * 40 + 170 }, 0.85, Ease.Sine)
-		melt(v, 0.5, 0.3)
 	end
 end
 
@@ -699,15 +608,6 @@ function moves.A172(f)
 			melt(twin, 0.62, 0.24)
 		end
 	end
-end
-
-function moves.C051(f)
-	if f.hit then moves.A163(f) else moves.A161(f) end
-end
-moves.C052 = moves.A160
-function moves.C053(f)
-	moves.A171(f)
-	moves.A167(f)
 end
 
 ---- Hits and gains by kind ----------------------------------------------------
@@ -876,31 +776,12 @@ function Vfx.pulseChip(chip, tint, reduced)
 	end
 end
 
--- A group on the table just became legal.
-function Vfx.seal(layer, x, y, w, h, tint, reduced)
-	if reduced or not layer or not layer.Parent then return end
-	local cx, cy = x + w / 2, y + h / 2
-	local rim = put(layer, "rim", cx, cy, w + 8, h + 8, tint, 0, 31)
-	swell(rim, w + 46, h + 46, 0.42)
-	melt(rim, 0.12, 0.3)
-	local glint = put(layer, "streak", x + w * 0.1, y, w * 0.7, 18, c.white, 0, 32)
-	tween(glint, { Position = UDim2.fromOffset(x + w * 0.9, y) }, 0.34, Ease.Quart)
-	melt(glint, 0.16, 0.2)
-	for i = 1, 7 do
-		local fx = x + w * (i - 0.5) / 7
-		local v = put(layer, "flare", fx, y + h * (i % 2 * 0.7 + 0.15), 34, 34, if i % 2 == 0 then c.white else tint, 0, 32)
-		tween(v, { Position = UDim2.fromOffset(fx, y - 18 - i % 3 * 12), Size = UDim2.fromOffset(12, 12), Rotation = 90 }, 0.5)
-		melt(v, 0.24, 0.26)
-	end
-end
-
 ---- Collab finale -------------------------------------------------------------
 
 -- Colour and three icons that fly out of the burst.
 local themes = {
 	C045 = { hex("8AD6BD"), { 41, 43, 11 } }, C046 = { hex("DBB679"), { 19, 36, 6 } }, C047 = { hex("D68864"), { 17, 1, 20 } },
 	C048 = { hex("8FDDC9"), { 42, 14, 41 } }, C049 = { hex("DABB73"), { 7, 14, 7 } }, C050 = { hex("9BCDE4"), { 24, 14, 24 } },
-	C051 = { moveTints.C051, { 51, 52, 53 } }, C052 = { moveTints.C052, { 50, 49, 50 } }, C053 = { moveTints.C053, { 57, 61, 57 } },
 	C035 = { c.gold, { 14, 32, 4 } }, C039 = { c.accent, { 3, 27, 28 } },
 }
 for ids, theme in pairs({
@@ -941,24 +822,6 @@ local shows = {
 		end
 		bolt(host, cx - W * 0.28, cy - 90, 90, 220, tint, 12, 7)
 		bolt(host, cx + W * 0.28, cy + 110, 90, 220, c.gold, -14, 7)
-	end,
-	C051 = function(host, W, H, cx, cy, tint)
-		for i, shadeOf in ipairs({ hex("D45D68"), hex("5D8DD4") }) do
-			local side = i * 2 - 3
-			light(host, cx + side * W * 0.3, cy, 120, 460, shadeOf, 0.8, 3)
-			ring(host, cx + side * W * 0.24, cy, 40, 420, shadeOf, 0.6, 5)
-		end
-		lance(host, cx - W * 0.5, cy + H * 0.02, cx + W * 0.5, cy - H * 0.02, 210, tint, 3)
-	end,
-	C052 = function(host, W, H, cx, _cy, tint)
-		flames(host, cx, H + 40, W * 1.15, math.min(H * 0.62, 520), tint, 13, 5)
-		flames(host, cx, H + 40, W, math.min(H * 0.34, 300), hex("6CA8D8"), 8, 5)
-	end,
-	C053 = function(host, W, H, cx, cy, tint)
-		flames(host, cx, H + 40, W * 1.15, math.min(H * 0.6, 500), tint, 14, 5)
-		for i = -1, 1 do
-			later(host, 0.1 + math.abs(i) * 0.1, function() bolt(host, cx + i * W * 0.32, cy - 120 + math.abs(i) * 190, 100, 260, tint, i * 14, 7) end)
-		end
 	end,
 }
 
@@ -1046,76 +909,15 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
 	end)
 end
 
----- Celebration ---------------------------------------------------------------
-
--- Gold leaf and ivory slips from both sides. Only for wins and really big plays.
-function Vfx.confetti(layer, W, H, count, reduced)
-	if reduced or not layer or not layer.Parent then return end
-	local shades = { "E8C67E", "FBF5E7", "C2944A", "EFDCAE", "3F7F5D", "D9AC55", "A83F3E" }
-	for i = 1, count do
-		local side = if i % 2 == 0 then 1 else -1
-		local size = 12 + i % 4 * 5
-		local tint = hex(shades[i % #shades + 1])
-		local bit
-		if i % 4 == 0 then bit = put(layer, "shard", W / 2 + side * W * 0.5, H * 0.74, size * 0.7, size * 1.3, tint, 0, 38, i * 31) end
-		if not bit then
-			bit = box(layer, W / 2 + side * W * 0.5, H * 0.74, size, size * (0.4 + i % 3 * 0.2), tint, 2)
-			K.grad(bit, tint:Lerp(c.white, 0.5), tint, 40)
-			bit.ZIndex = 38
-			bit.Active = false
-		end
-		local x = W / 2 + side * W * (0.46 - i * 37 % 100 / 100 * 0.5)
-		local y = H * (0.06 + i * 53 % 100 / 100 * 0.42)
-		local rise = 0.42 + i % 5 * 0.05
-		tween(bit, { Position = UDim2.fromOffset(x, y), Rotation = side * 260 }, rise)
-		later(bit, rise, function()
-			tween(bit, { Position = UDim2.fromOffset(x + side * 26, H + 60), Rotation = side * 700 }, 1.15 + i % 4 * 0.12, Ease.Sine, Dir.In)
-			later(bit, 1.6, function() bit:Destroy() end)
-		end)
-	end
-end
-
-local shout
-
--- One line of large type that settles, holds and leaves: turn calls and praise.
--- below: it stays under this line, where the name plates of augments end.
-function Vfx.shout(layer, W, H, word, sub, tint, reduced, below)
+-- No glow, camera motion or particles over the next draft.
+function Vfx.roundResult(layer, W, who, message)
 	if not layer or not layer.Parent then return end
-	if shout and shout.Parent then shout:Destroy() end
-	local w, h = math.min(W - 16, 620), if W < 800 then 128 else 136
-	local cy = math.min(math.max(H * 0.5, (below or 0) + h / 2), H - h / 2 - 34)
-	local host = box(layer, W / 2, cy, w, h + 40, nil)
-	host.AnchorPoint = Vector2.new(0.5, 0.5)
-	host.ZIndex = 35
-	shout = host
-	local words, letters = K.words(host, word, 0, 0, w, h, tint)
-	words.ZIndex = 4
-	if sub then K.tag(host, w / 2 - 118, h - 8, 236, 36, sub, tint:Lerp(c.deep, 0.4), 19).ZIndex = 5 end
-	-- The same title card as the cut-ins, sized to the word.
-	local card = put(host, "band", w / 2, h / 2, w * 1.3, if reduced then h * 0.92 else 8, K.rich(tint):Lerp(c.white, 0.1), 0.04, 1)
-	if not reduced then
-		swell(card, w * 1.3, h * 0.92, 0.16)
-		put(host, "glow", w / 2, h / 2, w * 0.9, h * 1.5, tint, 0.72, 2)
-		press(letters, 0.045)
-		later(host, 0.045 * #letters, function()
-			spray(host, "flare", w / 2, h / 2, 6, w * 0.5, tint, 26, 0.6, 2)
-		end)
-		if #letters == 0 then
-			local fit = Instance.new("UIScale")
-			fit.Scale = 0.85
-			fit.Parent = host
-			tween(fit, { Scale = 1 }, 0.28, Ease.Quart)
-		end
-	end
-	untouchable(host)
-	task.delay(if reduced then 0.9 else 1.1, function()
-		if host.Parent and not reduced then
-			dissolve(host, 0.16)
-			tween(host, { Position = UDim2.fromOffset(W / 2, cy - 54) }, 0.18)
-			task.wait(0.19)
-		end
-		if host.Parent then host:Destroy() end
-		if shout == host then shout = nil end
+	local w = math.min(350, W - 36)
+	local plate = box(layer, (W - w) / 2, 83, w, 34, c.deep, 9)
+	plate.Name, plate.ZIndex, plate.Active = "RoundResult", 31, false
+	K.fit(text(plate, 6, 0, w - 12, 34, who .. "   ·   " .. (message or "판 승리"), 16, c.accent, "center", "bold"), 11)
+	task.delay(1.5, function()
+		if plate.Parent then plate:Destroy() end
 	end)
 end
 

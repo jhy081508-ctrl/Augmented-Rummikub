@@ -8,12 +8,23 @@ for (const name of ["Sprites", "Art", "Kit", "Vfx", "Layout", "Lounge", "Mobile"
   content +=
     "\nmodules." + name + "=(function(script)\n" + read("src/client/" + name + ".luau") + "\nend)(child)\n";
 }
+for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Controller", "Preview"]) {
+  content +=
+    "\nmodules." + name + "=(function(script)\n" + read("src/client/Activation/" + name + ".luau") + "\nend)(child)\n";
+}
 content +=
   "\nlocal function exercise(device,dump,clip,audit,effects)\n setSize(device)\n" + read("src/client/Game.client.luau");
-content += "\n" + read("tests/ui/Scenes.luau") + "\nend\n";
+const reel = process.argv.includes("--reel");
+const activation = reel || process.argv.includes("--activation") || process.argv.includes("--fx-check");
+let scenes = read("tests/ui/Scenes.luau");
+if (activation) {
+  scenes = scenes.slice(0, scenes.indexOf("assert(requests[1].op")) +
+    "\nlocal function exerciseFX(reel)\n" + read("tests/ui/Activation.luau") + "\nend\nexerciseFX(" + reel + ")\n";
+}
+content += "\n" + scenes + "\nend\n";
 const clip = process.argv.includes("--clip"),
   effects = process.argv.includes("--effects"),
-  dump = clip || effects || process.argv.includes("--dump");
+  dump = clip || effects || reel || process.argv.includes("--activation") || process.argv.includes("--dump");
 const audit = process.argv.includes("--audit");
 // name, full screen, insets left/top/right/bottom, width taken by the Roblox button. 0 = desktop.
 const sizes = [
@@ -28,6 +39,8 @@ const sizes = [
 ];
 if (audit) sizes.push(["pc-low", 1280, 670, 0, 0, 0, 0, 0], ["pc-tall", 1280, 900, 0, 0, 0, 0, 0]);
 for (const [name, ...n] of sizes) {
+  if (reel && name !== "pc") continue;
+  if (activation && dump && name !== "pc" && !name.startsWith("iphone-")) continue;
   content += `exercise({"${name}",${n.join(",")}},${dump},${clip && name === "pc"},${audit},${effects && ["pc", "iphone-portrait", "iphone-landscape"].includes(name)})\n`;
 }
 const output = fixture(content, dump);

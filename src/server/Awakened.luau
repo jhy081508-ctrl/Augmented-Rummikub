@@ -56,8 +56,16 @@ local function reverse(m, p, q)
 	end
 	if #targets == 0 then return "지금은 뒤집을 수 있는 상대 패가 없어요." end
 	local landed = false
+	local source = if p.combos.C051 then "C051" else "A161"
+	local first
 	for _, r in ipairs(targets) do
-		if Midnight.block(m, r) then continue end
+		local ev = { seat = p.seat, to = r.seat, fx = "reverse" }
+		first = first or ev
+		if Midnight.block(m, r) then
+			ev.count = 0
+			State.emitAugment(m, "trigger", source, ev)
+			continue
+		end
 		local ids = m.TilePool.shuffle(flippable(m, r), m.rng)
 		local count = math.min(4, #ids)
 		for i = 1, count do
@@ -65,9 +73,11 @@ local function reverse(m, p, q)
 			m.TilePool.convertTile(m.tiles, t.id, 14 - t.n, t.c, false)
 		end
 		landed = true
-		say(m, p, if p.combos.C051 then "C051" else "A161", "손패 " .. count .. "장 반전!", "theft", r.seat)
+		ev.count, ev.text = count, "손패 " .. count .. "장 반전!"
+		State.anchor(ev, r.seat, table.move(ids, 1, count, 1, {}))
+		State.emitAugment(m, "theft", source, ev)
 	end
-	State.grantReturn(m, p, 2, "A161")
+	first.credits = State.grantReturn(m, p, 2, "A161")
 	if landed then Midnight.heist(m, p) end
 	return nil
 end
@@ -143,7 +153,9 @@ function Awakened.cast(m, p, a, target)
 	elseif id == "A166" then
 		if not isNormal(m, p, a.tile) then return "적을 숫자의 일반 패를 고르세요." end
 		p.noteNumber, p.noteTarget = m.tiles[a.tile].n, q.seat
-		say(m, p, id, "금지된 숫자를 적었다…", "luck", q.seat)
+		local ev = { seat = p.seat, to = q.seat, fx = "write", text = "금지된 숫자를 적었다…" }
+		State.anchor(ev, p.seat, { a.tile })
+		State.emitAugment(m, "luck", id, ev)
 		return nil
 	end
 	return "수동으로 쓸 수 없는 능력이에요."
@@ -174,7 +186,9 @@ function Awakened.commit(m, p, stats, extra)
 		if q.noteTarget == p.seat and ranks[q.noteNumber] then
 			local n = q.noteNumber
 			q.noteNumber, q.noteTarget = nil, nil
-			say(m, q, "A166", "적힌 숫자는 " .. n .. "!", "luck", p.seat)
+			State.emitAugment(m, "luck", "A166", {
+				seat = q.seat, to = p.seat, fx = "verdict", number = n, text = "적힌 숫자는 " .. n .. "!",
+			})
 			Attack.resolve(m, q.seat, p.seat, 4, { sourceId = "A166", isSingleTarget = true })
 		end
 	end
@@ -258,6 +272,7 @@ function Awakened.notes(p, own)
 	if State.hasAugment(p, "A160") then
 		out.A160 = "병사 " .. p.soldiers .. "명"
 	end
+	if p.limitBreak then out.C053 = "기 완전 충전" end
 	if p.domain then out.A164 = "전개 중" end
 	if own and p.noteNumber then out.A166 = p.noteNumber .. "번" end
 	if State.hasAugment(p, "A167") then out.A167 = "기 " .. p.ki .. "/3" end

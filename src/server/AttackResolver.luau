@@ -33,6 +33,9 @@ local function rewardGoldArmor(m, target)
 	end
 end
 
+-- Only the dedicated cut-ins track exact hit tiles or need a zero-hit cue.
+local tracked = { A160 = true, A163 = true, A166 = true, C051 = true, C052 = true, C053 = true }
+
 -- opts.unbound ignores focus-fire and the per-cycle cap, opts.pierce also ignores defenses.
 -- Returns actual number of tiles added to targetSeat.
 function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSeat, rawAmount, opts)
@@ -44,6 +47,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 	end
 	local isDerived = opts.isDerived == true
 	local amount = rawAmount
+	local wardEvent
 
 	-- A002 추격자: 선두 대상 첫 공격 +1, 판 1회 (before defense).
 	if not isDerived and MatchState.hasAugment(attacker, "A002") and (attacker.roundUses.A002 or 0) < 1 then
@@ -208,8 +212,13 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		end
 		if amount > 0 and MatchState.hasAugment(target, "A162") and (target.roundUses.A162 or 0) < 3 then
 			MatchState.recordUsed(target, "A162")
+			local incoming = amount
 			amount = math.floor(amount / 2)
-			MatchState.emitAugment(m, "block", "A162", { seat = targetSeat, text = if amount == 0 then "닿지 않는다!" else "피해 절반" })
+			wardEvent = {
+				seat = targetSeat, incomingSeat = attackerSeat, incomingSource = opts.sourceId,
+				before = incoming, after = amount, text = if amount == 0 then "닿지 않는다!" else "피해 절반",
+			}
+			MatchState.emitAugment(m, "block", "A162", wardEvent)
 		end
 		-- 6) A049 불굴: hand 1~3 tiles -> ceil(amount / 2).
 		if MatchState.hasAugment(target, "A049") and #target.hand >= 1 and #target.hand <= 3 then
@@ -226,6 +235,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 	local room = if opts.unbound then amount else math.max(0, cap - target.attackAddedInCycle)
 	local actual = math.min(amount, room, #m.pile)
 	if actual <= 0 then
+		if tracked[opts.sourceId] then emitAttackTrigger() end
 		return 0
 	end
 
@@ -264,14 +274,20 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 	attacker.stats.attacksDealt += 1
 	attacker.stats.attackTilesDealt += actual
 
-	MatchState.addEvent(m, "attack", {
+	local hit = {
 		from = attackerSeat,
 		seat = targetSeat,
 		amount = actual,
 		source = opts.sourceId or "attack",
 		duplicate = duplicate ~= nil,
 		text = string.format(if duplicate then "중복패 적중 +%d장" else "공격 +%d장", actual),
-	})
+	}
+	if wardEvent then MatchState.anchor(wardEvent, targetSeat, drawn) end
+	if tracked[opts.sourceId] then
+		MatchState.anchor(hit, targetSeat, drawn)
+		hit.power = rawAmount
+	end
+	MatchState.addEvent(m, "attack", hit)
 
 	-- 8) Post-hit effects (only if actual >= 1).
 	target.attackedSinceLastTurn = true
@@ -285,7 +301,12 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 			if joined > 0 then
 				attacker.soldiers += joined
 				attacker.soldierAcc = if attacker.soldiers == slots then 0 else attacker.soldierAcc % 4
-				MatchState.emitAugment(m, "effect", "A160", { seat = attackerSeat, text = "그림자 병사 " .. attacker.soldiers .. "명" })
+				local ev = {
+					seat = attackerSeat, to = targetSeat, joined = joined, soldiers = attacker.soldiers,
+					text = "그림자 병사 " .. attacker.soldiers .. "명",
+				}
+				MatchState.anchor(ev, targetSeat, drawn)
+				MatchState.emitAugment(m, "effect", "A160", ev)
 			end
 		end
 	end
@@ -294,11 +315,14 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		target.rage = math.min(5, target.rage + actual)
 		if target.rage == 5 then
 			MatchState.recordUsed(target, "A171")
-			local count = #m.TilePool.jokerizeRandom(m.tiles, target.hand, 2, m.rng)
+			local changed = m.TilePool.jokerizeRandom(m.tiles, target.hand, 2, m.rng)
+			local count = #changed
 			MatchState.emitAugment(m, "joker", "A171", { seat = targetSeat, count = count, text = "분노 폭발! 조커 +" .. count })
 			if MatchState.hasCollab(target, "C053") then
 				target.ki, target.limitBreak = 3, true
-				MatchState.emitAugment(m, "combo", "C053", { seat = targetSeat, text = "기 완전 충전!" })
+				local ev = { seat = targetSeat, fx = "charge", text = "기 완전 충전!" }
+				MatchState.anchor(ev, targetSeat, changed)
+				MatchState.emitAugment(m, "combo", "C053", ev)
 			end
 		end
 	end

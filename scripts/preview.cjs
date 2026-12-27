@@ -58,7 +58,9 @@ function finish() {
   inset = false;
   systemButton();
   fs.mkdirSync("tools/preview", { recursive: true });
-  if (shot.startsWith("clip")) {
+  if (shot.startsWith("clipfx")) {
+    fs.writeFileSync(out + shot + ".webp", canvas.toBuffer("image/webp", 84));
+  } else if (shot.startsWith("clip")) {
     const small = createCanvas(960, 540);
     small.getContext("2d").drawImage(canvas, 0, 0, 960, 540);
     fs.writeFileSync(out + shot + ".webp", small.toBuffer("image/webp", 82));
@@ -71,7 +73,7 @@ function frame(p) {
   finish();
   shot = p[1];
   // Logical units at 2x the physical pixels of the simulated device.
-  const px = 2 * (+p[6] || 1);
+  const px = shot.startsWith("clipfx") ? 0.75 : 2 * (+p[6] || 1);
   unscale = rawSlices ? 1 / (+p[6] || 1) : 1;
   safeX = +p[4] || 0;
   safeY = +p[5] || 0;
@@ -148,7 +150,7 @@ function render(p) {
       im = imgs[key];
     if (!im) return;
     ctx.globalAlpha = 1 - p[24];
-    if (key === "chrome" || key === "stage" || key === "letters" || key === "wordmark") part(im, p, w, h);
+    if (key === "chrome" || key === "stage" || key === "letters" || key === "activation" || key === "wordmark") part(im, p, w, h);
     else if (+index) {
       let cols = key === "inlay" || key === "gilding" ? 3 : 4,
         sw = im.width / cols,
@@ -309,7 +311,7 @@ function part(im, p, w, h) {
   const color = p[43] && p[43] !== "ffffff" ? p[43] : "";
   let src = im, ox = sx, oy = sy;
   if (color) {
-    const id = [sx, sy, color].join();
+    const id = [p[2], sx, sy, sw, sh, color].join();
     if (!tinted.has(id)) {
       const t = createCanvas(sw, sh), c = t.getContext("2d");
       c.drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
@@ -349,16 +351,29 @@ function drawBatch() {
     im.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba), w, h), 0, 0);
     imgs[key] = im;
   }
+  // The reel advances only the real Luau effects. Its tile and seat tree
+  // is stationary within a cue. Render that part once per worker and cue.
+  let frozen, key, reuse = false;
   for (let line of lines) {
     let p = line.split("\t");
-    if (p[0] === "FRAME") frame(p);
+    if (p[0] === "FRAME") {
+      frame(p);
+      reuse = !!p[8] && p[8] === key && !!frozen;
+      key = p[8];
+    }
+    if (p[0] === "FX" && key && canvas) {
+      unwind();
+      if (reuse) ctx.putImageData(frozen, 0, 0);
+      else frozen = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      reuse = false;
+    }
     if (p[0] === "SAFE" && canvas) {
       unwind();
       ctx.save();
       ctx.translate(safeX, safeY);
       inset = true;
     }
-    if (p[0] === "F" && canvas) render(p);
+    if (p[0] === "F" && canvas && !reuse) render(p);
   }
   finish();
   console.log(JSON.stringify(issues));
@@ -376,9 +391,10 @@ function main() {
     );
   if (!frames.length) throw Error("No matching frames. Run scripts/ui.cjs with --dump or --clip.");
   const animation = frames.map((f) => f.split("\t", 2)[1]).filter((s) => s.startsWith("clip"));
-  for (let i = 0; i < frames.length; i += 3) {
+  const batch = animation.length && animation.every((s) => s.startsWith("clipfx")) ? 15 : 3;
+  for (let i = 0; i < frames.length; i += batch) {
     let logs = cp.execFileSync(process.execPath, [__filename, "--batch"], {
-      input: frames.slice(i, i + 3).join(""),
+      input: frames.slice(i, i + batch).join(""),
       encoding: "utf8",
       windowsHide: true,
     });
@@ -386,10 +402,10 @@ function main() {
     if (i % 30 === 0) console.log(i + 1, "/", frames.length);
   }
   fs.writeFileSync("tools/overflow.json", JSON.stringify(issues, null, 2));
-  if (animation.length === 96) {
+  if (animation.length === 96 || (animation.length && animation.every((name) => name.startsWith("clipfx")))) {
     const webp = require("./webp.cjs");
     fs.writeFileSync(
-      out + "combos.webp",
+      out + (animation[0].startsWith("clipfx") ? "activation.webp" : "combos.webp"),
       webp(
         animation.map((f) => fs.readFileSync(out + f + ".webp")),
         960,

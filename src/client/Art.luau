@@ -3,7 +3,7 @@
 local Art = {}
 local hosted = {
 	rooftop = 0, reactions = 0, relics = 0, arsenal = 0, arcana = 0, inlay = 0, gilding = 0,
-	chrome = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0,
+	chrome = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0,
 }
 local sprites = require(script.Parent:WaitForChild("Sprites"))
 local bank = {}
@@ -71,7 +71,7 @@ end
 -- Everything on the first screen loads at once, the rest a frame at a time.
 -- A sheet that a screen could not get earlier is tried again with more patience.
 function Art.preload()
-	for i, key in ipairs({ "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters" }) do
+	for i, key in ipairs({ "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation" }) do
 		if not bank[key] then
 			local ok, result = pcall(load, key, true)
 			if ok then bank[key] = result end
@@ -115,6 +115,19 @@ local function sprite(p, key, index, x, y, w, h)
 	end
 	view.Parent = p
 	return view
+end
+
+-- Rendering must never wait for network replication or image allocation.
+-- The preload pass supplies the shared sheet. Compact geometry works without it.
+function Art.activation(p)
+	if not bank.activation then return nil end
+	local view = sprite(p, "activation", nil, 0, 0, 1, 1)
+	view.ScaleType = Enum.ScaleType.Stretch
+	return view
+end
+
+function Art.activationReady()
+	return bank.activation ~= nil and bank.activation ~= false
 end
 
 -- A piece of the interface or effect sheet. Two texture pixels per layout unit;

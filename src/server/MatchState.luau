@@ -399,6 +399,33 @@ local function enrichEvent(m, ev, sourceId)
 	end
 end
 
+-- A rack anchor belongs only to the player who can see the piece. Keep it
+-- outside the replay log. Dropping the event also releases its weak key.
+local privateAnchors = setmetatable({}, { __mode = "k" })
+
+function MatchState.anchor(ev, seat, ids)
+	privateAnchors[ev] = { seat = seat, ids = ids }
+end
+
+function MatchState.eventsFor(m, seat, visible)
+	local events = table.clone(m.events)
+	for i, ev in ipairs(events) do
+		local mark = privateAnchors[ev]
+		if mark and mark.seat == seat then
+			local ids = {}
+			for _, id in ipairs(mark.ids) do
+				if visible[id] then table.insert(ids, id) end
+			end
+			if #ids > 0 then
+				local copy = table.clone(ev)
+				copy.fxTiles = ids
+				events[i] = copy
+			end
+		end
+	end
+	return events
+end
+
 function MatchState.addEvent(m, kind, payload)
 	m.eventSeq += 1
 	local ev = payload or {}
