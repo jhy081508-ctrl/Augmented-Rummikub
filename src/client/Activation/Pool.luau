@@ -13,7 +13,7 @@ for id = 0, 63 do
 end
 
 function Pool.new(layer, kit, art)
-	return setmetatable({ layer = layer, kit = kit, art = art, peak = 0, created = 0 }, Pool)
+	return setmetatable({ layer = layer, kit = kit, art = art, live = 0, peak = 0, created = 0 }, Pool)
 end
 
 function Pool:begin()

@@ -4,7 +4,7 @@
 const { fixture, read } = require("./fixture.cjs");
 let content =
   "local texturesDisabled=" + process.argv.includes("--fallback") + "\n" + read("tests/ui/Prelude.luau");
-for (const name of ["Sprites", "Art", "Kit", "Vfx", "Layout", "Lounge", "Mobile"]) {
+for (const name of ["Sprites", "Art", "Kit", "Vfx", "Layout", "Lounge", "Mobile", "Home"]) {
   content +=
     "\nmodules." + name + "=(function(script)\n" + read("src/client/" + name + ".luau") + "\nend)(child)\n";
 }
@@ -26,18 +26,23 @@ const clip = process.argv.includes("--clip"),
   effects = process.argv.includes("--effects"),
   dump = clip || effects || reel || process.argv.includes("--activation") || process.argv.includes("--dump");
 const audit = process.argv.includes("--audit");
-// name, full screen, insets left/top/right/bottom, width taken by the Roblox button. 0 = desktop.
+// name, full screen, insets left/top/right/bottom, width taken by the Roblox buttons, mouse.
+// Phones keep only the logo button. A desktop window also has the menu and the chat icon.
 const sizes = [
-  ["pc", 1280, 720, 0, 0, 0, 0, 0],
-  ["iphone-portrait", 390, 844, 0, 47, 0, 34, 64],
-  ["iphone-landscape", 844, 390, 47, 0, 47, 21, 64],
-  ["small-portrait", 360, 640, 0, 0, 0, 0, 64],
-  ["small-landscape", 667, 375, 0, 0, 0, 0, 64],
-  ["wide-landscape", 915, 412, 30, 0, 0, 0, 108],
-  ["tablet-portrait", 768, 1024, 0, 20, 0, 0, 64],
-  ["tablet-landscape", 1024, 768, 0, 20, 0, 0, 64],
+  ["pc", 1280, 720, 0, 0, 0, 0, 164, true],
+  ["pc-studio", 1057, 543, 0, 0, 0, 0, 164, true],
+  ["pc-full", 1920, 1080, 0, 0, 0, 0, 164, true],
+  ["pc-portrait", 820, 1100, 0, 0, 0, 0, 164, true],
+  ["iphone-portrait", 390, 844, 0, 47, 0, 34, 64, false],
+  ["iphone-landscape", 844, 390, 47, 0, 47, 21, 64, false],
+  ["small-portrait", 360, 640, 0, 0, 0, 0, 64, false],
+  ["small-landscape", 667, 375, 0, 0, 0, 0, 64, false],
+  ["wide-landscape", 915, 412, 30, 0, 0, 0, 108, false],
+  ["tablet-portrait", 768, 1024, 0, 20, 0, 0, 64, false],
+  ["tablet-landscape", 1024, 768, 0, 20, 0, 0, 64, false],
 ];
-if (audit) sizes.push(["pc-low", 1280, 670, 0, 0, 0, 0, 0], ["pc-tall", 1280, 900, 0, 0, 0, 0, 0]);
+// Voice and other extras widen the button group. An ultra-wide and a square window stretch the page.
+if (audit) sizes.push(["pc-voice", 1100, 620, 0, 0, 0, 0, 300, true], ["pc-wide", 2560, 1080, 0, 0, 0, 0, 164, true], ["pc-square", 1000, 900, 0, 0, 0, 0, 164, true]);
 for (const [name, ...n] of sizes) {
   if (reel && name !== "pc") continue;
   if (activation && dump && name !== "pc" && !name.startsWith("iphone-")) continue;

@@ -45,6 +45,9 @@
           },
           "Mobile": {
             "$path": "src/client/Mobile.luau"
+          },
+          "Home": {
+            "$path": "src/client/Home.luau"
           }
         }
       }

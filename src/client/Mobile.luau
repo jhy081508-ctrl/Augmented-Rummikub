@@ -1,4 +1,4 @@
--- Shared pointer capture and touch-specific controls for the tabletop.
+-- Pointer capture, the seats, the top row and the touch controls of the tabletop.
 -- The rack and felt are fixed surfaces. Capture one pointer until release.
 local K = require(script.Parent:WaitForChild("Kit"))
 local Art = require(script.Parent:WaitForChild("Art"))
@@ -136,8 +136,9 @@ function Mobile.seat(page, s, i, x, y, w, h, target, selectSeat, inspect)
 	K.outline(K.fit(text(v, tx, if slim then 2 else 3, w - tx - 6, if slim then 19 else 24, p.name, if slim then 15 else 16, c.white, "left", "bold"), 10), c.deep, 1.5)
 	local low = s.phase == "turn" and p.count <= 3
 	local line = if slim then 19 else 25
-	K.outline(K.fit(text(v, tx, line, (w - tx) * 0.55, 22, p.count .. "장", 18, if low then hex("F2CF82") else c.white, "left", "display"), 12), c.deep, 1.5)
-	K.outline(text(v, w - 60, line, 51, 22, p.gold .. "G", 15, c.accent, "right", "bold"), c.deep, 1.5)
+	local half = math.floor((w - tx - 9) * 0.57)
+	K.outline(K.fit(text(v, tx, line, half, 22, p.count .. "장", 18, if low then hex("F2CF82") else c.white, "left", "display"), 12), c.deep, 1.5)
+	K.outline(K.fit(text(v, tx + half, line, w - tx - half - 8, 22, p.gold .. "G", if w < 132 then 13 else 15, c.accent, "right", "bold"), 9), c.deep, 1.5)
 	local gain
 	if s.phase ~= "turn" then
 		for _, r in ipairs(s.results or {}) do
@@ -183,38 +184,44 @@ function Mobile.scores(page, s, x, y, width, h, target, rects, selectSeat, inspe
 	return y + h + 9
 end
 
--- The whole top row is ours except the corner under the Roblox button.
+-- The whole top row is ours except the corner under the Roblox buttons.
+-- Wide screens put the seats, the clock and the keys on that one line.
 -- o: title, sub, mine, lobby, target, rects, actions
 function Mobile.header(page, s, layout, o)
 	local W, P, row = layout.w, layout.pad, layout.row
 	local left = math.max(P, layout.corner + 4)
 	local h = row - 8
-	local bw = math.max(62, h)
-	local x = W - P
+	local many = #o.actions > 2
+	local bw = if many then 60 else math.max(62, h)
+	local gap = if many then 5 else 7
+	local x = W - P + gap
 	for i = #o.actions, 1, -1 do
 		local a = o.actions[i]
-		x -= bw
-		K.iconButton(page, x, 4, bw, h, a.art, a.label, a.style, a.fn, 14)
-		x -= 7
+		x -= bw + gap
+		K.iconButton(page, x, 4, bw, h, a.art, a.label, a.style, a.fn, if many then 13 else 14)
 	end
-	if o.lobby then
-		if not s.rooms and not layout.portrait and x - left >= 140 then K.logo(page, left, (row - 46) / 2) end
-		return nil
-	end
-	local inline = not layout.portrait and #s.players > 0
+	x -= gap
+	layout.inline = false
+	if o.lobby then return nil end
 	local room = x - left
-	local pw = if inline then math.clamp(room * 0.22, 158, 230) else room
-	if inline then
+	local n = #s.players
+	local pw = math.clamp(room * 0.24, 158, 236)
+	-- A seat below this width can no longer show its name, tiles and gold.
+	layout.inline = not layout.portrait and n > 0 and (room - pw - n * 7) / n >= 104
+	if layout.inline then
 		Mobile.scores(page, s, left, 4, room - pw - 7, h + 1, o.target, o.rects, o.selectSeat, o.inspect)
 		left += room - pw
+	else
+		pw = room
 	end
 	local pill = K.panel(page, left, 4, pw, h, if o.mine then hex("2F6A4C") else hex("2B323F"), if o.mine then hex("103224") else hex("12151C"), 16, if o.mine then "seat_turn" else "seat")
-	local tw = if inline then 66 else 92
-	local label = text(pill, 13, 3, pw - tw - 18, (h - 14) * 0.52, o.title, if inline then 18 else 23, c.white, "left", "display")
+	local small = not layout.portrait
+	local tw = if small then 66 else 92
+	local label = text(pill, 13, 3, pw - tw - 18, (h - 14) * 0.52, o.title, if small then 18 else 23, c.white, "left", "display")
 	K.outline(K.fit(label, 11), c.deep, 1.8)
-	local sub = text(pill, 13, 2 + (h - 14) * 0.52, pw - tw - 18, (h - 14) * 0.37, o.sub or "", if inline then 13 else 15, c.sub, "left", "bold")
+	local sub = text(pill, 13, 2 + (h - 14) * 0.52, pw - tw - 18, (h - 14) * 0.37, o.sub or "", if small then 13 else 15, c.sub, "left", "bold")
 	K.fit(sub, 9)
-	local timer = text(pill, pw - tw - 5, 1, tw, h - 13, "", if inline then 27 else 34, c.accent, "center", "display")
+	local timer = text(pill, pw - tw - 5, 1, tw, h - 13, "", if small then 27 else 34, c.accent, "center", "display")
 	K.outline(timer, c.deep, 2.2)
 	local bar = K.gauge(pill, 11, h - 15, pw - 22, 9, c.accent)
 	return { timer = timer, sub = sub, bar = bar, width = pw - 22 }
@@ -242,7 +249,7 @@ function Mobile.menu(panel, w, h, s, open, closet, recipes, leave)
 	end)
 	if s.roomId and s.seat==0 then
 		cell(2,3,30,"관전 종료","red",leave)
-	elseif s.lab then
+	elseif s.lab or (s.phase == "lobby" and s.profile and s.profile.admin) then
 		cell(2, 3, 35, "관리자 연습실", "secondary", function()
 			open("lab")
 		end)
@@ -251,6 +258,7 @@ function Mobile.menu(panel, w, h, s, open, closet, recipes, leave)
 			open("skills")
 		end)
 	end
+	if s.phase == "lobby" then return end
 	local history = s.history or {}
 	text(panel, 24, 318, w - 48, 32, "최근 기록", 19, c.accent)
 	local list = K.scroll(panel, 23, 356, w - 46, h - 372, math.max(1, #history) * 55, {}, "log")

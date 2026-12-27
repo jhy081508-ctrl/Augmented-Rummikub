@@ -1,0 +1,245 @@
+-- The lobby, laid out like a poster: the register of open rooms on one side,
+-- the cat under its moon on the other and the title at its feet.
+local K = require(script.Parent:WaitForChild("Kit"))
+local Art = require(script.Parent:WaitForChild("Art"))
+local Audio = require(script.Parent:WaitForChild("Audio"))
+local Layout = require(script.Parent:WaitForChild("Layout"))
+local shared = game:GetService("ReplicatedStorage"):WaitForChild("Chaos")
+local C = require(shared:WaitForChild("Catalog"))
+local Wardrobe = require(shared:WaitForChild("Wardrobe"))
+local c, box, text, btn = K.c, K.box, K.text, K.button
+local hex = Color3.fromHex
+local Home = {}
+
+local function fade(v, tint, rotation, stops)
+	local shade = box(v, 0, 0, 1, 1, tint)
+	shade.Size = UDim2.fromScale(1, 1)
+	shade.ZIndex = 3
+	local keys = {}
+	for _, stop in ipairs(stops) do
+		table.insert(keys, NumberSequenceKeypoint.new(stop[1], stop[2]))
+	end
+	local g = Instance.new("UIGradient")
+	g.Rotation = rotation
+	g.Transparency = NumberSequence.new(keys)
+	g.Parent = shade
+	return shade
+end
+
+-- Full-bleed picture behind the page. It darkens only where the register and the title stand.
+function Home.scene(canvas, portrait)
+	local img = Art.rooftop(canvas, 0, 0, 1, 1)
+	if not img then return end
+	img.ZIndex = 2
+	if portrait then
+		-- A wider frame than the screen: its right part holds the cat, the moon and the tiles.
+		-- Below the cat the picture sinks into the dark, where the title stands.
+		img.Position = UDim2.fromScale(-0.36, 0)
+		img.Size = UDim2.fromScale(1.36, 0.62)
+		local melt = Instance.new("UIGradient")
+		melt.Rotation = 90
+		melt.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(0.66, 0.66),
+			NumberSequenceKeypoint.new(0.86, 0.93),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		melt.Parent = img
+		return
+	end
+	img.Size = UDim2.fromScale(1, 1)
+	fade(canvas, hex("06080D"), 0, { { 0, 0.3 }, { 0.42, 0.55 }, { 0.62, 1 }, { 1, 1 } })
+	fade(canvas, hex("06080D"), 90, { { 0, 1 }, { 0.52, 1 }, { 0.78, 0.3 }, { 1, 0.08 } })
+end
+
+-- Tables with a free seat come first, the fullest on top. Running matches can be watched.
+local function rank(room)
+	return if room.playing then 2 elseif room.count >= C.seats then 3 else 1
+end
+
+local function sorted(rooms)
+	local list = table.clone(rooms)
+	table.sort(list, function(a, b)
+		local x, y = rank(a), rank(b)
+		if x ~= y then return x < y end
+		if a.count ~= b.count then return a.count > b.count end
+		return a.id < b.id
+	end)
+	return list
+end
+
+-- send(op, args) talks to the server, refresh() redraws the page.
+function Home.new(send, refresh)
+	local api = {}
+	local hints = false
+
+	local function create()
+		Audio.play("click")
+		send("roomCreate", { hints = hints })
+	end
+
+	local function enter(room)
+		Audio.play("click")
+		send("roomJoin", { id = room.id, watch = room.playing == true })
+	end
+
+	local function title(page, cx, y, w, o)
+		local h = w * 252 / 512
+		local mark = Art.wordmark(page, cx - w / 2, y, w)
+		if not mark then
+			mark = box(page, cx - w / 2, y, w, h, nil)
+			for i, word in ipairs({ "RUMMY", "CHAOS" }) do
+				local ink = text(mark, 0, (i - 1) * h * 0.46, w, h * 0.54, word, math.floor(h * 0.44), if i == 1 then c.white else c.accent, "center", "display")
+				K.outline(K.fit(ink, 14), c.deep, 5)
+			end
+		end
+		if o.animate and not K.reduced then K.arrive(mark, 26, 0.05) end
+	end
+
+	-- The panel's heading with a brass count right behind it.
+	local function heading(dock, caption, count)
+		local w = Layout.span(caption, 26)
+		K.outline(text(dock, 24, 12, w + 8, 38, caption, 26, c.white, "left", "display"), c.deep, 2.2)
+		K.outline(text(dock, 24 + w + 12, 12, 60, 38, count, 26, c.accent, "left", "display"), c.deep, 2.2)
+	end
+
+	-- One table: how full it is, whose it is, what is played, and the way in.
+	local function roomRow(list, room, y, w, h)
+		local state = rank(room)
+		local open = state == 1
+		local row = K.row(list, 0, y, w, h, if open then c.accent else c.edge)
+		local d = h - 18
+		local medal = box(row, 13, 9, d, d, c.deep, d / 2)
+		K.dress(medal, "medal", d, d, 3)
+		K.outline(text(medal, 0, 0, d, d, room.count .. "/" .. C.seats, math.floor(d * 0.35), if open then c.accent else c.sub, "center", "display"), c.deep, 1.6)
+		local bw = 118
+		local x = d + 28
+		local rest = w - x - bw - 20
+		K.outline(K.fit(text(row, x, h / 2 - 29, rest, 30, room.host .. "의 방", 21, c.white, "left", "bold"), 12), c.deep, 1.6)
+		local facts = { if open then (C.seats - room.count) .. "자리 남음" elseif state == 2 then "게임 중" else "꽉 찬 방" }
+		table.insert(facts, if room.testMode then "2점 내기" else "3점 내기")
+		if room.hints then table.insert(facts, "추천 조합") end
+		K.fit(text(row, x, h / 2 + 2, rest, 23, table.concat(facts, "  ·  "), 15, if open then c.accent else c.dim, "left", "bold"), 10)
+		btn(row, w - bw - 11, (h - 52) / 2, bw, 54, if state == 3 then "꽉 찼어요" elseif state == 2 then "관전" else "입장", if open then "go" else "secondary", if state == 3 then nil else function()
+			enter(room)
+		end, if state == 3 then 17 else 21)
+	end
+
+	local function register(page, s, x, y, w, h, o)
+		local rooms = sorted(s.rooms)
+		local dock = K.panel(page, x, y, w, h, nil, nil, 18)
+		heading(dock, "열린 방", tostring(#rooms))
+		local note = s.error or (if #rooms > 0 then "빈자리가 있는 방부터 보여요" else "")
+		K.fit(text(dock, 190, 14, w - 214, 36, note, 15, if s.error then c.danger else c.sub, "right", "bold"), 10)
+		box(dock, 22, 55, w - 44, 1, c.gold).BackgroundTransparency = 0.55
+
+		local foot = 92
+		local iw, ih = w - 32, h - 64 - foot - 28
+		local step = 80
+		local list = K.scroll(dock, 16, 64, iw, ih, #rooms * step, o.positions, "rooms")
+		local free = if #rooms * step > ih then 10 else 0
+		for i, room in ipairs(rooms) do
+			roomRow(list, room, (i - 1) * step, iw - free, step - 8)
+		end
+		if #rooms == 0 then
+			local d = math.clamp(ih - 84, 0, 132)
+			local top = (ih - d - 66) / 2
+			if d >= 64 then K.sticker(list, 10, (iw - d) / 2, top, d) end
+			K.outline(K.fit(text(list, 10, top + d + 4, iw - 20, 32, "아직 열린 방이 없어요", 22, c.white, "center", "display"), 13), c.deep, 2)
+			K.fit(text(list, 10, top + d + 36, iw - 20, 26, "방을 만들면 다른 사람에게 바로 보여요", 15, c.sub, "center", "bold"), 10)
+		end
+
+		-- The two ways in share the foot of the register.
+		local by = h - foot - 18
+		local side = math.floor((w - 48) * 0.36)
+		local big = w - 48 - side - 8
+		local play = btn(dock, 24, by, big, foot, "바로 플레이", "go", function()
+			local best = rooms[1]
+			if best and rank(best) == 1 then enter(best) else create() end
+		end, 34)
+		K.pulse(play, 1.012, 1.3)
+		btn(dock, 32 + big, by, side, 50, "방 만들기", "primary", create, 21)
+		btn(dock, 32 + big, by + 54, side, foot - 54, if hints then "추천 조합  켬" else "추천 조합  끔", if hints then "rune" else "quiet", function()
+			hints = not hints
+			refresh()
+		end, 15)
+	end
+
+	local function waiting(page, s, x, y, w, h, o)
+		local dock = K.panel(page, x, y, w, h, nil, nil, 18)
+		heading(dock, "대기실", s.count .. "/" .. C.seats)
+		if s.error then K.fit(text(dock, 196, 14, w - 344, 36, s.error, 14, c.danger, "right", "bold"), 9) end
+		btn(dock, w - 142, 9, 122, 44, "방 나가기", "red", function() send("roomLeave") end, 16)
+		box(dock, 22, 59, w - 44, 1, c.gold).BackgroundTransparency = 0.55
+
+		local host = s.seat == 1
+		local by = h - 142
+		local cw = (w - 40 - 10) / 2
+		local ch = math.min(190, (by - 68 - 10 - 8) / 2)
+		local top = 68 + (by - 78 - 2 * ch - 10) / 2
+		for i = 1, C.seats do
+			local p = s.players[i]
+			local taken = i <= s.count
+			local cx, cy = 20 + (i - 1) % 2 * (cw + 10), top + math.floor((i - 1) / 2) * (ch + 10)
+			local card = box(dock, cx, cy, cw, ch, c.deep, 14)
+			if not K.dress(card, if not taken then "well" elseif i == s.seat then "seat_mine" else "seat", cw, ch) then
+				card.BackgroundTransparency = if taken then 0.2 else 0.62
+			end
+			o.rects[i] = { x = x + cx, y = y + cy, w = cw, h = ch }
+			local role = if i == 1 then "방장" elseif i == s.seat then "나" else "참가 완료"
+			if not taken then
+				K.fit(text(card, 10, 0, cw - 20, ch, "빈자리", 17, c.dim, "center", "bold"), 11)
+			elseif ch >= 124 then
+				-- Room for a portrait: the badge stands above the name.
+				local d = math.min(ch - 72, 96)
+				local at = (ch - d - 54) / 2
+				K.badge(card, (cw - d) / 2, at, d, Wardrobe.style(p.wear and p.wear.aura))
+				K.outline(K.fit(text(card, 12, at + d + 4, cw - 24, 26, p.name, 19, c.white, "center", "bold"), 11), c.deep, 1.6)
+				text(card, 12, at + d + 29, cw - 24, 20, role, 14, c.accent, "center")
+			else
+				local d = math.min(ch - 14, 60)
+				K.badge(card, 10, (ch - d) / 2, d, Wardrobe.style(p.wear and p.wear.aura))
+				K.outline(K.fit(text(card, d + 20, ch / 2 - 25, cw - d - 30, 26, p.name, 18, c.white, "left", "bold"), 11), c.deep, 1.6)
+				text(card, d + 20, ch / 2 + 1, cw - d - 30, 20, role, 14, c.accent)
+			end
+		end
+
+		btn(dock, 20, by, cw, 48, if s.hints then "추천 조합  켬" else "추천 조합  끔", if s.hints then "rune" else "secondary", if host then function()
+			send("setHints", { hints = not s.hints })
+		end else nil, 18)
+		btn(dock, 30 + cw, by, cw, 48, if s.testMode then "2점 먼저 내기" else "3점 먼저 내기", "secondary", if host then function()
+			send("setMode", { testMode = not s.testMode })
+		end else nil, 18)
+		local able = host and s.count >= 2
+		local start = btn(dock, 20, by + 56, w - 40, 74, if s.count < 2 then "친구를 기다리는 중" elseif able then s.count .. "명이서 시작" else "방장이 곧 시작해요", "go", if able then function()
+			send("start", { size = s.count })
+		end else nil, 28)
+		if able then K.pulse(start, 1.012, 1.3) end
+	end
+
+	-- o: animate, positions, rects
+	function api.draw(page, s, layout, o)
+		local W, H, P = layout.w, layout.h, layout.pad
+		local board = if s.rooms then register else waiting
+		if layout.portrait then
+			local h = math.clamp(math.floor(H * 0.5), 440, 640)
+			local top = H - h - P
+			-- The title fits between the cat's face, a third of the way down, and the register.
+			local mw = math.min(W * 0.62, (top - 10 - H * 0.335) * 512 / 252, 420)
+			title(page, W / 2, top - mw * 252 / 512 - 10, mw, o)
+			board(page, s, P, top, W - 2 * P, h, o)
+			return
+		end
+		local top = layout.row + 2
+		local w = math.clamp(math.floor(W * 0.47), 480, 660)
+		board(page, s, P, top, w, H - top - P, o)
+		local free = W - P - w
+		local mw = math.min(free * 0.6, (H - top) * 0.72, 460)
+		title(page, P + w + free / 2, H - mw * 252 / 512 - 20, mw, o)
+	end
+
+	return api
+end
+
+return Home

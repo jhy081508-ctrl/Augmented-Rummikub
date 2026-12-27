@@ -23,6 +23,7 @@ let ctx,
   safeX = 0,
   safeY = 0,
   corner = 0,
+  buttons = 0,
   unscale = 1,
   imgs = {},
   issues = [];
@@ -33,17 +34,31 @@ function unwind() {
     level--;
   }
 }
-// Stand-in for the one Roblox button that an experience cannot remove.
+// Stand-in for the Roblox buttons that an experience cannot remove: the logo on every
+// device, on a desktop also the pill with the menu, the chat and other icons.
 function systemButton() {
   if (!corner) return;
+  const desktop = buttons >= 150;
   ctx.save();
   ctx.translate(safeX, safeY);
   ctx.scale(1 / corner, 1 / corner);
-  ctx.fillStyle = "rgba(18,18,21,.72)";
+  ctx.fillStyle = "rgba(18,18,21,.82)";
   ctx.beginPath();
-  ctx.roundRect(14, 7, 44, 44, 22);
+  ctx.roundRect(desktop ? 9 : 14, desktop ? 10 : 7, 44, 44, 22);
+  if (desktop) ctx.roundRect(61, 10, buttons - 69, 44, 22);
   ctx.fill();
-  ctx.translate(36, 29);
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 2;
+  if (desktop) {
+    for (const y of [25, 32, 39]) ctx.strokeRect(77, y, 21, 0.1);
+    ctx.beginPath();
+    ctx.roundRect(121, 23, 21, 15, 3);
+    ctx.moveTo(128, 38);
+    ctx.lineTo(131, 42);
+    ctx.lineTo(135, 38);
+    ctx.stroke();
+  }
+  ctx.translate(desktop ? 31 : 36, desktop ? 32 : 29);
   ctx.rotate(0.26);
   ctx.fillStyle = "#fff";
   ctx.fillRect(-9, -9, 18, 18);
@@ -77,7 +92,8 @@ function frame(p) {
   unscale = rawSlices ? 1 / (+p[6] || 1) : 1;
   safeX = +p[4] || 0;
   safeY = +p[5] || 0;
-  corner = (+p[7] || 0) > 0 ? +p[6] : 0;
+  buttons = +p[7] || 0;
+  corner = buttons > 0 ? +p[6] : 0;
   W = +p[2];
   H = +p[3];
   canvas = createCanvas(Math.round(W * px), Math.round(H * px));

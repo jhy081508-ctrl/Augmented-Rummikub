@@ -56,7 +56,7 @@ end
 
 local function checkScene(scene)
 	local job = scene.job
-	local pool = activation.pool
+	local pool = scene.p
 	assert(pool.root.Visible and not pool.root.Active)
 	for _, obj in ipairs(pool.root:GetChildren()) do
 		assert(not obj.Active and obj.ClassName ~= "TextButton" and obj.ClassName ~= "ImageButton")
@@ -111,18 +111,34 @@ local function checkCase(spec, index)
 	local first, captured, count = true, false, 0
 	local remaining = 500
 	local fps = if reel then 20 else 60
+	local clock, framed = 0, false
+	events, tracks, motionTime, recording = {}, {}, 0, true
 	while activation:busy() do
 		remaining -= 1
 		assert(remaining >= 0, "stuck queue")
 		local t0 = os.clock()
 		RunService.Heartbeat.fn(1/fps)
 		local delta = (os.clock() - t0) * 1000
+		clock += 1/fps
+		sample(clock)
 		local scene = activation.current
-		if scene then
+		if scene and scene.job.framed and not scene.t then
+			-- The shared opening of a collab, before its own scene joins in.
+			assert(activation.show.Parent == vfxLayer)
+			if reel and scene.job == current then
+				capture(string.format("clipfx%04d", frame), key)
+				frame += 1
+			end
+		elseif scene then
 			local job = scene.job
+			if job.framed then
+				framed = true
+				assert(activation.show.Name == "Collab " .. id and job.duration == Vfx.finaleLength)
+				assert(scene.p.root.Parent.Name == "Stage")
+			end
 			table.insert(samples, delta)
 			timings[id] = (timings[id] or 0) + delta
-			peaks[id] = math.max(peaks[id] or 0, activation.pool.live)
+			peaks[id] = math.max(peaks[id] or 0, scene.p.live)
 			local isFirst = job == current
 			if isFirst and not captured and scene.t >= still then
 				captured = true
@@ -146,7 +162,11 @@ local function checkCase(spec, index)
 		end
 	end
 	assert(captured and count > 12 and #requests == calls)
-	assert(activation.pool.live == 0 and not activation.pool.root.Visible)
+	assert(framed == (string.sub(id, 1, 1) == "C"), "collabs share one finale " .. key)
+	assert(activation.pool.live == 0 and not activation.show)
+	sample(clock + 4)
+	recording = false
+	for _, obj in ipairs(vfxLayer:GetChildren()) do assert(obj == activation.pool.root and not obj.Visible, "stale " .. key .. " " .. obj.Name) end
 	if reel then
 		for _ = 1, 3 do capture(string.format("clipfx%04d", frame), key) frame += 1 end
 	end
@@ -203,10 +223,16 @@ assert(not preview.open)
 services.RunService.IsStudio = studio
 local calls, liveState, count = #requests, s, #s.hand
 local function key(code) Input.InputBegan.fn({ KeyCode = code }, false) end
+events, tracks, motionTime, recording = {}, {}, 0, true
 key(Enum.KeyCode.F8)
 assert(preview.open and preview.runner and preview.runner ~= activation)
-preview:step(0.93)
+for i = 1, 26 do
+	preview:step(0.05)
+	sample(i * 0.05)
+end
 capture("act-sandbox")
+sample(6)
+recording = false
 click(preview.panel, "폰 가로")
 click(preview.panel, "저사양 끔")
 click(preview.panel, "속도  ·  1×")
@@ -275,9 +301,17 @@ do
 			assert(not runner:busy() and runner.pool.live == 0, id)
 			if job.acquire then assert(job.duration >= 1.5 and #job.targets == 0) end
 			local intro = job.spec.intro
+			local collab = string.sub(id, 1, 1) == "C"
+			if collab then assert(job.framed and intro == "combo") end
+			if collab and job.acquire then
+				assert(#cues == 1 and cues[1].sound == "combo", id)
+				checked += 1
+				continue
+			end
 			assert(#cues == (if intro then 2 else 1), id .. "/" .. mode)
 			if intro then assert(cues[1].sound == intro and cues[1].time == 0) end
 			local impact, beat = cues[#cues], job.duration * job.spec.hit
+			if collab then beat = Vfx.finaleBurst + (job.duration - Vfx.finaleBurst) * job.spec.hit end
 			local sound = if job.acquire then "combo" elseif id == "A160" and mode == "attack" then "attack" else job.spec.impact
 			assert(impact.sound == sound and impact.time >= beat - 1e-6 and impact.time <= beat + 0.050001)
 			checked += 1
@@ -310,10 +344,24 @@ local function finish()
 	error("stuck")
 end
 finish()
+local heard, audio = {}, a.audio
+a.audio = { play = function(name) table.insert(heard, name) end }
 a:push(ward(), 1)
 a:step(0.04)
-assert(a.current.simple and a.current.job.duration == 0.32)
+assert(a.current.simple and a.current.job.duration == modules.Registry.A162.duration)
 finish()
+assert(#heard == 1 and heard[1] == "block", "a repeated ward must still be heard")
+table.clear(heard)
+for _ = 1, 2 do
+	a:push({ id = "C052", mode = "attack", actor = 1, targets = { { seat = 2, amount = 6 } }, origins = {} }, 1)
+	finish()
+end
+assert(#heard == 3 and heard[3] == "attack")
+a:push({ id = "C052", mode = "attack", actor = 1, targets = { { seat = 2, amount = 6 } }, origins = {} }, 1)
+a:step(0.04)
+assert(a.current.simple and a.current.job.duration == 0.8)
+finish()
+a.audio = audio
 local baseline = a.pool.created
 for _ = 1, 64 do
 	a:push(ward(), 1)
@@ -342,6 +390,31 @@ for _, button in ipairs(popup:GetDescendants()) do
 end
 show(nil)
 assert(not reduceMotion and not a.reduced)
+-- A collab keeps the common title band with reduced motion, and a toggle in
+-- the middle of its finale clears the band and leaves the short result.
+local function army()
+	return { id = "C052", mode = "attack", actor = 1, power = 6, origins = {}, targets = { { seat = 2, amount = 6 } } }
+end
+a:setReduced(true)
+a:push(army(), 9)
+a:step(0.1)
+assert(a.current.simple and a.current.job.framed and a.current.job.duration == Vfx.finaleStill and a.show.Parent)
+capture("act-reduced")
+finish()
+assert(not a.show)
+a:setReduced(false)
+a:push(army(), 10)
+a:step(0.1)
+a:step(0.8)
+assert(not a.current.simple and a.current.p ~= a.pool and a.current.p.live > 0)
+a:setReduced(true)
+assert(a.current.simple and not a.show and a.current.p == a.pool and a.current.job.duration == 0.72)
+finish()
+a:push(army(), 10)
+a:setReduced(false)
+a:step(0.05)
+assert(a.current.simple and not a.current.job.framed and not a.show, "a repeat stays compact")
+finish()
 local ran = false
 a:push(ward(), 3)
 a:after(function() ran = true end)
