@@ -219,16 +219,25 @@ advance(3)
 show(nil)
 click(page, "관리자 연습실")
 click(popup, "신규")
-local function searchLab(query)
+local function searchLab(query, expected)
 	for _, el in ipairs(popup:GetDescendants()) do
 		if el.Name == "LabSearch" then
 			el.Text = query
 			el.FocusLost.fn(true)
+			if expected then
+				for _, node in ipairs(popup:GetDescendants()) do
+					if node:IsA("TextLabel") and node.Text == expected then return end
+				end
+				error("missing lab result for " .. query .. " → " .. expected)
+			end
 			return
 		end
 	end
 	error("missing search field")
 end
+searchLab("고죠사토루", "반전 술식")
+searchLab("반전술식", "반전 술식")
+searchLab("성진우", "그림자 추출")
 searchLab("위조")
 click(popup, "추가")
 click(popup, "봇과 연습 시작")
@@ -240,6 +249,9 @@ assert(requests[#requests].ids[2] == "A114")
 click(popup, "전체")
 click(popup, "다음")
 click(popup, "콜라보")
+searchLab("그림자 군단장", "그림자 군주 성진우")
+searchLab("고죠 사토루", "최강 고죠 사토루")
+searchLab("")
 capture("lab")
 click(popup, "연출")
 advance(0.5)
@@ -572,9 +584,9 @@ do
 			{ "A053", "extra", { seat = 1 } },
 			{ "A083", "rulebreak", { seat = 1 } },
 			{ "A063", "luck", { seat = 1 } },
-			{ "A159", "attack", { from = 1, seat = 2, amount = 3 } },
+			{ "A159", "attack", { from = 1, seat = 2, amount = 3, text = "Lv.5 · 전원 3장 공격!" } },
 			{ "A160", "attack", { from = 1, seat = 3, amount = 3 } },
-			{ "A161", "theft", { seat = 1, to = 2 } },
+			{ "A161", "theft", { seat = 1, to = 2, text = "손패 4장 반전!" } },
 			{ "A162", "block", { seat = 1 } },
 			{ "A163", "attack", { from = 1, seat = 4, amount = 6 } },
 			{ "A164", "effect", { seat = 1 } },
