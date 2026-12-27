@@ -5,14 +5,15 @@ local TweenService = game:GetService("TweenService")
 local K = require(script.Parent:WaitForChild("Kit"))
 local Art = require(script.Parent:WaitForChild("Art"))
 
-local Vfx = {}
+-- pace is slowed or sped up only by the Studio preview.
+local Vfx = { pace = 1 }
 local c, box, text = K.c, K.box, K.text
 local hex = Color3.fromHex
 local Ease, Dir = Enum.EasingStyle, Enum.EasingDirection
 
 local function tween(v, props, dur, style, dir)
 	if v then
-		TweenService:Create(v, TweenInfo.new(dur or 0.22, style or Ease.Quad, dir or Dir.Out), props):Play()
+		TweenService:Create(v, TweenInfo.new((dur or 0.22) / Vfx.pace, style or Ease.Quad, dir or Dir.Out), props):Play()
 	end
 end
 
@@ -41,17 +42,17 @@ end
 -- Fade out after a while, then leave the screen.
 local function melt(v, wait, dur)
 	if not v then return end
-	task.delay(wait, function()
+	task.delay(wait / Vfx.pace, function()
 		if not v.Parent then return end
 		tween(v, { ImageTransparency = 1 }, dur)
-		task.delay(dur, function()
+		task.delay(dur / Vfx.pace, function()
 			if v.Parent then v:Destroy() end
 		end)
 	end)
 end
 
 local function later(host, wait, fn)
-	task.delay(wait, function()
+	task.delay(wait / Vfx.pace, function()
 		if host.Parent then fn() end
 	end)
 end
@@ -741,7 +742,7 @@ function Vfx.playerBurst(layer, W, rect, label, tint, reduced)
 		end)
 		later(host, 0.74, function() dissolve(host, 0.2) end)
 	end
-	task.delay(0.96, function()
+	task.delay(0.96 / Vfx.pace, function()
 		if host.Parent then host:Destroy() end
 	end)
 end
@@ -782,6 +783,7 @@ end
 local themes = {
 	C045 = { hex("8AD6BD"), { 41, 43, 11 } }, C046 = { hex("DBB679"), { 19, 36, 6 } }, C047 = { hex("D68864"), { 17, 1, 20 } },
 	C048 = { hex("8FDDC9"), { 42, 14, 41 } }, C049 = { hex("DABB73"), { 7, 14, 7 } }, C050 = { hex("9BCDE4"), { 24, 14, 24 } },
+	C051 = { moveTints.C051, { 53, 51, 52 } }, C052 = { moveTints.C052, { 50, 49, 50 } }, C053 = { moveTints.C053, { 57, 61, 57 } },
 	C035 = { c.gold, { 14, 32, 4 } }, C039 = { c.accent, { 3, 27, 28 } },
 }
 for ids, theme in pairs({
@@ -825,17 +827,25 @@ local shows = {
 	end,
 }
 
+-- When the ingredients meet, and when the whole finale has left the screen.
+Vfx.finaleBurst, Vfx.finaleLength, Vfx.finaleStill = 0.43, 2.25, 1.75
+
 -- The ingredients circle the seal, crash into it, and the collab takes the stage.
-function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
+-- Returns its host, plus a stage between the burst and the title band where a
+-- dedicated scene can perform, and the top and centre of that band.
+-- A sandboxed finale leaves the headline of the running match alone.
+function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 	if not layer or not layer.Parent or not recipe then return end
-	if headline then headline:Destroy() end
-	if cutIn and cutIn.Parent then cutIn:Destroy() end
+	if not sandbox then
+		if headline then headline:Destroy() end
+		if cutIn and cutIn.Parent then cutIn:Destroy() end
+	end
 	local theme = themes[recipe.id] or { c.gold, { 36, 10, 15 } }
 	local tint = theme[1]
 	local host = box(layer, 0, 0, W, H, nil)
 	host.Name = "Collab " .. recipe.id
 	host.ZIndex = 33
-	headline = host
+	if not sandbox then headline = host end
 	local cx, cy = W / 2, math.floor(H * (if W < 800 then 0.4 else 0.45))
 	local o = {
 		heading = if ev.kind == "collab_unlock" then "콜라보 완성" else "콜라보 발동",
@@ -846,6 +856,8 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
 		relic = function(p, d) K.emblem(p, 0, 0, d, recipe, tint) end,
 	}
 	local lift = shade(host, W, H, tint, if reduced then 0.72 else 0.34)
+	local stage = box(host, 0, 0, W, H, nil)
+	stage.Name, stage.ZIndex, stage.Active = "Stage", 5, false
 	local leave
 	if reduced then
 		leave = banner(host, W, math.min(190, H * 0.36), tint, o, true)
@@ -870,7 +882,7 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
 			tween(medal, { Rotation = 0, Position = UDim2.fromOffset(cx, cy) }, 0.32 + i * 0.026, Ease.Quart, Dir.In)
 		end
 		untouchable(orbit)
-		later(host, 0.43, function()
+		later(host, Vfx.finaleBurst, function()
 			orbit:Destroy()
 			boom(host, cx, cy, math.min(W * 0.62, 380), tint, 3)
 			for i = 1, 2 do ring(host, cx, cy, 120, H * (0.9 + i * 0.4), if i == 1 then c.white else tint, 0.5 + i * 0.1, 2) end
@@ -897,16 +909,17 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
 			leave = banner(host, W, cy, tint, o, false)
 		end)
 	end
-	task.delay(if reduced then 1.75 else 2.02, function()
+	task.delay((if reduced then Vfx.finaleStill else Vfx.finaleLength - 0.23) / Vfx.pace, function()
 		if not host.Parent then return end
 		if not reduced then
 			if leave then leave(0.2) end
 			lift(0.2)
-			task.wait(0.23)
+			task.wait(0.23 / Vfx.pace)
 		end
 		host:Destroy()
 		if headline == host then headline = nil end
 	end)
+	return host, stage, cy - (if W < 800 then 89 else 86), cy
 end
 
 -- No glow, camera motion or particles over the next draft.

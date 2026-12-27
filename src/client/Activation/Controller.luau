@@ -17,6 +17,13 @@ function Controller.new(layer, kit, art, audio, catalog, view)
 	}, Controller)
 end
 
+-- Take down whatever is on screen, including the shared collab finale.
+function Controller:stop()
+	if self.show then self.show:Destroy() end
+	self.show, self.current = nil, nil
+	self.pool:hide()
+end
+
 -- Respect an in-game toggle even when a long scene is already running.
 -- Preserve its normalized time so the impact cue cannot repeat or skip.
 function Controller:setReduced(value)
@@ -24,6 +31,10 @@ function Controller:setReduced(value)
 	local scene = self.current
 	if value and scene and not scene.simple then
 		local job = scene.job
+		if job.framed then
+			self.show:Destroy()
+			self.show, job.framed, scene.p = nil, nil, self.pool
+		end
 		self.elapsed *= 0.72 / job.duration
 		job.duration = 0.72
 		scene.simple = true
@@ -31,9 +42,10 @@ function Controller:setReduced(value)
 end
 
 function Controller:reset()
+	self:stop()
 	self.queue:clear()
 	self.pool:destroy()
-	self.current, self.elapsed, self.clock = nil, 0, 0
+	self.elapsed, self.clock = 0, 0
 	table.clear(self.deferred)
 	self.pieces = {}
 end
@@ -74,6 +86,44 @@ local function sound(self, name)
 	if name and self.audio and not self.silent then self.audio.play(name) end
 end
 
+-- Every collab opens with the same finale. The dedicated scene joins in when
+-- its ingredients meet, on a stage between the burst and the title band.
+local function frame(self, j, scene)
+	local view, vfx = self.view(), self.vfx
+	local recipe = self.catalog.comboById[j.id]
+	local actor = view.players[j.actor]
+	local unlock = j.acquire
+	local host, stage, top, middle = vfx.finale(self.pool.layer, view.w, view.h, {
+		kind = if unlock then "collab_unlock" else "combo",
+		text = if unlock then recipe.summary else scene:caption(),
+	}, recipe, if actor then actor.name else "연습실", self.reduced, self.catalog, self.sandbox)
+	if not host then return end
+	self.show = host
+	j.framed = { top = top, middle = middle }
+	j.duration = if self.reduced then vfx.finaleStill else vfx.finaleLength
+	if not self.reduced then scene.p = Pool.new(stage, self.pool.kit, self.pool.art) end
+end
+
+-- What each player gained or lost, in the letters used by all other effects.
+local function announce(self, scene)
+	local view, vfx = self.view(), self.vfx
+	for _, target in ipairs(scene.job.targets) do
+		local label, rect = scene:label(target), view.seats[target.seat]
+		if label and rect then
+			vfx.playerBurst(self.pool.layer, view.w, rect, label, scene.color, self.reduced)
+		end
+	end
+end
+
+-- Normalized time of the scene. In a finale it waits for the burst.
+local function progress(self, job)
+	if job.framed and not self.current.simple then
+		local burst = self.vfx.finaleBurst
+		return math.clamp((self.elapsed - burst) / (job.duration - burst), 0, 1)
+	end
+	return math.min(1, self.elapsed / job.duration)
+end
+
 local function start(self, j)
 	local compact = j.short or (not self.serial and self.clock - j.enqueued > 2.25)
 	local simple = compact or self.reduced
@@ -81,7 +131,13 @@ local function start(self, j)
 		elseif j.acquire then math.max(1.65, j.spec.duration) else j.spec.duration
 	self.current = Scene.new(self.pool, j, simple)
 	self.elapsed, self.played, self.hit = 0, self.played + 1, false
-	if not simple then sound(self, j.spec.intro) end
+	-- Repeats and late backlogs stay compact name plates.
+	if j.spec.frame and self.vfx and not j.short and j.duration > 0.32 then
+		frame(self, j, self.current)
+		-- A completed recipe hurts nobody, so the finale has no second beat.
+		self.hit = j.acquire and j.framed ~= nil
+	end
+	if not simple or j.framed then sound(self, j.spec.intro) end
 end
 
 function Controller:step(dt)
@@ -95,15 +151,20 @@ function Controller:step(dt)
 	local scene = self.current
 	local job = scene.job
 	self.elapsed += dt
-	local t = math.min(1, self.elapsed / job.duration)
+	local t = progress(self, job)
+	-- Another finale may have taken the screen.
+	if job.framed and not self.show.Parent then t, self.hit = 1, true end
+	if job.framed and t < 1 and not job.announced and t >= job.spec.hit then
+		job.announced = true
+		announce(self, scene)
+	end
 	if not self.hit and t >= job.spec.hit then
 		self.hit = true
 		local hit = if job.acquire then "combo" elseif job.id == "A160" and job.mode == "attack" then "attack" else job.spec.impact
 		if not job.short and job.duration > 0.35 then sound(self, hit) end
 	end
 	if t >= 1 then
-		self.pool:hide()
-		self.current = nil
+		self:stop()
 		if not self:busy() and #self.deferred > 0 then
 			local jobs = self.deferred
 			self.deferred = {}
@@ -115,10 +176,12 @@ function Controller:step(dt)
 	view.catalog, view.layer = self.catalog, self.pool.layer
 	view.pieces = view.pieces or self.pieces
 	view.chips = view.chips or {}
-	self.pool:begin()
-	scene:track(view, t, self.low or not self.pool.ready)
+	if job.framed and self.elapsed < self.vfx.finaleBurst and not scene.simple then return end
+	local pool = scene.p
+	pool:begin()
+	scene:track(view, t, self.low or not pool.ready)
 	scene:draw()
-	self.pool:finish()
+	pool:finish()
 end
 
 -- A quiet charge indicator lives under the redrawn UI, never in the pool.

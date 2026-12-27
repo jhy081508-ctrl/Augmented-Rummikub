@@ -179,8 +179,9 @@ local activation = require(script:WaitForChild("Activation"):WaitForChild("Contr
 )
 activation.low = touch
 activation.occupied = Vfx.occupied
+activation.vfx = Vfx
 if RunService:IsStudio() then
-	activation.preview = require(script:WaitForChild("Activation"):WaitForChild("Preview")).new(root, K, Art, Audio, C)
+	activation.preview = require(script:WaitForChild("Activation"):WaitForChild("Preview")).new(root, K, Art, Audio, C, Vfx)
 end
 
 local lounge = Lounge.new(send, function(which) show(which) end, function(item)
