@@ -8,6 +8,8 @@ const fontDir = process.env.PREVIEW_FONTS;
 if (fontDir) {
   for (const name of ["latin", "500", "700", "900"]) GlobalFonts.registerFromPath(fontDir + "/" + name + ".ttf", "P" + name);
 }
+// RAW_SLICES=1 draws nine-slice corners as if UIScale did not shrink them. Both ways must look right.
+const rawSlices = !!process.env.RAW_SLICES;
 const worker = process.argv.includes("--batch");
 const zlib = require("node:zlib");
 const out = "tools/preview/";
@@ -21,6 +23,7 @@ let ctx,
   safeX = 0,
   safeY = 0,
   corner = 0,
+  unscale = 1,
   imgs = {},
   issues = [];
 const style = (v) => (v ? "#" + v : "#000000");
@@ -69,6 +72,7 @@ function frame(p) {
   shot = p[1];
   // Logical units at 2x the physical pixels of the simulated device.
   const px = 2 * (+p[6] || 1);
+  unscale = rawSlices ? 1 / (+p[6] || 1) : 1;
   safeX = +p[4] || 0;
   safeY = +p[5] || 0;
   corner = (+p[7] || 0) > 0 ? +p[6] : 0;
@@ -144,7 +148,8 @@ function render(p) {
       im = imgs[key];
     if (!im) return;
     ctx.globalAlpha = 1 - p[24];
-    if (+index) {
+    if (key === "chrome" || key === "stage" || key === "letters" || key === "wordmark") part(im, p, w, h);
+    else if (+index) {
       let cols = key === "inlay" || key === "gilding" ? 3 : 4,
         sw = im.width / cols,
         i = index - 1;
@@ -193,9 +198,9 @@ function render(p) {
   if (p[14]) {
     let str = p[14],
       size = +p[15],
-      weight = p[17] === "FredokaOne" ? 900 : p[17] === "GothamMedium" ? 400 : 700;
+      weight = p[17] === "GothamBlack" ? 900 : p[17] === "GothamMedium" ? 400 : 700;
     ctx.font = fontDir
-      ? size + "px " + (weight === 900 ? "Platin," : "") + "P" + (weight === 400 ? 500 : weight) + ',"Noto Color Emoji"'
+      ? size + "px " + "P" + (weight === 400 ? 500 : weight) + ',"Noto Color Emoji"'
       : weight + " " + size + 'px "' + (weight === 900 ? "Arial Black" : "Arial") + '","Malgun Gothic"';
     ctx.textAlign = (p[18] || "left").toLowerCase();
     ctx.textBaseline = "middle";
@@ -257,6 +262,76 @@ function render(p) {
     rows.forEach((t, i) => ctx.fillText(t, at, start + (i + 0.5) * lh));
     ctx.globalAlpha = 1;
   }
+}
+// Interface parts: tint, then plain stretch or nine slices as Roblox draws them.
+const tinted = new Map();
+// UIGradient over an image: vertical or angled colour and transparency stops.
+function washed(im, p, w, h) {
+  const k = 3, cut = createCanvas(Math.max(1, Math.ceil(w * k)), Math.max(1, Math.ceil(h * k))), c = cut.getContext("2d");
+  c.scale(cut.width / w, cut.height / h);
+  const main = ctx, colors = p[20], fades = p[22];
+  p = p.slice(); p[20] = p[22] = "";
+  ctx = c;
+  const alpha = main.globalAlpha;
+  part(im, p, w, h);
+  const a = (+p[21] * Math.PI) / 180, dx = Math.cos(a), dy = Math.sin(a), len = (Math.abs(dx * w) + Math.abs(dy * h)) / 2;
+  const gx = w * (0.5 + Number(p[28] || 0)), gy = h * (0.5 + Number(p[29] || 0));
+  const fill = () => c.createLinearGradient(gx - dx * len, gy - dy * len, gx + dx * len, gy + dy * len);
+  const stops = (list) => list.split(",").map((s) => s.split(":"));
+  if (colors) {
+    const mask = createCanvas(cut.width, cut.height), m = mask.getContext("2d");
+    m.drawImage(cut, 0, 0);
+    const g = fill();
+    for (const [t, v] of stops(colors)) g.addColorStop(+t, "#" + v);
+    c.globalCompositeOperation = "multiply";
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = "destination-in";
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(mask, 0, 0);
+    c.scale(cut.width / w, cut.height / h);
+  }
+  if (fades) {
+    const g = fill();
+    for (const [t, v] of stops(fades)) g.addColorStop(+t, "rgba(0,0,0," + (1 - v) + ")");
+    c.globalCompositeOperation = "destination-in";
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+  }
+  ctx = main;
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(cut, 0, 0, w, h);
+}
+function part(im, p, w, h) {
+  if (p[20] || p[22]) return washed(im, p, w, h);
+  const whole = p[37] === "";
+  const [sx, sy, sw, sh] = whole ? [0, 0, im.width, im.height] : [+p[37], +p[38], +p[39], +p[40]];
+  const color = p[43] && p[43] !== "ffffff" ? p[43] : "";
+  let src = im, ox = sx, oy = sy;
+  if (color) {
+    const id = [sx, sy, color].join();
+    if (!tinted.has(id)) {
+      const t = createCanvas(sw, sh), c = t.getContext("2d");
+      c.drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
+      c.globalCompositeOperation = "multiply";
+      c.fillStyle = "#" + color;
+      c.fillRect(0, 0, sw, sh);
+      c.globalCompositeOperation = "destination-in";
+      c.drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
+      tinted.set(id, t);
+    }
+    src = tinted.get(id); ox = oy = 0;
+  }
+  if (!p[41]) return ctx.drawImage(src, ox, oy, sw, sh, 0, 0, w, h);
+  const [l, t, r, b] = p[41].split(",").map(Number), k = +p[42] * unscale;
+  const cut = createCanvas(Math.max(1, Math.ceil(w * 3)), Math.max(1, Math.ceil(h * 3))), c = cut.getContext("2d");
+  c.imageSmoothingQuality = "high";
+  const X = [0, l, r, sw], Y = [0, t, b, sh];
+  const U = [0, l * k, w - (sw - r) * k, w].map((v) => Math.round(v * 3)), V = [0, t * k, h - (sh - b) * k, h].map((v) => Math.round(v * 3));
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 3; j++)
+      if (U[i + 1] > U[i] && V[j + 1] > V[j]) c.drawImage(src, ox + X[i], oy + Y[j], X[i + 1] - X[i], Y[j + 1] - Y[j], U[i], V[j], U[i + 1] - U[i], V[j + 1] - V[j]);
+  ctx.drawImage(cut, 0, 0, w, h);
 }
 function drawBatch() {
   const lines = fs.readFileSync(0, "utf8").split("\n");

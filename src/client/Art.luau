@@ -1,10 +1,43 @@
 -- Runtime sprite bank. Set an approved image ID here to use a hosted Roblox
 -- texture instead of the built-in Studio atlas. Dimensions must match the manifest.
 local Art = {}
-local hosted = { rooftop = 0, reactions = 0, relics = 0, arsenal = 0, arcana = 0, inlay = 0, gilding = 0 }
+local hosted = {
+	rooftop = 0, reactions = 0, relics = 0, arsenal = 0, arcana = 0, inlay = 0, gilding = 0,
+	chrome = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0,
+}
+local sprites = require(script.Parent:WaitForChild("Sprites"))
 local bank = {}
-local sheets = { "relics", "arsenal", "arcana" }
-local function load(key)
+local sheets = { "relics", "arsenal", "arcana", "legends" }
+-- Part name to its sheet and cut-out.
+local parts = {}
+for _, sheet in ipairs({ "chrome", "stage" }) do
+	for name, cut in pairs(sprites[sheet]) do
+		parts[name] = { sheet = sheet, cut = cut }
+	end
+end
+
+-- Editable images share a tight client budget. When it runs out, turn the
+-- finished sheets into static content, which returns their share, and go on.
+local function release()
+	local service = game:GetService("AssetService")
+	local loaded = {}
+	for _, item in pairs(bank) do
+		if item and item.image then table.insert(loaded, item) end
+	end
+	for _, item in ipairs(loaded) do
+		local ok, result, content = pcall(function()
+			return service:CreateDataModelContentAsync(item.content)
+		end)
+		if ok and result == Enum.CreateContentResult.Success and content then
+			item.content = content
+			for view in pairs(item.views) do view.ImageContent = content end
+			item.image:Destroy()
+			item.image = nil
+		end
+	end
+end
+
+local function load(key, patient)
 	local atlas = assert(script:WaitForChild("Atlas", 5), "Missing texture atlas")
 	local info = string.split(assert(atlas:WaitForChild(key, 5), "Missing atlas metadata").Value, " ")
 	local w, h, n = tonumber(info[1]), tonumber(info[2]), tonumber(info[3])
@@ -19,10 +52,32 @@ local function load(key)
 	local data = encode:Base64Decode(buffer.fromstring(table.concat(pieces)))
 	local rgba = encode:DecompressBuffer(data, Enum.CompressionAlgorithm.Zstd)
 	assert(buffer.len(rgba) == w * h * 4, "Unexpected atlas size")
-	local image = game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(w, h) })
+	local service = game:GetService("AssetService")
+	local image = service:CreateEditableImage({ Size = Vector2.new(w, h) })
+	if not image and patient then
+		release()
+		image = service:CreateEditableImage({ Size = Vector2.new(w, h) })
+	end
 	assert(image, "Insufficient texture memory")
+	if bank[key] then
+		-- The screen asked for this sheet while we were waiting.
+		image:Destroy()
+		return bank[key]
+	end
 	image:WritePixelsBuffer(Vector2.zero, image.Size, rgba)
-	return { image = image, content = Content.fromObject(image), width = w, height = h }
+	return { image = image, content = Content.fromObject(image), width = w, height = h, views = setmetatable({}, { __mode = "k" }) }
+end
+
+-- Everything on the first screen loads at once, the rest a frame at a time.
+-- A sheet that a screen could not get earlier is tried again with more patience.
+function Art.preload()
+	for i, key in ipairs({ "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters" }) do
+		if not bank[key] then
+			local ok, result = pcall(load, key, true)
+			if ok then bank[key] = result end
+		end
+		if i >= 4 then task.wait() end
+	end
 end
 
 local function sprite(p, key, index, x, y, w, h)
@@ -47,6 +102,7 @@ local function sprite(p, key, index, x, y, w, h)
 		view.Image = item.uri
 	else
 		view.ImageContent = item.content
+		item.views[view] = true
 	end
 	if index then
 		local columns = if key == "inlay" or key == "gilding" then 3 else 4
@@ -58,6 +114,97 @@ local function sprite(p, key, index, x, y, w, h)
 		view.ScaleType = Enum.ScaleType.Crop
 	end
 	view.Parent = p
+	return view
+end
+
+-- A piece of the interface or effect sheet. Two texture pixels per layout unit;
+-- sliced pieces shrink their ornaments only on very small boxes.
+function Art.part(p, name, x, y, w, h, tint, fade)
+	local found = parts[name]
+	local cut = found.cut
+	local view = sprite(p, found.sheet, nil, x, y, w, h)
+	if not view then return nil end
+	view.Name = found.sheet .. "_" .. name
+	view.Active = false
+	view.ImageRectOffset = Vector2.new(cut[1], cut[2])
+	view.ImageRectSize = Vector2.new(cut[3], cut[4])
+	view.ImageTransparency = fade or 0
+	if tint then view.ImageColor3 = tint end
+	if cut[5] then
+		view.ScaleType = Enum.ScaleType.Slice
+		view.SliceCenter = Rect.new(cut[5], cut[6], cut[3] - cut[7], cut[4] - cut[8])
+		-- Phones scale the layout by about 0.7. Corners must fit even if they ignore that.
+		view.SliceScale = math.min(0.5, w * 0.7 / (cut[5] + cut[7]), h * 0.7 / (cut[6] + cut[8]))
+	else
+		view.ScaleType = Enum.ScaleType.Stretch
+	end
+	return view
+end
+
+-- Embossed lettering, centred in its box. Returns the frame and one entry per letter,
+-- or nil when the word needs a letter that is not on the sheet.
+function Art.words(p, word, x, y, w, h, tint)
+	local run, total = {}, 0
+	for _, code in utf8.codes(word) do
+		local mark = utf8.char(code)
+		if mark == " " then
+			total += 34
+		else
+			local cut = sprites.letters[mark]
+			if not cut then return nil end
+			table.insert(run, { cut = cut, pen = total })
+			total += cut[5]
+		end
+	end
+	local unit = math.min(h / 130, w / (total + 26))
+	local host = Instance.new("Frame")
+	host.Name = "Words " .. word
+	host.BackgroundTransparency = 1
+	host.Position = UDim2.fromOffset(x, y)
+	host.Size = UDim2.fromOffset(w, h)
+	host.Parent = p
+	local left, letters = (w - total * unit) / 2, {}
+	local shine = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, tint:Lerp(Color3.new(1, 1, 1), 0.86)),
+		ColorSequenceKeypoint.new(0.34, tint:Lerp(Color3.new(1, 1, 1), 0.34)),
+		ColorSequenceKeypoint.new(0.56, tint),
+		ColorSequenceKeypoint.new(0.84, tint:Lerp(Color3.new(0.32, 0.05, 0.12), 0.42)),
+		ColorSequenceKeypoint.new(1, tint:Lerp(Color3.new(0.32, 0.05, 0.12), 0.42)),
+	})
+	for i, item in ipairs(run) do
+		local cut = item.cut
+		local gw, gh = cut[3] * unit, cut[4] * unit
+		local gx, gy = left + (item.pen + cut[5] / 2) * unit, h / 2
+		local view = sprite(host, "letters", nil, gx, gy, gw, gh)
+		if not view then
+			host:Destroy()
+			return nil
+		end
+		view.Name = "letters_part"
+		view.Active = false
+		view.AnchorPoint = Vector2.new(0.5, 0.5)
+		view.ScaleType = Enum.ScaleType.Stretch
+		view.ImageRectOffset = Vector2.new(cut[1], cut[2])
+		view.ImageRectSize = Vector2.new(cut[3], cut[4])
+		view.ZIndex = #run - i + 1
+		local fill = Instance.new("UIGradient")
+		fill.Color = shine
+		fill.Rotation = 90
+		fill.Parent = view
+		table.insert(letters, { view = view, x = gx, y = gy, w = gw, h = gh })
+	end
+	return host, letters
+end
+
+function Art.wordmark(p, x, y, w)
+	local view = sprite(p, "wordmark", nil, x, y, w, w * 252 / 512)
+	if view then view.ScaleType = Enum.ScaleType.Stretch end
+	return view
+end
+
+function Art.lounge(p)
+	local view = sprite(p, "lounge", nil, 0, 0, 1, 1)
+	if view then view.Size = UDim2.fromScale(1, 1) end
 	return view
 end
 
@@ -107,7 +254,9 @@ function Art.sticker(p, index, x, y, d)
 end
 
 function Art.icon(p, index, x, y, d)
-	return sprite(p, sheets[math.ceil(index / 16)], (index - 1) % 16 + 1, x, y, d, d)
+	-- 49 and up live on the taller awakened sheet: four columns, five rows.
+	local sheet = math.min(4, math.ceil(index / 16))
+	return sprite(p, sheets[sheet], index - (sheet - 1) * 16, x, y, d, d)
 end
 
 -- Order mirrors the stable catalogue IDs. Shared motifs have different placement,
@@ -259,6 +408,8 @@ local glyphs = {
 	15,
 	17, 32, 41, 33, 29, 20,
 	7, 24, 14, 35, 42, 33, 19, 8,
+	-- A159-A172, painted for the awakened collection
+	49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62,
 }
 -- Each recipe gets its own central relic. Small ingredients orbit it in the finale.
 local recipeGlyphs = {
@@ -291,6 +442,9 @@ local recipeGlyphs = {
 	C048 = 42,
 	C049 = 7,
 	C050 = 24,
+	C051 = 63,
+	C052 = 64,
+	C053 = 65,
 }
 function Art.card(p, card, x, y, d)
 	local index = if not card

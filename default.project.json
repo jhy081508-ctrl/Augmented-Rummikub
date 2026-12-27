@@ -22,6 +22,9 @@
           "Layout": {
             "$path": "src/client/Layout.luau"
           },
+          "Sprites": {
+            "$path": "src/client/Sprites.luau"
+          },
           "Audio": {
             "$path": "src/client/Audio.luau"
           },

@@ -7,11 +7,15 @@
 - **전체 화면**. 휴대폰에서는 배경이 노치와 홈 바 뒤까지, 게임 화면은 기기 안전 영역 맨 위까지 채웁니다. Roblox 기본 UI는 전부 끕니다. [Roblox 로고 버튼은 공개된 설정으로 끌 수 없어](https://create.roblox.com/docs/reference/engine/enums/CoreGuiType) 그 버튼의 실제 너비를 읽고 자리를 비웁니다.
 - **가로와 세로**. 세로는 점수판, 테이블, 손패, 큰 버튼 세 개 순서입니다. 가로는 점수판과 시계를 맨 윗줄에 합치고 큰 버튼을 오른쪽에 세웁니다. 회전해도 고른 패와 배치는 그대로입니다.
 - **덜 헷갈리게**. 지금 쓸 수 있는 편집 버튼만 나타납니다. 낼 수 있는 조합이 있는데 **패 먹기**를 누르면 한 번 더 확인합니다. 빈 테이블에는 두 가지 기본 조합을 타일 그림으로 보여 줍니다.
-- **손맛**. 눌리는 캔디 버튼, 내 차례 알림, 낸 장수별 칭찬과 색종이, 마지막 5초 시계 효과를 넣었습니다. 모션 줄이기를 켜면 큰 움직임을 뺍니다.
+- **새 그림**. 한밤의 도둑 이야기에 맞춰 남색 옻칠 판, 금테, 에나멜 버튼으로 모든 화면을 다시 그렸습니다. 증강 카드는 실버, 골드, 프리즘, 초월마다 틀이 다릅니다. A159~A172와 C051~C053에는 전용 그림을 넣었습니다.
+- **발동 연출**. 초월 증강, 콜라보, 잭팟과 승리는 화면을 가로지르는 컷인으로, 나머지 증강은 테이블 위 이름표로 알립니다. 각성 증강 14종은 검격, 번개, 결계처럼 움직임도 서로 다릅니다.
+- **손맛**. 눌리는 금속 버튼, 조합 완성 효과, 내 차례 알림, 낸 장수별 칭찬과 색종이, 마지막 5초 시계 효과를 넣었습니다. 모션 줄이기를 켜면 큰 움직임을 뺍니다.
 
 ## 이번 업데이트
 
-증강 158종 중 45종은 직접 사용하고 113종은 자동 발동합니다. 콜라보 29종은 골드 9종, 프리즘 12종, 초월 8종입니다.
+증강 172종 중 50종은 직접 사용하고 122종은 자동 발동합니다. 콜라보 32종은 골드 10종, 프리즘 13종, 초월 9종입니다.
+
+A159~A172와 콜라보 C051~C053은 성장, 손패 반전, 충전과 함정을 다루는 각성 증강입니다. 밤의 각성자의 경험치와 그림자 징집의 병사는 매치가 끝날 때까지 유지되고 나머지 상태는 판마다 초기화됩니다. 로직은 [Awakened](../src/server/Awakened.luau)에 있습니다.
 
 A151~A158과 [판 중 금고](../README.md)를 추가했습니다. 금고는 판마다 한 번만 열리며, 서버가 손패와 잔액을 확인한 뒤 골드를 차감합니다. 하우스 브레이커와 대륙 횡단 특급은 각 판에서 한 번 발동합니다.
 
@@ -35,7 +39,9 @@ A151~A158과 [판 중 금고](../README.md)를 추가했습니다. 금고는 판
 
 카드의 광택, 테두리, 발동 입자를 분리하고 타일·테이블·프로필을 따로 입히도록 만들었습니다. 마감과 효과를 조합하는 방식을 [MARVEL SNAP의 카드 업그레이드 안내](https://marvelsnap.com/fntyspltlglpg/)에서 참고했습니다. 완성하기 어려운 조합에 큰 보상을 두고 발동 난도와 효과량을 따로 조절하는 방향은 [전략적 팀 전투 19.2 패치의 프리즘 특성 조정](https://teamfighttactics.leagueoflegends.com/en-ph/news/game-updates/teamfight-tactics-patch-19-2/)을 참고했습니다.
 
-옥상 배경, 48개 심벌, 고양이 표정 16개, 장식 프레임 18개는 이 프로젝트용으로 새로 제작했습니다. 내장 이미지 도구로 만든 [PNG 원본 7장](../assets/original)과 [프롬프트](../assets/prompts.md)를 보관합니다. 테마별로 색과 문양이 달라져도 타일의 네 가지 게임 색과 기호는 유지합니다.
+이번 그림은 세 게임의 표현 방식을 본떴습니다. 등급마다 다른 카드 틀은 전략적 팀 전투의 증강 선택, 카드 마감과 타격감은 MARVEL SNAP, 남색과 금색 테두리와 발동 컷인은 유희왕 마스터 듀얼입니다. 이 게임들의 이미지, 로고, 캐릭터는 가져오지 않았습니다.
+
+옥상 배경, 심벌 48개, 고양이 표정 16개, 장식 프레임 18개는 내장 이미지 도구로 만들었습니다. 버튼과 패널, 카드 틀, 이펙트, 로고, 입체 한글, 새 심벌 20개는 [그리기 스크립트](../scripts/art)로 그렸습니다. 글자 모양에는 [Lilita One](https://github.com/google/fonts/tree/main/ofl/lilitaone)과 [Black Han Sans](https://github.com/google/fonts/tree/main/ofl/blackhansans)를 썼고 둘 다 SIL Open Font License 1.1 글꼴입니다. [PNG 원본 13장](../assets/original)과 [제작 방법](../assets/prompts.md)을 보관합니다. 테마별로 색과 문양이 달라져도 타일의 네 가지 게임 색과 기호는 유지합니다.
 
 [모바일 입력](../src/client/Mobile.luau)은 한 번에 포인터 하나만 추적합니다. 손패를 바로 끌어 빈 곳에 놓거나 기존 조합에 끼울 수 있습니다. 테이블은 조합이 늘어나면 크기를 자동으로 맞추고 손패는 화살표로 페이지를 넘깁니다. 기기 방향을 따라 화면을 다시 배치하고 이동용 가상 조이스틱을 숨깁니다. [Roblox 화면 방향](https://create.roblox.com/docs/reference/engine/enums/ScreenOrientation)과 [GuiService](https://create.roblox.com/docs/reference/engine/classes/GuiService)를 사용합니다.
 
@@ -43,7 +49,7 @@ A151~A158과 [판 중 금고](../README.md)를 추가했습니다. 금고는 판
 
 이 저장소는 빌드된 장소 파일을 제공합니다. GitHub 머지는 Roblox 경험 게시나 판매 개시를 수행하지 않습니다.
 
-1. **그림 표시**. [Art](../src/client/Art.luau)가 내장된 7개 이미지의 56개 저장 값을 읽습니다. [EncodingService](https://create.roblox.com/docs/reference/engine/classes/EncodingService)로 압축을 풀고 클라이언트에서 필요한 이미지만 한 번씩 만듭니다. 게시 환경의 기본 설정에서는 이미지 생성이 제한됩니다. 경험의 사용 자격과 약관을 확인한 후 Creator Dashboard의 Configure → Settings → Enable Mesh / Image APIs 또는 Studio의 Experience Settings → Security → Allow Mesh / Image APIs 설정을 확인하세요. [Roblox EditableImage 안내](https://create.roblox.com/docs/reference/engine/classes/EditableImage)
+1. **그림 표시**. [Art](../src/client/Art.luau)가 내장된 13개 이미지의 88개 저장 값을 읽습니다. [EncodingService](https://create.roblox.com/docs/reference/engine/classes/EncodingService)로 압축을 풀고 클라이언트에서 필요한 이미지만 한 번씩 만듭니다. 게시 환경의 기본 설정에서는 이미지 생성이 제한됩니다. 경험의 사용 자격과 약관을 확인한 후 Creator Dashboard의 Configure → Settings → Enable Mesh / Image APIs 또는 Studio의 Experience Settings → Security → Allow Mesh / Image APIs 설정을 확인하세요. [Roblox EditableImage 안내](https://create.roblox.com/docs/reference/engine/classes/EditableImage) 13장을 모두 펼치면 약 23MB입니다. 기기의 이미지 메모리가 모자라면 만들지 못한 그림만 기본 도형으로 바뀝니다. Studio에는 이 제한이 없으므로 저사양 휴대폰에서 따로 확인하세요.
 2. **호스팅 이미지**. 승인된 Roblox 이미지 ID를 사용하는 경우 `node scripts/atlas.cjs --hosted`로 `tools/hosted`에 같은 크기의 업로드용 PNG를 내보냅니다. 이미지마다 [Art의 hosted](../src/client/Art.luau)에 해당 ID를 지정합니다. 내장 이미지를 만들 수 없으면 기본 도형과 텍스트로 조작을 유지합니다.
 3. **관리자**. Studio에서는 전부 체험 가능합니다. 비공개·예약 서버에서는 개인 소유 경험의 제작자 또는 [CommerceConfig](../src/server/CommerceConfig.luau)의 `admins`에 등록한 사용자 ID만 허용합니다. 그룹 소유 경험은 사용자 ID를 명시합니다. 공개 서버에서는 허용 목록과 무관하게 차단합니다. [연습실](../src/server/Lab.luau)의 경기, 이모티콘, 스킨은 본 경기와 분리하며 관리자 착용은 저장하지 않습니다.
 4. **모바일 접속**. 게시할 경험에서 휴대폰·태블릿을 지원 장치로 지정합니다. 기기별 여백, 회전 전환, 드래그와 손패 페이지 전환는 실기기에서 확인할 항목입니다.
@@ -59,13 +65,13 @@ A151~A158과 [판 중 금고](../README.md)를 추가했습니다. 금고는 판
 
 | 범위 | 결과 |
 | --- | --- |
-| 게임 로직 | 증강 158종 장착, 45종 수동 사용, 콜라보 29종, 시작 선택 1,800세트 통과 |
-| 승리 판정 | 2·3·4인 마지막 제출 567건 통과. 반사로 승리가 취소되는 경우 포함 |
+| 게임 로직 | 증강 172종 장착, 50종 수동 사용, 콜라보 32종, 시작 선택 1,800세트 통과 |
+| 승리 판정 | 2·3·4인 마지막 제출 618건 통과. 반사로 승리가 취소되는 경우 포함 |
 | 흐름 | 4인 봇 매치 37회, 조합 회귀 26건, 무작위 테이블 120개 완전 탐색 대조 통과 |
 | 서버 | 공개·비공개·Studio 권한, 결제 잠금, 저장·재접속, 관전, 관리자 격리, 꾸미기와 이모티콘 검사 통과 |
-| 화면 | 휴대폰 5종, 태블릿 2종, PC 배치와 터치 조작 검사 통과. 왼쪽 위 버튼 자리에 게임 UI가 겹치지 않는지 포함 |
-| 카드 | 10개 크기에서 3,160개 배치와 문구 26,640개를 근사 측정했습니다. 글자 자동 축소 적용 후 넘침 0건 |
-| 패키지 | Rojo XML 빌드에서 런타임 소스 26개 대조, 텍스처 7장 총 2,080,768픽셀 복원 |
+| 화면 | 휴대폰 5종, 태블릿 2종, PC 배치와 터치 조작 검사 통과. 왼쪽 위 버튼 자리에 게임 UI가 겹치지 않는지, 발동 연출 34종이 끝난 뒤 화면에 남지 않는지 포함 |
+| 카드 | 10개 크기에서 3,440개 배치와 문구 29,150개를 근사 측정했습니다. 글자 자동 축소 적용 후 넘침 0건 |
+| 패키지 | Rojo XML 빌드에서 런타임 소스 29개 대조, 텍스처 13장 총 5,741,056픽셀 복원 |
 
 위 결과는 Luau CLI와 모의 Roblox 서비스에 기반합니다. UI 이미지는 실제 위젯 트리와 패키지 픽셀로 다시 그렸습니다. [4.8초 연출](combos.webp)은 4인 예시 경기의 실제 이벤트를 20fps로 샘플링한 것입니다. Studio 화면, 실기기, 공개 서버, 실제 DataStore와 결제는 검증 범위에서 제외했습니다.
 
@@ -91,7 +97,7 @@ A151~A158과 [판 중 금고](../README.md)를 추가했습니다. 금고는 판
 
 ## 빌드 재현
 
-Rojo 7.8.1, Luau CLI 0.751, Node.js 26으로 작업했습니다. 저장된 텍스처가 있으므로 장소 파일만 빌드할 때는 Rojo만 필요합니다. 명령은 저장소 루트에서 실행합니다.
+Rojo 7.8.1, Luau CLI 0.751, Node.js 22로 작업했습니다. 저장된 텍스처가 있으므로 장소 파일만 빌드할 때는 Rojo만 필요합니다. 명령은 저장소 루트에서 실행합니다.
 
 ```sh
 rojo build -o play/RummyChaos.rbxl
@@ -115,10 +121,14 @@ luau scripts/catalog.luau > CATALOG.md
 
 ```sh
 npm install --no-save --package-lock=false pngjs@7.0.0 @napi-rs/canvas@0.1.80
+LETTERING=글꼴폴더 node scripts/art/build.cjs
 node scripts/atlas.cjs --hosted
 node scripts/ui.cjs --audit
 node scripts/ui.cjs --clip
 node scripts/preview.cjs
+node scripts/ui.cjs --effects
+node scripts/preview.cjs
+node scripts/docs.cjs
 ```
 
-미리보기는 `tools/preview`에 생성됩니다. Windows가 아니라면 `PREVIEW_FONTS`에 `latin.ttf`, `500.ttf`, `700.ttf`, `900.ttf`가 있는 폴더를 지정하세요. 카드 글꼴 검사는 Windows의 Arial과 맑은 고딕을 기준으로 하므로 다른 환경에서는 결과가 달라질 수 있습니다.
+`LETTERING`에는 `LilitaOne-Regular.ttf`와 `BlackHanSans-Regular.ttf`가 있는 폴더를 지정합니다. `scripts/art/build.cjs`는 [Sprites](../src/client/Sprites.luau)의 좌표도 다시 쓰므로 `scripts/atlas.cjs`를 이어서 실행해야 합니다. `--effects`는 발동 연출마다 정지 화면을 남기고, `scripts/docs.cjs`는 이 문서의 그림을 다시 만듭니다. 미리보기는 `tools/preview`에 생성됩니다. Windows가 아니라면 `PREVIEW_FONTS`에 `latin.ttf`, `500.ttf`, `700.ttf`, `900.ttf`가 있는 폴더를 지정하세요. 카드 글꼴 검사는 Windows의 Arial과 맑은 고딕을 기준으로 하므로 다른 환경에서는 결과가 달라질 수 있습니다.

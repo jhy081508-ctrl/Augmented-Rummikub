@@ -1,6 +1,23 @@
 # Midnight artwork
 
-Generated with the built-in image tool. Each source PNG is preserved in `original/`.
+Every source PNG is preserved in `original/`. Seven sheets were generated with the built-in image tool and their prompts follow. The other six are painted by [scripts/art](../scripts/art).
+
+## Painted by code
+
+`LETTERING=<font folder> node scripts/art/build.cjs` repaints these sheets, then `node scripts/atlas.cjs` packs them.
+
+| Sheet | Contents | Script |
+| --- | --- | --- |
+| chrome.png | buttons, panels, seat plates, card frames for the four grades, medals, badges, tags, timer | chrome.cjs |
+| stage.png | slashes, bolts, flames, smoke, the cut-in band, the trophy | stage.cjs |
+| letters.png | embossed Korean letters for calls and praise | stage.cjs |
+| wordmark.png | RUMMY CHAOS logo | chrome.cjs |
+| legends.png | 17 relics for A159-A172 and C051-C053, icons for music, sound and help | legends.cjs |
+| lounge.png | rooftop.png out of focus under a night grade | build.cjs |
+
+Art direction: a midnight heist told in art deco. Dark navy lacquer, gold frames, enamel buttons, gem accents. Looked at for style only: the augment picks of Teamfight Tactics, the card finishes of MARVEL SNAP, and the frames and cut-ins of Yu-Gi-Oh! Master Duel. No image, logo or character of these games is used.
+
+Lettering is set in [Lilita One](https://github.com/google/fonts/tree/main/ofl/lilitaone) (logo) and [Black Han Sans](https://github.com/google/fonts/tree/main/ofl/blackhansans) (Korean). Both fonts are under the SIL Open Font License 1.1, which allows commercial use. The font files are not part of this repository or the game.
 
 ## rooftop.png
 

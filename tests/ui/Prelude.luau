@@ -39,6 +39,11 @@ function Vector2.new(x, y)
 	return setmetatable({ X = x, Y = y, Magnitude = math.sqrt(x * x + y * y) }, vector)
 end
 Vector2.zero = Vector2.new(0, 0)
+local Rect = {
+	new = function(l, t, r, b)
+		return { Min = Vector2.new(l, t), Max = Vector2.new(r, b) }
+	end,
+}
 local UDim = {
 	new = function(s, o)
 		return { Scale = s, Offset = o }
@@ -322,6 +327,8 @@ local function setSize(spec)
 				then { 1024, 576 }
 				elseif name == "reactions" then { 640, 640 }
 				elseif name == "inlay" or name == "gilding" then { 384, 384 }
+				elseif name == "chrome" or name == "stage" or name == "letters" then { 1024, 1024 }
+				elseif name == "wordmark" then { 512, 252 }
 				else { 512, 512 }
 			decodedLength = size[1] * size[2] * 4
 			return { Value = table.concat(size, " ") .. " 1" }
@@ -335,7 +342,7 @@ local function setSize(spec)
 	child = {
 		Parent = script,
 		WaitForChild = function(_, name)
-			return atlas
+			return if name == "Atlas" then atlas else name
 		end,
 	}
 	local remote = Instance.new("RemoteEvent")

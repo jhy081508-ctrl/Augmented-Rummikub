@@ -18,11 +18,11 @@ module.exports = function measureCards(output) {
   for (let line of metrics) {
     const [, name, w, h, font, size, wrapped, scale, min, text] = line.split("\t");
     cards.add(name);
-    const weight = font === "FredokaOne" ? 900 : font === "GothamMedium" ? 400 : 700;
+    const weight = font === "GothamBlack" ? 900 : font === "GothamMedium" ? 400 : 700;
     const smallest = scale === "true" ? +min : +size;
     for (let s = +size; s >= smallest; s--) {
       ctx.font = fontDir
-        ? s + "px " + (weight === 900 ? "Platin," : "") + "P" + (weight === 400 ? 500 : weight)
+        ? s + "px " + "P" + (weight === 400 ? 500 : weight)
         : weight + " " + s + 'px "' + (weight === 900 ? "Arial Black" : "Arial") + '","Malgun Gothic"';
       const measure = (char) => {
         const key = s + "/" + weight + char;

@@ -26,6 +26,9 @@ Audio.CONFIG = {
 		tilePlace = {
 			{ id = "rbxassetid://9120943182", vol = 0.48, speed = 1.35, jitter = 0.08, maxDur = 0.35 },
 		},
+		meld = {
+			{ id = "rbxassetid://9119220873", vol = 0.26, speed = 1.75, maxDur = 0.40 },
+		},
 		draw = {
 			{ id = "rbxassetid://9120102202", vol = 0.42, speed = 1.20, maxDur = 0.45 },
 		},

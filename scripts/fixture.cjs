@@ -14,7 +14,7 @@ function fixture(content, dump = false) {
     if (fs.existsSync(exe)) exe = path.resolve(exe);
     const run = cp.spawnSync(exe, ["fixture.luau"], {
       cwd: workspace,
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: 256 * 1024 * 1024,
       encoding: "utf8",
       windowsHide: true,
     });

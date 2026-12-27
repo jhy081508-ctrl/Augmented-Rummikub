@@ -125,15 +125,15 @@ function Lounge.new(send, show, preview)
 		local x = if tall then 22 else lw + 34
 		local rw = w - x - 22
 		local top = 132
-		local height = if tall then 250 else h - top - 92
+		local height = if tall then 264 else h - top - 92
 		local shelfY = if tall then top + height + 12 else top
 		local shelfH = if tall then h - shelfY - 92 else height
-		local display = box(v, 22, top, lw, height, hex(style.shadow), 17)
+		local display = box(v, 22, top, lw, height, hex(style.shadow), 8)
 		display.ClipsDescendants = true
 		local tint = hex(style.foil)
 		K.grad(display, hex(style.felt), hex(style.shadow), 60)
-		K.stroke(display, tint, 1.5, 0.22)
-		local band = math.min(height * 0.56, 240)
+		K.rim(box(v, 22, top, lw, height, nil), lw, height, tint)
+		local band = if tall then 136 else math.min(height * 0.56, 240)
 		if slot == "felt" then
 			Art.corners(display, style, lw, height)
 		end
@@ -162,12 +162,12 @@ function Lounge.new(send, show, preview)
 				tile.Rotation = (i - 2) * 10
 			end
 		end
-		text(display, 8, band + 8, lw - 16, 34, name, 23, c.white, "center", "display")
-		text(display, 6, band + 44, lw - 12, 26, packName .. "  /  " .. W.labels[slot], 14, tint, "center")
+		text(display, 8, band + 6, lw - 16, 32, name, 23, c.white, "center", "display")
+		text(display, 6, band + 38, lw - 12, 24, packName .. "  /  " .. W.labels[slot], 14, tint, "center")
 		local description = if pack == "house"
 			then "모두에게 열려 있는 기본 컬렉션"
 			else "타일 · 테이블 · 프로필 각 3종\n이모티콘 2종  " .. packItems(pack)
-		text(display, 8, band + 75, lw - 16, 50, description, 13, c.sub, "center", "regular", true)
+		text(display, 8, band + 66, lw - 16, 50, description, 14, c.sub, "center", "regular", true)
 		local entries = if stickers then W.emotes else W.styles
 		local cols = if wide or tall then 4 else 3
 		local step = math.floor((rw - 9) / cols)
@@ -191,7 +191,7 @@ function Lounge.new(send, show, preview)
 					end
 					show("closet")
 				end,
-				12
+				7
 			)
 			card.Name = "Preview " .. (if stickers then tostring(i) else item.id)
 			card.BackgroundColor3 = if stickers then c.tile else hex(item.shadow)
@@ -199,7 +199,8 @@ function Lounge.new(send, show, preview)
 			if not stickers then
 				K.grad(card, hex(item.felt), hex(item.shadow), 75)
 			end
-			K.stroke(card, if focus then c.accent else c.edge, if focus then 2.2 else 1, if focus then 0 else 0.6)
+			K.rim(card, step - 8, rowH - 9, if focus then c.accent else hex(item.foil or "8FA4E8"):Lerp(c.edge, 0.4), if focus then 0 else 0.15)
+			if focus then K.halo(card, step - 8, rowH - 9, c.accent) end
 			local size = math.min(step - 42, rowH - 49)
 			local cx = (step - 8) / 2
 			if stickers then
@@ -313,7 +314,7 @@ function Lounge.new(send, show, preview)
 		field.Font = Enum.Font.GothamMedium
 		field.ClearTextOnFocus = false
 		field.Text = query
-		K.stroke(field, c.edge, 1, 0.2)
+		K.rim(field, width - 68, 37, c.edge)
 		local function search()
 			query = string.upper(string.match(field.Text, "^%s*(.-)%s*$") or "")
 			page = 1
@@ -374,7 +375,7 @@ function Lounge.new(send, show, preview)
 			end
 			local active = table.find(labIds, item.id)
 			local accent = K.grades[item.tier + (if combos then 1 else 0)]
-			local row = box(v, 20, 122 + (i - 1) * rowH, w - 40, rowH - 6, if active then c.active else c.tile, 10)
+			local row = K.well(v, 20, 122 + (i - 1) * rowH, w - 40, rowH - 6, if active then c.accent else nil)
 			local d = math.min(56, rowH - 18)
 			K.emblem(row, 8, (rowH - d - 6) / 2, d, item, accent)
 			text(row, 74, 6, 164, 26, item.name, 16, accent)
@@ -542,8 +543,10 @@ function Lounge.new(send, show, preview)
 				end,
 				12
 			)
-			card.BackgroundTransparency = 0
-			card.BackgroundColor3 = if allowed then c.tile else c.deep
+			if not K.dress(card, "chip", step - 8, step - 8, 1, if allowed then hex("9DB4FF") else hex("6A7090")) then
+				card.BackgroundTransparency = 0
+				card.BackgroundColor3 = if allowed then c.tile else c.deep
+			end
 			local d = step - 40
 			K.sticker(card, i, (step - 8 - d) / 2, 3, d)
 			text(
@@ -578,8 +581,10 @@ function Lounge.new(send, show, preview)
 		end
 		local d = if reduced then 60 else 88
 		local badge = box(layer, rect.x + rect.w - d - 6, rect.y + 15, d, d, c.deep, d / 2)
-		badge.BackgroundTransparency = 0.1
-		K.stroke(badge, c.accent, 1.5, 0.12)
+		if not K.dress(badge, "medal", d, d, 5) then
+			badge.BackgroundTransparency = 0.1
+			K.stroke(badge, c.accent, 1.5, 0.12)
+		end
 		K.sticker(badge, id, 1, 1, d - 2)
 		bubbles[seat] = badge
 		if not reduced then

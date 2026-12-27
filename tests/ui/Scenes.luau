@@ -82,7 +82,14 @@ local function capture(name)
 				stroke.ApplyStrokeMode or "",
 				node.TextScaled or false,
 				node:FindFirstChildOfClass("UITextSizeConstraint") and node:FindFirstChildOfClass("UITextSizeConstraint").MinTextSize or 0,
-				node.TextTransparency or 0
+				node.TextTransparency or 0,
+				node.ImageRectOffset and node.ImageRectOffset.X or "",
+				node.ImageRectOffset and node.ImageRectOffset.Y or "",
+				node.ImageRectSize and node.ImageRectSize.X or "",
+				node.ImageRectSize and node.ImageRectSize.Y or "",
+				node.SliceCenter and table.concat({ node.SliceCenter.Min.X, node.SliceCenter.Min.Y, node.SliceCenter.Max.X, node.SliceCenter.Max.Y }, ",") or "",
+				node.SliceScale or 1,
+				colorText(node.ImageColor3)
 			)
 		end
 		local children = node:GetChildren()
@@ -156,12 +163,13 @@ if touch then
 	assert(services.hidden[Enum.CoreGuiType.All] and services.hidden[Enum.CoreGuiType.Chat])
 end
 -- Nothing visible of ours may sit under the one button Roblox keeps.
+-- "Backdrop" holds only soft light behind the page, like the sky itself.
 cornerFree = function(name)
 	if not touch then return end
 	local limitX, limitY = device[8] / scale.Scale, 51 / scale.Scale
 	local function walk(node, ox, oy, depth)
 		for _, kid in ipairs(node:GetChildren()) do
-			if kid:IsA("GuiObject") and kid.Visible and kid ~= vfxLayer then
+			if kid:IsA("GuiObject") and kid.Visible and kid ~= vfxLayer and kid.Name ~= "Backdrop" then
 				local at, size = kid.Position, kid.Size
 				local x, y = ox + at.X.Offset, oy + at.Y.Offset
 				local full = size.X.Offset >= W and size.Y.Offset >= H
@@ -416,6 +424,7 @@ if touch then
 	tap("Tile " .. selectedIds[1])
 	assert(selected[selectedIds[1]])
 	findButton("Place on felt").Activated.fn()
+	vfxLayer:ClearAllChildren()
 	capture("select")
 	assert(#draft == 1 and #draft[1].ids == 1)
 	tap("Tile " .. selectedIds[2])
@@ -529,6 +538,71 @@ do
 	toggle(state.board[1].ids[1])
 	capture("busy")
 	clearDraft()
+	if effects then
+		-- Stills from the middle of every effect, to look at them side by side.
+		refresh()
+		local original = events
+		local function still(name, times, fn)
+			vfxLayer:ClearAllChildren()
+			events, tracks, motionTime, recording = {}, {}, 0, true
+			fn()
+			for _, at in ipairs(times) do
+				sample(at)
+				capture("fx-" .. name .. string.format("-%03d", at * 100))
+			end
+			sample(4)
+			assert(#vfxLayer:GetChildren() == 0, "stale effect " .. name)
+			recording = false
+		end
+		local function event(id, kind, extra)
+			local card = C.byId[id] or C.comboById[id]
+			local ev = { source = id, name = card and card.name, tier = card and (if C.byId[id] then card.tier else card.tier + 1), kind = kind, seat = 1, isCollab = C.comboById[id] ~= nil, text = "표적에게 6장 공격!" }
+			for k, v in pairs(extra or {}) do ev[k] = v end
+			return ev
+		end
+		for _, item in ipairs({
+			{ "A003", "attack", { from = 1, seat = 3, amount = 4 } },
+			{ "A041", "block", { seat = 1 } },
+			{ "A043", "reflect", { seat = 1, to = 2, amount = 3 } },
+			{ "A024", "gold", { seat = 1, amount = 12 } },
+			{ "A013", "joker", { seat = 1, count = 1 } },
+			{ "A053", "extra", { seat = 1 } },
+			{ "A083", "rulebreak", { seat = 1 } },
+			{ "A063", "luck", { seat = 1 } },
+			{ "A159", "attack", { from = 1, seat = 2, amount = 3 } },
+			{ "A160", "attack", { from = 1, seat = 3, amount = 3 } },
+			{ "A161", "theft", { seat = 1, to = 2 } },
+			{ "A162", "block", { seat = 1 } },
+			{ "A163", "attack", { from = 1, seat = 4, amount = 6 } },
+			{ "A164", "effect", { seat = 1 } },
+			{ "A165", "theft", { seat = 1, to = 3 } },
+			{ "A166", "luck", { seat = 1, to = 2 } },
+			{ "A167", "attack", { from = 1, seat = 4, amount = 6 } },
+			{ "A168", "attack", { from = 1, seat = 3, amount = 3 } },
+			{ "A169", "attack", { from = 1, seat = 4, amount = 5 } },
+			{ "A170", "attack", { from = 1, seat = 3, amount = 6 } },
+			{ "A171", "joker", { seat = 1, count = 2 } },
+			{ "A172", "convert", { seat = 1 } },
+		}) do
+			still(item[1], { 0.12, 0.3, 0.5 }, function() dispatchEvent(event(item[1], item[2], item[3])) end)
+		end
+		still("round", { 0.1, 0.3, 0.9 }, function() dispatchEvent(event(nil, "round_win", { name = "루나", text = "루나 · 1점 획득", tier = 0 })) end)
+		still("match", { 0.3, 0.9 }, function() dispatchEvent(event(nil, "match_win", { name = "루나", text = "루나 · 최종 우승", tier = 0 })) end)
+		still("jackpot", { 0.3, 0.9 }, function() dispatchEvent(event("A139", "luck", { jackpot = true, text = "777 골드 획득" })) end)
+		still("shout", { 0.08, 0.2, 0.5 }, function() Vfx.shout(vfxLayer, W, H, "내 차례!", nil, c.accent, false) end)
+		-- A real play praises the player while its augments hang their plates.
+		still("praise", { 0.2, 0.6 }, function()
+			local plays = { event("A003", "attack", { from = 1, seat = 3, amount = 4 }), event("A024", "gold", { seat = 1, amount = 12 }) }
+			for i, ev in ipairs(plays) do ev.seq = lastEventSeq + i end
+			local staged, below = processEvents(plays)
+			assert(not staged and below > 170)
+			Vfx.shout(vfxLayer, W, H, "전설이다!!", "9장 내기 성공", c.accent, false, below)
+		end)
+		for _, id in ipairs({ "C001", "C047", "C049", "C050", "C051", "C052", "C053" }) do
+			still(id, { 0.2, 0.5, 0.75, 1.5 }, function() dispatchEvent(event(id, "combo", { text = C.comboById[id].summary }), true) end)
+		end
+		events = original
+	end
 	Vfx.shout(vfxLayer, W, H, "미쳤다!!", "7장 내기 성공", c.accent, false)
 	Vfx.confetti(vfxLayer, W, H, 30, false)
 	capture("shout")
@@ -546,6 +620,7 @@ do
 	capture("over")
 	snapshot()
 end
+vfxLayer:ClearAllChildren()
 show("combos")
 capture("recipes")
 show(nil)
@@ -593,17 +668,14 @@ if clip then
 			end
 		end
 		assert(#filtered > 0, cid .. " did not emit a replay event")
-		nextState.events = {}
+		nextState.events = filtered
+		events, tracks, motionTime, recording = {}, {}, 0, true
 		update(nextState, j + 10)
-		events = {}
-		tracks = {}
-		motionTime = 0
-		recording = true
-		processEvents(filtered)
 		for frame = 0, 47 do
 			sample(frame / 20)
 			capture(string.format("clip%03d", (j - 1) * 48 + frame))
 		end
+		sample(4)
 		assert(#vfxLayer:GetChildren() == 0, "stale finale")
 		recording = false
 	end

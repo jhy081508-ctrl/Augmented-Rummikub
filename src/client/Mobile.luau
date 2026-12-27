@@ -116,21 +116,28 @@ function Mobile.seat(page, s, i, x, y, w, h, target, selectSeat, inspect)
 	end, 15)
 	v.Name = "Seat " .. i
 	v.BackgroundTransparency = 0
-	if playing then
-		K.grad(v, hex("FFB52E"), hex("F0592B"))
-	elseif mine then
-		K.grad(v, hex("4A8DFF"), hex("3451DB"))
-	else
-		K.grad(v, hex("6A48DA"), hex("432AA6"))
+	if not K.dress(v, if playing then "seat_live" elseif mine then "seat_mine" else "seat", w, h) then
+		if playing then
+			K.grad(v, hex("F08A1C"), hex("7C2408"))
+		elseif mine then
+			K.grad(v, hex("2A78D8"), hex("0B2768"))
+		else
+			K.grad(v, hex("2C3B72"), hex("0F1634"))
+		end
+		K.stroke(v, c.edge, 1.5, 0.4)
 	end
-	K.stroke(v, if chosen then hex("FF3B5F") elseif playing then c.accent else c.deep, if chosen or playing then 4 else 2.5)
-	local d = math.min(h - 28, w * 0.3, 46)
-	K.badge(v, 6, 5, d, Wardrobe.style(p.wear and p.wear.aura))
+	if chosen then K.halo(v, w, h, hex("FF3B5F")) end
+	-- A landscape phone leaves one thin row: the badge takes its full height,
+	-- the tag hangs on the badge and the pips sit under the words.
+	local slim = h < 74
+	local d = math.min(h - (if slim then 15 else 28), w * 0.3, 46)
+	K.badge(v, 6, if slim then (h - d) / 2 - 2 else 5, d, Wardrobe.style(p.wear and p.wear.aura))
 	local tx = d + 12
-	K.outline(K.fit(text(v, tx, 3, w - tx - 5, 24, p.name, 16, c.white, "left", "bold"), 11), c.deep, 1.5)
+	K.outline(K.fit(text(v, tx, if slim then 2 else 3, w - tx - 6, if slim then 19 else 24, p.name, if slim then 15 else 16, c.white, "left", "bold"), 10), c.deep, 1.5)
 	local low = s.phase == "turn" and p.count <= 3
-	K.outline(K.fit(text(v, tx, 25, (w - tx) * 0.55, 23, p.count .. "장", 18, if low then hex("FFE04A") else c.white, "left", "display"), 12), c.deep, 1.5)
-	text(v, w - 58, 23, 51, 22, p.gold .. "G", 15, c.accent, "right", "bold")
+	local line = if slim then 19 else 25
+	K.outline(K.fit(text(v, tx, line, (w - tx) * 0.55, 22, p.count .. "장", 18, if low then hex("FFE04A") else c.white, "left", "display"), 12), c.deep, 1.5)
+	K.outline(text(v, w - 60, line, 51, 22, p.gold .. "G", 15, c.accent, "right", "bold"), c.deep, 1.5)
 	local gain
 	if s.phase ~= "turn" then
 		for _, r in ipairs(s.results or {}) do
@@ -149,15 +156,20 @@ function Mobile.seat(page, s, i, x, y, w, h, target, selectSeat, inspect)
 		else nil
 	if tag then
 		local tint = if chosen or low or p.disconnected then hex("FF3B5F") elseif mine then hex("1FB64A") else hex("2B86FF")
-		local mark = box(v, w - 47, h - 21, 43, 18, tint, 9)
-		mark.ZIndex = 4
-		K.stroke(mark, c.white, 1.5)
-		K.fit(text(mark, 2, 0, 39, 18, tag, 13, c.white, "center", "bold"), 9).ZIndex = 5
+		if slim then
+			K.tag(v, 2, h - 21, d + 9, 18, tag, tint, 12).ZIndex = 4
+		else
+			K.tag(v, w - 53, h - 24, 48, 20, tag, tint, 13).ZIndex = 4
+		end
 	end
-	local unit = (w - 16 - (if tag then 45 else 0) - (target - 1) * 4) / target
+	local from = if slim then tx else 7
+	local unit = (w - from - 7 - (if tag and not slim then 48 else 0) - (target - 1) * 2) / target
 	for j = 1, target do
-		local pip = box(v, 8 + (j - 1) * (unit + 4), h - 16, unit, 9, if j <= p.vp then c.accent else c.deep, 5)
-		if j > p.vp then pip.BackgroundTransparency = 0.35 end
+		local won = j <= p.vp
+		local px = from + (j - 1) * (unit + 2)
+		if not K.part(v, if won then "pip_on" else "pip_off", px - 1, h - (if slim then 17 else 21), unit + 2, if slim then 12 else 16) then
+			box(v, px, h - 15, unit, if slim then 7 else 9, if won then c.accent else c.deep, 5).BackgroundTransparency = if won then 0 else 0.35
+		end
 	end
 	return { x = x, y = y, w = w, h = h }
 end
@@ -186,7 +198,7 @@ function Mobile.header(page, s, layout, o)
 		x -= 7
 	end
 	if o.lobby then
-		if not s.rooms and not layout.portrait and x - left >= 262 then K.logo(page, left, (row - 46) / 2) end
+		if not s.rooms and not layout.portrait and x - left >= 140 then K.logo(page, left, (row - 46) / 2) end
 		return nil
 	end
 	local inline = not layout.portrait and #s.players > 0
@@ -196,17 +208,15 @@ function Mobile.header(page, s, layout, o)
 		Mobile.scores(page, s, left, 4, room - pw - 7, h + 1, o.target, o.rects, o.selectSeat, o.inspect)
 		left += room - pw
 	end
-	local pill = K.panel(page, left, 4, pw, h, if o.mine then hex("42DB6B") else hex("5A3BD0"), if o.mine then hex("0F9A5A") else hex("351E92"), 18)
+	local pill = K.panel(page, left, 4, pw, h, if o.mine then hex("42DB6B") else hex("2C3B72"), if o.mine then hex("0F9A5A") else hex("0F1634"), 16, if o.mine then "seat_turn" else "seat")
 	local tw = if inline then 66 else 92
-	local label = text(pill, 13, 4, pw - tw - 18, (h - 14) * 0.55, o.title, if inline then 18 else 23, c.white, "left", "display")
+	local label = text(pill, 13, 3, pw - tw - 18, (h - 14) * 0.52, o.title, if inline then 18 else 23, c.white, "left", "display")
 	K.outline(K.fit(label, 11), c.deep, 1.8)
-	local sub = text(pill, 13, 3 + (h - 14) * 0.55, pw - tw - 18, (h - 14) * 0.42, o.sub or "", if inline then 13 else 15, c.sub, "left", "bold")
+	local sub = text(pill, 13, 2 + (h - 14) * 0.52, pw - tw - 18, (h - 14) * 0.37, o.sub or "", if inline then 13 else 15, c.sub, "left", "bold")
 	K.fit(sub, 9)
 	local timer = text(pill, pw - tw - 5, 1, tw, h - 13, "", if inline then 27 else 34, c.accent, "center", "display")
 	K.outline(timer, c.deep, 2.2)
-	local track = box(pill, 11, h - 15, pw - 22, 8, c.deep, 4)
-	track.BackgroundTransparency = 0.35
-	local bar = box(pill, 11, h - 15, pw - 22, 8, c.accent, 4)
+	local bar = K.gauge(pill, 11, h - 15, pw - 22, 9, c.accent)
 	return { timer = timer, sub = sub, bar = bar, width = pw - 22 }
 end
 
@@ -227,7 +237,7 @@ function Mobile.menu(panel, w, h, s, open, closet, recipes, leave)
 	cell(2, 2, 26, "환경 설정", "secondary", function()
 		open("settings")
 	end)
-	cell(1, 3, 38, "플레이 방법", "rune", function()
+	cell(1, 3, 68, "플레이 방법", "rune", function()
 		open("help")
 	end)
 	if s.roomId and s.seat==0 then
@@ -314,8 +324,7 @@ function Mobile.actions(parent, x, y, width, h, portrait, s, active, check, o)
 		K.dot(skill, skill.Size.X.Offset - 12, 8, tostring(o.usable))
 	end
 	if s.pile > 0 and not s.retryActive then
-		local tag = K.dot(draw, draw.Size.X.Offset - 16, 8, tostring(s.pile), hex("3451DB"))
-		tag.BackgroundTransparency = 0
+		K.dot(draw, draw.Size.X.Offset - 15, 8, tostring(s.pile), "blue")
 	end
 end
 
