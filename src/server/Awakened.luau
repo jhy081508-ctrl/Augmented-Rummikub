@@ -107,7 +107,7 @@ local function clone(m, p, list)
 	local held = {}
 	for _, id in ipairs(normals(m, p)) do
 		local t = m.tiles[id]
-		if id ~= list[2] and t.n == n then held[t.c] = true end
+		if t.n == n then held[t.c] = true end
 	end
 	local free = {}
 	for c = 1, 4 do

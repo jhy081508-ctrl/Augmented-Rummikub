@@ -449,6 +449,21 @@ do
 	set(m, p, 3, 5, 2)
 	send(m, 1, use("A172", { tiles = { a, b } }))
 	assert(m.tiles[b].n == 5 and m.tiles[b].c >= 3 and m.tiles[a].c == 1)
+	-- A copy that already shares the number must still change to a missing colour.
+	for seed = 1, 40 do
+		m, p = fresh({ "A172" }, nil, 2, seed)
+		for i = 1, #p.hand do set(m, p, i, 13, 4) end
+		a, b = set(m, p, 1, 5, 1), set(m, p, 2, 5, 2)
+		send(m, 1, use("A172", { tiles = { a, b } }))
+		assert(m.tiles[b].n == 5 and m.tiles[b].c >= 3)
+	end
+	m, p = fresh({ "A172" })
+	for i = 1, #p.hand do set(m, p, i, 13, 4) end
+	a, b = set(m, p, 1, 5, 1), set(m, p, 2, 5, 2)
+	set(m, p, 3, 5, 3)
+	set(m, p, 4, 5, 4)
+	assert(m:command(1, use("A172", { tiles = { a, b } }), 1))
+	assert(m.tiles[b].c == 2 and not p.roundUses.A172)
 end
 print("PASS awakened growth, reversal, traps, charge-ups and three recipes")
 
