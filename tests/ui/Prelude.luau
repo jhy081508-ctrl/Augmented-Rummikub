@@ -405,7 +405,7 @@ local function setSize(spec)
 	}
 	services.RunService.IsStudio = function() return true end
 	services.UserInputService.GetFocusedTextBox = noop
-	services.UserInputService.TouchEnabled = device[8] > 0
+	services.UserInputService.TouchEnabled = not device[9]
 	modules.Audio = setmetatable({
 		isBgmEnabled = function()
 			return true
@@ -419,4 +419,4 @@ local function setSize(spec)
 		end,
 	})
 end
-setSize({ "pc", 1280, 720, 0, 0, 0, 0, 0 })
+setSize({ "pc", 1280, 720, 0, 0, 0, 0, 164, true })

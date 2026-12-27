@@ -757,18 +757,6 @@ function K.sticker(p, index, x, y, d)
 	return f
 end
 
-function K.logo(p, x, y)
-	local v = box(p, x, y, 258, 46, nil)
-	if Art.wordmark(v, 0, -3, 106) then return end
-	local back = box(v, 3, 7, 24, 32, c.purple, 6)
-	back.Rotation = -17
-	local front = box(v, 16, 6, 24, 33, c.accent, 6)
-	front.Rotation = 11
-	K.jewel(front, 12, 16, 15, hex("106555"))
-	K.outline(text(v, 51, 0, 94, 46, "RUMMY", 24, c.white, nil, "display"), c.deep, 2.5)
-	K.outline(text(v, 143, 0, 103, 46, "CHAOS", 24, c.accent, nil, "display"), c.deep, 2.5)
-end
-
 function K.avatar(p, x, y, size, seat, empty)
 	local accent = if empty then c.edge else K.seats[seat]
 	local v = box(p, x, y, size, size, accent, math.floor(size * 0.35))

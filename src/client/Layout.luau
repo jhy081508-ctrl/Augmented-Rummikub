@@ -2,47 +2,46 @@
 -- Phones get a small canvas, so a 16-unit label is still legible on glass.
 local Layout = {}
 
--- corner: the physical size taken by the one system button at the top left.
+-- corner: the physical size taken by the system buttons at the top left.
 -- Nothing of ours is drawn there. The rest of that row belongs to the game.
+-- The page always covers the whole window, whatever its proportions are.
 function Layout.screen(w, h, touch, corner)
 	w, h = math.max(w, 1), math.max(h, 1)
-	local ratio = w / h
-	local portrait = ratio < 1.06
+	local portrait = w / h < 1.06
+	local scale
 	if touch then
 		local phone = math.min(w, h) < 600
-		local scale = if portrait
+		scale = if portrait
 			then math.min(w / (if phone then 560 else 760), h / 900)
 			else math.min(h / (if phone then 520 else 760), w / 900)
-		local W, H = math.round(w / scale), math.round(h / scale)
-		local cw = if corner then corner.w / scale else 0
-		local ch = if corner then corner.h / scale else 0
-		return {
-			w = W,
-			h = H,
-			portrait = portrait,
-			compact = not portrait and H < 640,
-			scale = scale,
-			pad = 10,
-			corner = math.ceil(math.clamp(cw, 0, W * 0.42)),
-			row = math.ceil(math.clamp(ch * 0.9, 64, 92)),
-		}
+	else
+		-- A small window keeps its type readable, a large one gives the table more room.
+		scale = if portrait
+			then math.min(w / 680, h / 960)
+			else math.min(h / math.clamp(430 + h * 0.31, 600, 800), w / 1180)
 	end
-	local narrow = ratio > 1.94
-	local W = if portrait then 680 elseif narrow then 1200 else 1280
-	local H = if portrait
-		then math.clamp(math.round(W / ratio), 960, 1430)
-		elseif narrow then 604
-		else math.clamp(math.round(W / ratio), 670, 900)
+	local W, H = math.round(w / scale), math.round(h / scale)
+	local cw = if corner then corner.w / scale else 0
+	local ch = if corner then corner.h / scale else 0
 	return {
 		w = W,
 		h = H,
 		portrait = portrait,
-		compact = narrow,
-		scale = math.min(w / W, h / H),
-		pad = if portrait then 16 else 24,
-		corner = 0,
-		row = 72,
+		compact = not portrait and H < 660,
+		scale = scale,
+		pad = if touch then 10 else 12,
+		corner = math.ceil(math.clamp(cw, 0, W * 0.42)),
+		row = if touch then math.ceil(math.clamp(ch * 0.9, 64, 92)) else math.ceil(math.clamp(ch, 66, 72)),
 	}
+end
+
+-- Rough width of a caption. Hangul takes a full square, the rest about half of one.
+function Layout.span(caption, size)
+	local units = 0
+	for _, code in utf8.codes(caption) do
+		units += if code > 0x2E7F then 0.94 else 0.56
+	end
+	return units * size
 end
 
 local function groupIds(group)

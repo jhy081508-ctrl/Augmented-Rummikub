@@ -156,18 +156,21 @@ local function update(snapshot, session)
 	remote.OnClientEvent.fn(snapshot)
 end
 assert(requests[1].op == "hello")
-assert(math.abs(W * scale.Scale - viewport.X) < 1.5 or not touch, "page must fill the width")
-assert(math.abs(H * scale.Scale - viewport.Y) < 1.5 or not touch, "page must fill the height")
+assert(math.abs(W * scale.Scale - viewport.X) < 1.5, "page must fill the width")
+assert(math.abs(H * scale.Scale - viewport.Y) < 1.5, "page must fill the height")
 assert(panorama == nil or panorama.Size.X.Scale == 1)
+assert(gui.ScreenInsets == Enum.ScreenInsets.DeviceSafeInsets and underlay.ScreenInsets == Enum.ScreenInsets.None)
+assert(probe.Parent.ScreenInsets == Enum.ScreenInsets.TopbarSafeInsets)
 if touch then
-	assert(gui.ScreenInsets == Enum.ScreenInsets.DeviceSafeInsets and underlay.ScreenInsets == Enum.ScreenInsets.None)
 	assert(services.hidden[Enum.CoreGuiType.All] and services.hidden[Enum.CoreGuiType.Chat])
+else
+	-- The desktop chat stays, its icon is part of the reserved corner.
+	assert(not services.hidden[Enum.CoreGuiType.All] and not services.hidden[Enum.CoreGuiType.Chat])
 end
--- Nothing visible of ours may sit under the one button Roblox keeps.
+-- Nothing visible of ours may sit under the buttons Roblox keeps.
 -- "Backdrop" holds only soft light behind the page, like the sky itself.
 cornerFree = function(name)
-	if not touch then return end
-	local limitX, limitY = device[8] / scale.Scale, 51 / scale.Scale
+	local limitX, limitY = device[8] / scale.Scale, (if touch then 51 else 56) / scale.Scale
 	local function walk(node, ox, oy, depth)
 		for _, kid in ipairs(node:GetChildren()) do
 			if kid:IsA("GuiObject") and kid.Visible and kid ~= vfxLayer and kid.Name ~= "Backdrop" then
@@ -184,14 +187,67 @@ cornerFree = function(name)
 	end
 	walk(root, 0, 0, 0)
 end
-update({phase="lobby",players={},seat=0,count=0,rooms={{id=7,host="루나",count=2,hints=false,playing=false}}})
+-- One menu for the whole game: five keys on a wide desktop page, a sheet everywhere else.
+local folded = touch or port
+local function menu(label, inside)
+	if folded then
+		click(page, "메뉴")
+		click(popup, inside or label)
+	else
+		click(page, label)
+	end
+end
+-- Every key of the top row from left to right with its place, to compare the lobby with the table.
+local function topRow()
+	local keys = {}
+	for _, el in ipairs(page:GetChildren()) do
+		if el.Name:find("Action · ", 1, true) and el.Position.Y.Offset < layout.row / 2 then
+			table.insert(keys, el)
+		end
+	end
+	table.sort(keys, function(a, b) return a.Position.X.Offset < b.Position.X.Offset end)
+	for i, el in ipairs(keys) do
+		keys[i] = el.Name:sub(#"Action · " + 1) .. "@" .. el.Position.X.Offset .. "+" .. el.Size.X.Offset
+	end
+	return table.concat(keys, " ")
+end
+update({phase="lobby",players={},seat=0,count=0,rooms={}})
+capture("empty")
+local open = {
+	{ id = 7, host = "루나", count = 2, hints = false, playing = false },
+	{ id = 9, host = "밤의 경비원", count = 3, hints = true, playing = false, testMode = true },
+	{ id = 11, host = "PLAYER 3", count = 4, hints = false, playing = true },
+}
+update({phase="lobby",players={},seat=0,count=0,rooms=open})
 capture("lobby")
+local homeRow = topRow()
+assert(homeRow ~= "")
+do
+	-- Free seats come first, the running match last, and every row has its own way in.
+	local seen = {}
+	for _, el in ipairs(page:GetDescendants()) do
+		if el.Text == "밤의 경비원의 방" or el.Text == "루나의 방" or el.Text == "PLAYER 3의 방" then table.insert(seen, el.Text) end
+	end
+	assert(table.concat(seen, ",") == "밤의 경비원의 방,루나의 방,PLAYER 3의 방", table.concat(seen, ","))
+	click(page, "관전")
+	assert(requests[#requests].op == "roomJoin" and requests[#requests].id == 11 and requests[#requests].watch)
+	click(page, "입장")
+	assert(requests[#requests].id == 9 and not requests[#requests].watch)
+end
 click(page,"추천 조합  끔")
 click(page,"방 만들기")
 assert(requests[#requests].op=="roomCreate" and requests[#requests].hints)
+update({phase="lobby",players={},seat=0,count=0,rooms={}})
+click(page,"바로 플레이")
+assert(requests[#requests].op=="roomCreate" and requests[#requests].hints)
 update(lobbyState)
 capture("room")
-click(page, "꾸미기")
+if folded then
+	click(page, "메뉴")
+	capture("homemenu")
+	show(nil)
+end
+menu("꾸미기")
 capture("closet")
 choose("quasar")
 capture("purple")
@@ -213,12 +269,12 @@ show(nil)
 -- The match is shown in the clothes every player starts with.
 profile.wear.tile, profile.wear.felt, profile.wear.aura = "ivory", "ivory", "ivory"
 update(lobbyState)
-click(page, "감정 표현")
+click(page, "표현")
 capture("stickers")
 reactions.OnClientEvent.fn(s.session, 1, 3)
 advance(3)
 show(nil)
-click(page, "관리자 연습실")
+menu("관리자", "관리자 연습실")
 click(popup, "신규")
 local function searchLab(query, expected)
 	for _, el in ipairs(popup:GetDescendants()) do
@@ -263,6 +319,24 @@ click(popup, "봇과 연습 시작")
 assert(requests[#requests].op == "labStart")
 local practice = TestLab.new(TestEngine, C, requests[#requests].ids, 4242, 0)
 assert(practice and practice.match.players[1].combos.C001)
+do
+	-- The practice table: two seats, a few augments and a longer record.
+	local lab = TestLab.new(TestEngine, C, { "A151", "A067" }, 77, 0)
+	local state = lab.match:view(1)
+	state.lab = true
+	state.history = {
+		"PLAYER 2가 패를 1장 먹고 차례를 넘겼어요",
+		"루나 · 3장 제출",
+		"밤의 경비원이 방패를 세웠어요. 다음 공격을 막아요",
+		"판 1 시작 (선공 1번)",
+		"첫 번째 무료 증강 선택 (30초)",
+	}
+	update(state, 3)
+	advance(3)
+	vfxLayer:ClearAllChildren()
+	capture("duel")
+	assert(port or layout.inline, "two seats always fit beside the clock")
+end
 do
 	-- One tap play joins the fullest open room and never a running match.
 	update({phase="lobby",players={},seat=0,count=0,rooms={{id=3,host="A",count=4,playing=false},{id=5,host="B",count=2,playing=true},{id=8,host="C",count=1,playing=false},{id=9,host="D",count=3,playing=false}}})
@@ -341,25 +415,55 @@ do
 	s.pendingReturn=before
 	redrawBoard()
 end
+for i = 1, 4 do assert(scoreRects[i] and scoreRects[i].w > 0) end
+assert(timer.AbsoluteSize and barWidth>0)
+click(page,"표현")
+assert(modal=="emotes")
+show(nil)
 if touch then
 	assert(gui.Parent.ScreenOrientation == "Sensor" and services.GuiService.TouchControlsEnabled == false)
-	assert(probe and probe.Parent.ScreenInsets == Enum.ScreenInsets.TopbarSafeInsets)
-	for i = 1, 4 do assert(scoreRects[i] and scoreRects[i].w > 0) end
-	assert(timer.AbsoluteSize and barWidth>0)
-	click(page,"표현")
-	assert(modal=="emotes")
-	show(nil)
+end
+if folded then
+	assert(topRow() == homeRow, "the menu must not change between the lobby and the table")
 	click(page, "메뉴")
 	assert(modal == "mobileMenu")
 	capture("menu")
 	show(nil)
-	if port then
+	if touch and port then
 		click(page, "확대")
 		assert(boardFocus)
 		capture("focus")
 		click(page, "원래대로")
 		assert(not boardFocus)
 	end
+else
+	-- An administrator finds the practice room in the lobby where a match shows the rules.
+	local rules = homeRow:gsub("관리자", "규칙")
+	assert(topRow() == rules, topRow() .. " / " .. homeRow)
+	s.lab = true
+	render()
+	assert(topRow() == homeRow, "the menu must not change between the lobby and the table")
+	s.lab = false
+	render()
+end
+do
+	-- Somebody else's turn, then the same table as a visitor sees it.
+	local other = match:view(1)
+	other.active, other.isExtraTurn = 2, false
+	update(other, 2)
+	capture("offturn")
+	assert(not myTurn() and tableRect.h > 0)
+	local mine = tableRect.h
+	local visit = match:view(0)
+	visit.roomId = 9
+	update(visit, 2)
+	vfxLayer:ClearAllChildren()
+	capture("visitor")
+	assert(me == nil and tableRect.h > mine and rackBox == nil, "a visitor gets the room of the hand")
+	click(page, "나가기")
+	assert(requests[#requests].op == "roomLeave")
+	snapshot()
+	vfxLayer:ClearAllChildren()
 end
 show("settings")
 capture("settings")
@@ -447,6 +551,10 @@ if touch then
 	tap("Tile " .. selectedIds[3])
 	findButton("Attach 1").Activated.fn()
 	assert(currentCheck.valid and currentCheck.count == 3)
+	-- With nothing chosen the same key picks up the whole meld.
+	findButton("Attach 1").Activated.fn()
+	for _, chosen in ipairs(selectedIds) do assert(selected[chosen]) end
+	click(page, "선택 해제")
 	click(page,"나누기")
 	tap("Tile "..draft[1].ids[2])
 	assert(#draft==2 and #draft[1].ids==1)
@@ -693,7 +801,11 @@ for _, el in ipairs(popup:GetDescendants()) do
 	assert(el.Name ~= "Action · 루비 홀 착용")
 end
 show(nil)
-for _, e in ipairs(page:GetDescendants()) do
-	assert(e.Name ~= "Action · 관리자 연습실")
+if folded then show("mobileMenu") end
+for _, host in ipairs({ page, popup or page }) do
+	for _, e in ipairs(host:GetDescendants()) do
+		assert(not e.Name:find("Action · 관리자", 1, true))
+	end
 end
+show(nil)
 print("PASS", "client", device[1], W, H, "catalog, practice, effects, manual play, guest")
