@@ -118,7 +118,7 @@ function Awakened.cast(m, p, a, target)
 	local q = if target then m.players[target] else nil
 	if id == "A164" then
 		p.domain = true
-		say(m, p, id, "결계 전개! 다음 공격은 피할 수 없다")
+		say(m, p, id, "다음 기본 턴 제출까지 직접 공격 +1 · 방패와 반사 무시")
 		return nil
 	elseif id == "A172" then
 		return clone(m, p, a.tiles)

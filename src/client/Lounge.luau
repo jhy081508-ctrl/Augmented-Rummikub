@@ -10,6 +10,33 @@ local c = K.c
 local box, text, btn = K.box, K.text, K.button
 local hex = Color3.fromHex
 local Lounge = {}
+-- Keep legacy names searchable without changing saved IDs or network requests.
+local labAliases = {
+	A159 = "밤의 각성자 성진우",
+	A160 = "그림자 징집 성진우 일어나라",
+	A161 = "뒤집힌 술식 고죠 사토루 고조 사토루",
+	A162 = "닿지 않는 거리 고죠 사토루 고조 사토루 무한",
+	A163 = "적청 융합포 고죠 사토루 고조 사토루 허식 자",
+	A164 = "결계 전개 고죠 사토루 고조 사토루 무량공처",
+	A165 = "끊어 베기 스쿠나",
+	A166 = "사신의 메모장 야가미 라이토",
+	A167 = "기 모아 한 방 손오공 카메하메하",
+	A168 = "이어지는 검무 탄지로",
+	A169 = "쭉 늘어나는 주먹 루피",
+	A170 = "심심풀이 한 방 사이타마",
+	A171 = "분노 각성 손오공",
+	A172 = "분신 소동 나루토",
+	C051 = "하늘 아래 최강 고조 사토루 무량공처",
+	C052 = "그림자 군단장",
+	C053 = "한계 돌파",
+}
+
+local function matchesLab(item, query)
+	if query == "" or item.id:find(query, 1, true) then return true end
+	local labels = item.name .. " " .. (labAliases[item.id] or "")
+	return labels:gsub("%s+", ""):find(query, 1, true) ~= nil
+end
+
 local prices = {}
 local function price(pass, button, label)
 	if not pass then
@@ -316,7 +343,7 @@ function Lounge.new(send, show, preview)
 		field.Text = query
 		K.rim(field, width - 68, 37, c.edge)
 		local function search()
-			query = string.upper(string.match(field.Text, "^%s*(.-)%s*$") or "")
+			query = string.upper((field.Text:gsub("%s+", "")))
 			page = 1
 			show("lab")
 		end
@@ -347,7 +374,7 @@ function Lounge.new(send, show, preview)
 				or item.id == "A056"
 				or item.id == "A058"
 			local selected = combos or tab == 0 or tab == item.tier or (tab == 6 and changed)
-			if selected and (query == "" or item.id:find(query, 1, true) or item.name:find(query, 1, true)) then
+			if selected and matchesLab(item, query) then
 				table.insert(rows, item)
 			end
 		end
