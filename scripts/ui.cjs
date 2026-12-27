@@ -1,4 +1,4 @@
-// Non-interactive render and interaction checks. Run with node scripts/ui.cjs [luau-executable] [--dump] [--clip] [--effects] [--audit] [--fallback]
+// Non-interactive render and interaction checks. Run with node scripts/ui.cjs [luau-executable] [--dump] [--clip] [--effects] [--audit] [--fallback] [--audio-check]
 // The generated fixture runs the actual UI source with deterministic signals, tween end points,
 // mock content and real game snapshots. No disk access, purchases or sounds in the simulated client.
 const { fixture, read } = require("./fixture.cjs");
@@ -11,6 +11,12 @@ for (const name of ["Sprites", "Art", "Kit", "Vfx", "Layout", "Lounge", "Mobile"
 for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Recordings", "Voice", "Cues", "Controller", "Preview"]) {
   content +=
     "\nmodules." + name + "=(function(script)\n" + read("src/client/Activation/" + name + ".luau") + "\nend)(child)\n";
+}
+if (process.argv.includes("--audio-check")) {
+  content += "\nlocal Random = {new=function() return {NextNumber=function() return 0 end} end}\n";
+  content += "local mixer = (function()\n" + read("src/client/Audio.luau") + "\nend)()\n";
+  fixture(content + read("tests/ui/Audio.luau"), false);
+  return;
 }
 content +=
   "\nlocal function exercise(device,dump,clip,audit,effects)\n setSize(device)\n" + read("src/client/Game.client.luau");

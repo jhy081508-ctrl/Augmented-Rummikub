@@ -60,11 +60,36 @@ local function display(m, i)
 	end
 	return v
 end
+-- Model only the intentional 4.2 changes on the *expected* side. Compare
+-- everything else, including every hidden tile and the next random result.
 local function check(a, b, name)
-	same(normalized(a), normalized(b), name)
+	local expected = normalized(a)
+	local dark = string.find(name, "C051 after", 1, true) ~= nil
+	for i, p in ipairs(expected.players) do p.eclipsed = dark and i ~= 1 end
+	if name == "C052 before" then expected.players[1].soldiers = 3 end
+	if name == "C053 after 3" then
+		expected.players[1].roundUses = table.clone(expected.players[1].roundUses)
+		expected.players[1].roundUses.C053 = 1
+		for i = 2, #a.players do expected.players[i].hadTranscendentInCycle = true end
+	end
+	same(expected, normalized(b), name)
 	snapshots += 1
 	for i = 0, #a.players do
-		same(display(a, i), display(b, i), name .. "/view" .. i)
+		local view = display(a, i)
+		if name == "C052 before" then view.players[1].notes.A160 = "병사 3명" end
+		if name == "C053 after 1" or name == "C053 after 2" then
+			assert(view.players[1].notes.A167 == "기 3/3")
+			view.players[1].notes.A167 = "전원 방출 준비"
+		end
+		if dark and i > 1 then
+			view.eclipsed, view.board = true, {}
+			local handOnly = {}
+			for _, tile in ipairs(view.visible) do
+				if table.find(view.hand, tile.id) then table.insert(handOnly, tile) end
+			end
+			view.visible = handOnly
+		end
+		same(view, display(b, i), name .. "/view" .. i)
 		views += 1
 	end
 end

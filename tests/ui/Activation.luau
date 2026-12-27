@@ -316,8 +316,12 @@ do
 			local intro = job.spec.intro
 			local collab = string.sub(id, 1, 1) == "C"
 			if collab then assert(job.framed and intro == "combo") end
-			if collab and job.acquire then
-				assert(#cues == 1 and cues[1].sound == "combo", id)
+			if collab or job.acquire then
+				if collab then
+					assert(#cues == 1 and cues[1].sound == modules.Voice.effect(id, C.comboById[id].tier), id)
+				else
+					assert(#cues == 0, "single card acquisition should be quiet")
+				end
 				checked += 1
 				continue
 			end
@@ -369,7 +373,7 @@ for _ = 1, 2 do
 	a:push({ id = "C052", mode = "attack", actor = 1, targets = { { seat = 2, amount = 6 } }, origins = {} }, 1)
 	finish()
 end
-assert(#heard == 3 and heard[3] == "attack")
+assert(#heard == 2 and heard[1] == "arise" and heard[2] == "arise")
 a:push({ id = "C052", mode = "attack", actor = 1, targets = { { seat = 2, amount = 6 } }, origins = {} }, 1)
 a:step(0.04)
 assert(a.current.simple and a.current.job.duration == 0.8)

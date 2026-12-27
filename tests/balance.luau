@@ -90,7 +90,7 @@ local function play(seed, seat, trial)
 				act(p,{op="returnChosen",tiles=table.move(list,1,count,1,{})})
 			end
 		end
-		local layout = Bot.quick(m.board, p.hand, m.tiles, p.owned, p.combos, State.specialRemaining(m, p), p.seat)
+		local layout = Bot.quick(if p.eclipsed then {} else m.board, p.hand, m.tiles, p.owned, p.combos, State.specialRemaining(m, p), p.seat)
 		if layout then
 			act(p, { op = "play", board = layout })
 		else

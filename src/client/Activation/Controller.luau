@@ -13,8 +13,10 @@ local Controller = {}
 Controller.__index = Controller
 
 function Controller.new(layer, kit, art, audio, catalog, view)
+	local voice = Voice.new(Recordings, nil, audio)
+	if audio and audio.prime then audio.prime(voice.clips) end
 	return setmetatable({
-		pool = Pool.new(layer, kit, art), queue = Queue.new(), audio = audio, voice = Voice.new(Recordings, nil, audio),
+		pool = Pool.new(layer, kit, art), queue = Queue.new(), audio = audio, voice = voice,
 		catalog = catalog, view = view, clock = 0, deferred = {}, elapsed = 0, played = 0,
 		pieces = {}, speed = 1, low = false, reduced = false, serial = false,
 	}, Controller)
@@ -47,6 +49,7 @@ end
 function Controller:reset()
 	self:stop()
 	self.voice:stop()
+	if not self.sandbox and self.audio and self.audio.cancelCues then self.audio.cancelCues() end
 	self.queue:clear()
 	self.pool:destroy()
 	self.elapsed, self.clock = 0, 0
@@ -89,7 +92,19 @@ function Controller:recipe(id, actor)
 end
 
 local function sound(self, name)
-	if name and self.audio and not self.silent then self.audio.play(name) end
+	if name and self.audio and not self.silent then self.audio.play(name, nil, 0.28) end
+end
+
+-- Sounds are keyed by recipe, not by every victim or every tile.
+function Controller:collab(id, mode, live, secondary, compact)
+	if self.silent then return end
+	local recipe = self.catalog.comboById[id]
+	if not recipe then return end
+	local voiced = live and not self.sandbox and self.voice:play(id, mode)
+	if self.audio and not secondary then
+		local gain = if voiced then 0.35 elseif mode == "unlock" then 0.8 else 1
+		self.audio.play(Voice.effect(id, recipe.tier), nil, gain, self.reduced or compact)
+	end
 end
 
 -- Every collab opens with the same finale. The dedicated scene joins in when
@@ -147,14 +162,12 @@ local function start(self, j)
 		-- A completed recipe hurts nobody, so the finale has no second beat.
 		self.hit = j.acquire and j.framed ~= nil
 	end
-	if not j.late and not self.silent and not self.sandbox and not j.preview and j.mode ~= "acquire" then
-		local landed = j.mode ~= "verdict"
-		for _, target in ipairs(j.targets or {}) do
-			if (target.amount or 0) > 0 then landed = true end
-		end
-		if landed then j.voiced = self.voice:play(j.id,j.mode,j.skill,os.clock()) end
+	j.collab = self.catalog.comboById[j.id] ~= nil
+	if j.collab then
+		self:collab(j.id, j.mode, not j.preview, false, simple)
+	elseif not simple and not j.acquire then
+		sound(self, j.spec.intro)
 	end
-	if not j.voiced and (not simple or j.framed) then sound(self, j.spec.intro) end
 end
 
 -- Unframed cards share the same recording table. Multi-target consequences
@@ -167,12 +180,10 @@ function Controller:legacy(ev, headline, live)
 	if headline then
 		ev.skill, ev.technique = Cues.legacy(ev, self.catalog)
 	end
-	if not live or self.sandbox or self.silent or not ev.source or ev.kind == "collab_unlock"
-		or ev.kind == "free" or ev.kind == "trigger" or (ev.isCollab and not headline)
-		or (ev.source == "A067" and not ev.jackpot)
-		or ((ev.source == "A167" or ev.source == "A170") and ev.kind ~= "attack")
-	then return end
-	self.voice:play(ev.source, ev.kind, ev.skill, os.clock())
+	if not headline or not live or self.sandbox or self.silent then return end
+	for i, cue in ipairs(ev.cues or { ev }) do
+		self:collab(cue.source, if cue.kind == "collab_unlock" then "unlock" else "action", true, i > 1)
+	end
 end
 
 function Controller:step(dt)
@@ -195,8 +206,8 @@ function Controller:step(dt)
 	end
 	if not self.hit and t >= job.spec.hit then
 		self.hit = true
-		local hit = if job.acquire then "combo" elseif job.id == "A160" and job.mode == "attack" then "attack" else job.spec.impact
-		if not job.late and not job.voiced then sound(self, hit) end
+		local hit = if job.id == "A160" and job.mode == "attack" then "attack" else job.spec.impact
+		if not job.late and not job.collab and not job.acquire then sound(self, hit) end
 	end
 	if t >= 1 then
 		self:stop()

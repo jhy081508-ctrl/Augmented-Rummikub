@@ -34,7 +34,7 @@ local function meld(m, p, n, colors)
 	send(m, p.seat, { op = "play", board = board })
 end
 
-for _, spec in ipairs({ { "A053", 3, 25 }, { "A053", 4, 25 }, { "A054", 3, 30 }, { "A059", 4, 20 } }) do
+for _, spec in ipairs({ { "A053", 3, 3 }, { "A053", 4, 3 }, { "A054", 3, 3 }, { "A059", 4, 3 } }) do
 	local id, count, duration = table.unpack(spec)
 	local m, p, q = fresh({ id })
 	meld(m, p, count, id == "A053")
@@ -95,12 +95,17 @@ do
 	local m, p, q = fresh(C.comboById.C038.requiredIds, 4)
 	send(m, 1, { op = "target", target = 3 })
 	meld(m, p, 3)
-	assert(m.active == 2 and m.turnDuration == 20 and m:view(0).players[3].clockMark == 0)
-	assert(m:view(1).players[4].clockMark == 20 and p.pendingReturn == 2)
+	assert(m.active == 2 and m.turnDuration == 0.2 and m:view(0).players[3].clockMark == 0.2)
+	assert(m:view(1).players[4].clockMark == 0.2 and p.pendingReturn == 2)
 	assert(p.roundUses.C038 == 1 and not p.roundUses.C026 and not p.roundUses.A060)
-	send(m, 2, { op = "draw" }, 2)
-	assert(m.active == 4 and m.turnDuration == 20 and m.players[3].skippedOnce)
-	send(m, 4, { op = "draw" }, 3)
+	assert(m:command(2, { op = "draw" }, m.deadline) ~= nil)
+	assert(m:tick(m.deadline) and q.stats.timeouts == 1)
+	assert(p.pendingReturn == 3 and p.pendingFreeConvert == 1)
+	assert(m.active == 3 and m.turnDuration == 0.2 and not m.players[3].skippedOnce)
+	send(m, 3, { op = "draw" }, m.deadline - 0.01)
+	assert(m.active == 4 and m.turnDuration == 0.2)
+	send(m, 4, { op = "draw" }, m.deadline - 0.01)
+	assert(p.pendingReturn == 3 and p.pendingFreeConvert == 1 and not m.flashCaster)
 	assert(m.active == 1 and m.turnDuration == 60)
 end
 do
@@ -112,9 +117,54 @@ do
 end
 do
 	local m, p = fresh({ "A059" })
-	m.roundDeadline = 10
+	m.roundDeadline = 2
 	meld(m, p, 4)
-	assert(m.deadline == 10)
+	assert(m.deadline == 2)
+end
+do
+	local m, p, q = fresh(C.comboById.C038.requiredIds)
+	meld(m, p, 3)
+	local board, ids = Rules.copyBoard(m.board), {}
+	for i=1,3 do
+		ids[i] = q.hand[i]
+		assert(Pool.convertTile(m.tiles, ids[i], 8+i, 1, false))
+	end
+	table.insert(board, { ids = ids })
+	local play = { op = "play", board = board }
+	assert(m.active == 2 and m.turnDuration == 0.2 and m.deadline == 1.2)
+	assert(m:command(2, play, 1.2) ~= nil)
+	send(m, 2, play, 1.199)
+	assert(m.active == 1 and #m.board == 2 and q.stats.timeouts == 0)
+	assert(p.pendingReturn == 2 and p.pendingFreeConvert == 0 and not m.flashCaster)
+end
+do
+	local m, p = fresh(C.comboById.C038.requiredIds, 4)
+	meld(m, p, 3)
+	for seat=2,4 do
+		assert(m.active == seat and m:tick(m.deadline))
+	end
+	assert(m.active == 1 and p.pendingReturn == 4 and p.pendingFreeConvert == 3)
+	assert(m:tick(m.deadline) and p.pendingFreeConvert == 3 and not m.flashCaster)
+end
+-- An on-time request to draw is already a valid response. A choice or
+-- retry screen must not convert that response into a C038 timeout reward.
+for _, id in ipairs({ "A052", "A062", "A101", "A104" }) do
+	local m, p, q = fresh(C.comboById.C038.requiredIds)
+	grant(m, q, { id })
+	meld(m, p, 3)
+	local before = #q.hand
+	send(m, 2, { op = "draw" }, m.deadline - 0.001)
+	assert(m.active == 2 and (q.pendingDrawPick or q.retryActive), id)
+	assert(m:tick(m.deadline) and m.active == 1)
+	assert(#q.hand == before + 1 and not q.pendingDrawPick and not q.retryActive, id)
+	assert(p.pendingReturn == 2 and p.pendingFreeConvert == 0 and not m.flashCaster, id)
+end
+do
+	local m, p, q = fresh(C.comboById.C038.requiredIds)
+	meld(m, p, 3)
+	assert(m:command(2, { op = "play", board = {} }, m.deadline - 0.001))
+	assert(m:tick(m.deadline) and m.active == 1 and q.stats.timeouts == 1)
+	assert(p.pendingReturn == 3 and p.pendingFreeConvert == 1)
 end
 print("PASS 4 clock techniques, 2 collabs, cycle, normal-turn protection and round boundary")
 
@@ -207,26 +257,28 @@ do
 end
 print("PASS income, priced collab orders, shelf, cap swaps, refund, gold-independent damage and final settlement")
 
-local played, destroyed = {}, 0
-local voice = Voice.new(
-	{ A161 = 111, C051_attack = "rbxassetid://222", A162 = 0, A166_write = "bad" },
-	function(clip)
+local played, destroyed, finish = {}, 0, nil
+local voice = Voice.new({ A164 = 111, A160 = "rbxassetid://222", A170 = 0, A166_verdict = "bad" },
+	function(clip, done)
 		table.insert(played, clip)
-		return {
-			Destroy = function()
-				destroyed += 1
-			end,
-		}
-	end
-)
-assert(not voice:play("C051", "unlock", "A161", 0))
-assert(not voice:play("A162", "ward", "A162", 0))
-assert(voice:play("C051", "reverse", Cues.skill("C051", "reverse"), 0))
-assert(not voice:play("C051", "reverse", "A161", 1))
-assert(voice:play("C051", "attack", Cues.skill("C051", "attack"), 2))
-assert(played[1] == "rbxassetid://111" and played[2] == "rbxassetid://222" and destroyed == 1)
+		finish = done
+		return { Destroy = function() destroyed += 1 end }
+	end)
+assert(not voice:play("C051", "unlock") and not voice:play("A164", "attack"))
+assert(not voice:play("C059", "combo") and not voice:play("C056", "combo"))
+assert(voice:play("C051", "reverse") and voice:play("C051", "attack") and voice:play("C052", "attack"))
+assert(#played == 1 and played[1] == "rbxassetid://111")
+local stale = finish
+finish()
+assert(played[2] == played[1] and destroyed == 1)
+stale()
+assert(#played == 2 and destroyed == 1)
+finish()
+assert(played[3] == "rbxassetid://222" and destroyed == 2)
+voice:play("C054", "combo")
 voice:setEnabled(false)
-assert(not voice:play("A161", "reverse", nil, 3) and destroyed == 2)
+finish()
+assert(#played == 3 and not voice:play("C051", "attack") and destroyed == 3 and #voice.pending == 0)
 assert(Cues.skill("C053", "attack") == "A167" and Cues.skill("C053", "charge") == "A171")
 assert(
 	Cues.result({ mode = "attack", targets = { { amount = 0 }, { amount = 2 }, { amount = 1 } } })
@@ -329,36 +381,81 @@ do
 		A171 = 12,
 		A172 = 13,
 	}
-	local call
-	local v = Voice.new(ids, function(path)
-		call = path
+	local call, finishLine
+	local v = Voice.new(ids, function(path, done)
+		call, finishLine = path, done
 		return { Destroy = function() end }
 	end)
-	local now = 0
 	for _, row in ipairs({
-		{ "A160", "join", 1 },
-		{ "C052", "unlock", 2 },
-		{ "A161", "reverse", 3 },
-		{ "C051", "reverse", 4 },
-		{ "A162", "ward", 5 },
-		{ "A163", "attack", 6 },
-		{ "A164", "effect", 7 },
-		{ "C051", "unlock", 8 },
-		{ "A165", "theft", 9 },
-		{ "A166", "verdict", 10 },
-		{ "A167", "attack", 11 },
-		{ "A171", "joker", 12 },
-		{ "A172", "convert", 13 },
-		{ "C053", "attack", 11 },
-		{ "C053", "charge", 12 },
-		{ "C051", "attack", 6 },
-		{ "C052", "attack", 1 },
+		{ "C051", "reverse", 7 }, { "C051", "attack", 7 }, { "C052", "attack", 1 },
+		{ "C053", "charge", 11 }, { "C053", "attack", 11 }, { "C054", "action", 7 },
+		{ "C055", "action", 9 }, { "C056", "action", 10 }, { "C060", "action", 13 },
 	}) do
-		now += 7
-		assert(v:play(row[1], row[2], Cues.skill(row[1], row[2]), now))
+		assert(v:play(row[1], row[2]))
 		assert(call == "rbxassetid://" .. row[3])
+		finishLine()
 	end
-	assert(not v:play("A166", "write", "A166", now + 9))
-	assert(not v:play("C053", "unlock", "A171", now + 10))
+	for _, aug in ipairs(C.items) do assert(not v:play(aug.id, "attack")) end
+	local grades = {}
+	for _, recipe in ipairs(C.combos) do
+		assert(not v:play(recipe.id, "unlock") and not v:play(recipe.id, "acquire"))
+		local key = Voice.effect(recipe.id, recipe.tier)
+		if recipe.priority <= 50 then
+			assert(not v:play(recipe.id, "action"))
+			grades[recipe.tier] = grades[recipe.tier] or key
+			assert(grades[recipe.tier] == key)
+		else
+			assert(key ~= "goldSeal" and key ~= "prismSeal" and key ~= "transcendentSeal")
+		end
+	end
+	assert(#grades == 3 and grades[1] ~= grades[2] and grades[2] ~= grades[3] and grades[1] ~= grades[3])
+	assert(Voice.effect("C051", 3) == Voice.effect("C054", 2))
 end
-print("PASS 13 recordings and 4 shared collab modes")
+print("PASS 3 shared rarity cues, fixed anime lines on every cast, no standalone or unlock speech")
+
+-- Hold the tier constant to measure the extra roll independently from
+-- the rarity lottery and from naturally rolled recipe pieces.
+do
+	local m, p, q = fresh({ "A164", "A165" })
+	local config = table.clone(C)
+	config.odds = table.clone(C.odds)
+	for _, key in ipairs({ "draft2", "roundDraft", "shop" }) do config.odds[key] = {0, 100, 0, 0} end
+	m.C = config
+	p.gold, q.tempAugment = 5, "A164"
+	local function hints(pl, slots)
+		local seen, count = {}, 0
+		assert(#pl.offer == slots)
+		for _, offer in ipairs(pl.offer) do
+			assert(not seen[offer.id] and not pl.owned[offer.id])
+			assert(offer.tier == 2 or (pl == q and slots == 4 and offer == q.offer[4] and offer.tier == 1))
+			seen[offer.id] = true
+			if offer.collabHint then
+				assert(offer.id == "A173" or offer.id == "A174")
+				count += 1
+			end
+		end
+		return count
+	end
+	local n, early, later, bonus, recent = 4000, 0, 0, 0, 0
+	for i = 1, n do
+		Shop.startDraft2(m, i)
+		early += hints(p,3)
+		assert(hints(q,3) == 0, "borrowed cards cannot focus a draft")
+		Shop.startRoundDraft(m, i)
+		later += hints(p,3)
+		Shop.startShop(m,i)
+		local count = hints(p,4)
+		assert(count == 1 or count == 2)
+		bonus += count - 1
+		if p.offer[4].id == "A174" then recent += 1 end
+		assert(hints(q,4) == 0)
+	end
+	assert(math.abs(early / n - 0.3) < 0.035 and math.abs(later / n - 0.6) < 0.035)
+	assert(math.abs(bonus / n - 0.25) < 0.035 and math.abs(recent / n - 2/3) < 0.045)
+	-- Forced bonus: no promotion when the two compatible cards are gold.
+	config.collabHintSecond = 100
+	config.odds.draft2 = {0, 0, 100, 0}
+	Shop.startDraft2(m,0)
+	for _, offer in ipairs(p.offer) do assert(offer.tier == 3 and not offer.collabHint) end
+	print("PASS eligible-tier draws", n, "second", early, "round", later, "bonus", bonus, "recent", recent)
+end

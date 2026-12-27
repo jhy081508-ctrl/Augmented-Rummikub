@@ -97,7 +97,7 @@ local function send(player, err, candidate)
 		s.roomId = r.id
 		s.botCount = RoomBots.count(r)
 		s.soloBots = r.match ~= nil and seat > 0 and s.botCount == #r.seats - 1
-		s.hints = r.hints
+		s.hints = r.hints and not s.eclipsed
 		s.suggested = candidate
 		for i, v in ipairs(r.seats) do
 			local p = s.players[i] or {}
@@ -378,6 +378,7 @@ remote.OnServerEvent:Connect(function(player, action)
 	if op == "suggest" then
 		if
 			not r.hints
+			or match.players[seat].eclipsed
 			or match.phase ~= "turn"
 			or match.active ~= seat
 			or match.turnId ~= action.turnId

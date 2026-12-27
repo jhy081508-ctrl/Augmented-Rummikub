@@ -434,6 +434,8 @@ local glyphs = {
 	7, 24, 14, 35, 42, 33, 19, 8,
 	-- A159-A172, painted for the awakened collection
 	49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62,
+	-- A173-A179 • lens, twin blades, bookmark, breath, spring, opening, seal
+	39, 41, 35, 14, 24, 18, 8,
 }
 -- Each recipe gets its own central relic. Small ingredients orbit it in the finale.
 local recipeGlyphs = {
@@ -469,6 +471,13 @@ local recipeGlyphs = {
 	C051 = 63,
 	C052 = 64,
 	C053 = 65,
+	C054 = 54,
+	C055 = 55,
+	C056 = 56,
+	C057 = 58,
+	C058 = 59,
+	C059 = 60,
+	C060 = 62,
 }
 function Art.card(p, card, x, y, d)
 	local index = if not card

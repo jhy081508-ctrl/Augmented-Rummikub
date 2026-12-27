@@ -90,6 +90,86 @@ Audio.CONFIG = {
 	},
 }
 
+-- Free Creator Store effects by Pro Sound Effects. Each recipe uses
+-- exactly one profile. Source links and usage scope in docs/collab-sound.md.
+local collabSounds = {
+	goldSeal = {
+		{ id = "rbxassetid://9113704038", vol = 0.39, speed = 1.2, maxDur = 0.8 },
+		{ id = "rbxassetid://9116394545", vol = 0.23, speed = 1.22, maxDur = 0.86, delay = 0.43 },
+	},
+	prismSeal = {
+		{ id = "rbxassetid://9116395089", vol = 0.46, speed = 1.02, maxDur = 1.32, delay = 0.38 },
+		{ id = "rbxassetid://9125805579", vol = 0.18, speed = 1.33, maxDur = 0.76 },
+	},
+	transcendentSeal = {
+		{ id = "rbxassetid://9125404320", vol = 0.52, speed = 0.96, maxDur = 1.48, delay = 0.43 },
+		{ id = "rbxassetid://9116395089", vol = 0.34, speed = 0.82, maxDur = 1.56, delay = 0.48 },
+		{ id = "rbxassetid://9125805579", vol = 0.28, speed = 0.93, maxDur = 1.1 },
+	},
+	void = {
+		{ id = "rbxassetid://9114858583", vol = 0.32, speed = 0.82, maxDur = 1.32, delay = 0.39 },
+		{ id = "rbxassetid://9125805579", vol = 0.36, speed = 0.89, maxDur = 1.12 },
+	},
+	arise = {
+		{ id = "rbxassetid://9125404320", vol = 0.4, speed = 0.82, maxDur = 1.1, delay = 0.43 },
+		{ id = "rbxassetid://9120728815", vol = 0.33, speed = 0.82, maxDur = 0.76, delay = 0.08 },
+	},
+	beam = {
+		{ id = "rbxassetid://9125805579", vol = 0.38, speed = 1.12, maxDur = 0.89 },
+		{ id = "rbxassetid://9114428740", vol = 0.42, speed = 1.26, maxDur = 1.18, delay = 0.44 },
+	},
+	cleave = {
+		{ id = "rbxassetid://9120972321", vol = 0.4, speed = 0.95, maxDur = 0.55, delay = 0.06 },
+		{ id = "rbxassetid://9119072660", vol = 0.34, speed = 0.9, maxDur = 0.78, delay = 0.43 },
+	},
+	page = {
+		{ id = "rbxassetid://9117231552", vol = 0.33, speed = 1.15, maxDur = 0.84 },
+		{ id = "rbxassetid://9125724621", vol = 0.21, speed = 0.86, maxDur = 0.91, delay = 0.44 },
+	},
+	blaze = {
+		{ id = "rbxassetid://9114446852", vol = 0.5, speed = 0.96, maxDur = 0.84, delay = 0.25 },
+		{ id = "rbxassetid://9119072660", vol = 0.32, speed = 1.23, maxDur = 0.57, delay = 0.49 },
+	},
+	rebound = {
+		{ id = "rbxassetid://9118745348", vol = 0.35, speed = 1.32, maxDur = 0.8 },
+		{ id = "rbxassetid://9126229255", vol = 0.49, speed = 0.86, maxDur = 1.05, delay = 0.54 },
+	},
+	strike = {
+		{ id = "rbxassetid://9117969687", vol = 0.56, speed = 0.91, maxDur = 0.63, delay = 0.56 },
+		{ id = "rbxassetid://9125404320", vol = 0.5, speed = 0.86, maxDur = 1.24, delay = 0.6 },
+	},
+	clones = {
+		{ id = "rbxassetid://9126229255", vol = 0.43, speed = 1.31, maxDur = 0.71, delay = 0.34 },
+		{ id = "rbxassetid://9120972321", vol = 0.4, speed = 0.95, maxDur = 0.53, delay = 0.51 },
+	},
+}
+for key, layers in pairs(collabSounds) do Audio.CONFIG.sfx[key] = layers end
+
+-- Warm the small shared set in the background. Do not fetch unused recordings
+-- or start playback. Neither asset approval nor a slow device can delay a turn.
+local warmed = false
+function Audio.prime(clips)
+	if warmed then return end
+	warmed = true
+	task.spawn(function()
+		local seen, sounds = {}, {}
+		local function add(id)
+			if seen[id] then return end
+			seen[id] = true
+			local s = Instance.new("Sound")
+			s.SoundId = id
+			s.Volume = 0
+			table.insert(sounds, s)
+		end
+		for _, id in pairs(clips) do add(id) end
+		for _, layers in pairs(collabSounds) do
+			for _, layer in ipairs(layers) do add(layer.id) end
+		end
+		pcall(function() game:GetService("ContentProvider"):PreloadAsync(sounds) end)
+		for _, s in ipairs(sounds) do s:Destroy() end
+	end)
+end
+
 local TIER_SPEEDS = { 1.05, 1.15, 1.28, 1.42 }
 
 local bgmFolder
@@ -190,7 +270,12 @@ function Audio.setVoiceActive(active)
 end
 
 local skillSounds = {attack=true,block=true,reflect=true,joker=true,convert=true,extra=true,combo=true,transcendent=true,reroll=true}
-function Audio.play(name, tierOrPitch, mixGain)
+local sfxGeneration = 0
+function Audio.cancelCues()
+	sfxGeneration += 1
+end
+
+function Audio.play(name, tierOrPitch, mixGain, immediate)
 	if not sfxEnabled then
 		return
 	end
@@ -201,11 +286,14 @@ function Audio.play(name, tierOrPitch, mixGain)
 	if not layers or not sfxFolder then
 		return
 	end
+	local generation = sfxGeneration
 	for _, spec in ipairs(layers) do
-		pcall(function()
+		local function playLayer()
+			if not sfxEnabled or generation ~= sfxGeneration then return end
 			local snd = Instance.new("Sound")
 			snd.SoundId = spec.id
-			local gain = mixGain or (if voiceActive and skillSounds[name] then 0.14 else 1)
+			local gain = mixGain or 1
+			if voiceActive and (skillSounds[name] or collabSounds[name]) then gain = math.min(gain, 0.32) end
 			snd.Volume = spec.vol * Audio.CONFIG.sfxVolumeScale * gain
 			local speed = spec.speed or 1.0
 			if spec.tierScale and type(tierOrPitch) == "number" then
@@ -232,7 +320,12 @@ function Audio.play(name, tierOrPitch, mixGain)
 					snd:Destroy()
 				end
 			end)
-		end)
+		end
+		if spec.delay and not immediate then
+			task.delay(spec.delay, function() pcall(playLayer) end)
+		else
+			pcall(playLayer)
+		end
 	end
 end
 
@@ -243,6 +336,12 @@ end
 
 function Audio.setSfxEnabled(enabled)
 	sfxEnabled = enabled == true
+	if not sfxEnabled then Audio.cancelCues() end
+	if not sfxEnabled and sfxFolder then
+		for _, s in ipairs(sfxFolder:GetChildren()) do
+			if s:IsA("Sound") then s:Stop() end
+		end
+	end
 end
 
 function Audio.isBgmEnabled()

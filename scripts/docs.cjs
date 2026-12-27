@@ -67,13 +67,19 @@ async function activation() {
   await grid("activation-results", ["act-quiet_pc", "hit-A163_pc", "act-zero_pc", "act-unlock_pc"], 2, 816);
   await grid("activation-studio", ["act-sandbox_pc"], 1, 1280);
 }
-async function roomsAndShop() {
+async function collabs() {
   await grid("time-skills", ["fx-companion-075_iphone-landscape"], 1, 1100);
+  const names = ["eclipse", "singularity", "fx-C057-075", "fx-C060-075"];
+  await grid("collabs-42", names.map((name) => name + "_iphone-landscape"), 2, 760);
+}
+async function roomsAndShop() {
+  await collabs();
   await grid("room-bots", ["roomBots_iphone-landscape"], 1, 1100);
   await grid("orders", ["orders_iphone-landscape"], 1, 1100);
   await grid("shop", ["shop_pc"], 1, 1280);
 }
 async function main() {
+  if (process.argv.includes("--collabs")) return collabs();
   if (process.argv.includes("--shop")) return roomsAndShop();
   await activation();
   if (process.argv.includes("--activation")) return;

@@ -4,7 +4,7 @@ local Events = {}
 
 local function playedTiles(prev, s, tiles)
 	local placed, old = {}, {}
-	if not prev or prev.session ~= s.session or prev.round ~= s.round then return placed end
+	if not prev or prev.session ~= s.session or prev.round ~= s.round or prev.eclipsed or s.eclipsed then return placed end
 	for _, g in ipairs(prev.board or {}) do
 		for _, id in ipairs(g.ids) do old[id] = true end
 	end

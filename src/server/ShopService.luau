@@ -106,9 +106,10 @@ function ShopService.grantAugment(m, p, augId, replaceId)
 	return true
 end
 
--- A missing piece of one of the player's collabs, taken from the recipes closest to completion.
+-- Search permanent builds only. Among equally close recipes, the one
+-- whose component was acquired most recently gets a second ticket.
 local function collabCandidate(m, p, used, minTier, maxTier)
-	local best, fewest = {}, math.huge
+	local best, fewest, newest = {}, math.huge, 0
 	for _, combo in ipairs(m.C.combos) do
 		local missing = {}
 		for _, id in ipairs(combo.requiredIds) do
@@ -117,16 +118,27 @@ local function collabCandidate(m, p, used, minTier, maxTier)
 			end
 		end
 		if #missing > 0 and #missing < #combo.requiredIds and #missing <= fewest then
+			local recent = 0
+			for _, part in ipairs(combo.requiredIds) do
+				recent = math.max(recent, table.find(p.build, part) or 0)
+			end
 			for _, id in ipairs(missing) do
 				local def = m.C.byId[id]
 				if not used[id] and def.tier >= (minTier or 1) and def.tier <= (maxTier or 4) then
-					if #missing < fewest then best, fewest = {}, #missing end
-					table.insert(best, id)
+					if #missing < fewest then best, fewest, newest = {}, #missing, 0 end
+					newest = math.max(newest, recent)
+					table.insert(best, { id = id, recent = recent })
 				end
 			end
 		end
 	end
-	return if #best > 0 then best[MatchState.rand(m, #best)] else nil
+	if #best == 0 then return nil end
+	local pool = {}
+	for _, pick in ipairs(best) do
+		table.insert(pool, pick.id)
+		if pick.recent == newest then table.insert(pool, pick.id) end
+	end
+	return pool[MatchState.rand(m, #pool)]
 end
 
 -- A free hint can only replace a card of the rolled tier. Earning gold
@@ -135,7 +147,8 @@ local function rollDraft(m, p, tier)
 	p.ready = false
 	p.offer = {}
 	local used = {}
-	if m.phase == "round_draft" and MatchState.rand(m, 100) <= m.C.collabHintDraft then
+	local chance = if m.phase == "draft2" then m.C.collabHintSecond else m.C.collabHintDraft
+	if MatchState.rand(m, 100) <= chance then
 		local id = collabCandidate(m, p, used, tier, tier)
 		if id then
 			used[id] = true
@@ -402,6 +415,13 @@ local function rollShopSlots(m, p, preserveLocked)
 		reserve(pickUnownedTier(m, p, 4, used, false), false)
 	end
 
+	-- Keep at least one unrestricted roll after pins and guarantees.
+	-- This extra draw cannot promote the rolled tier or change its price.
+	local open = 0
+	for index = 1, slotCount do
+		if not slots[index] then open += 1 end
+	end
+	local bonus = open >= 2 and cid ~= nil and MatchState.rand(m, 100) <= C.collabHintShop
 	for slot = 1, slotCount do
 		if not slots[slot] then
 			local tier
@@ -411,10 +431,13 @@ local function rollShopSlots(m, p, preserveLocked)
 			else
 				tier = rollTier(m, odds)
 			end
-			local id = pickUnownedTier(m, p, tier, used, true)
+			local hint = if bonus and open >= 2 then collabCandidate(m, p, used, tier, tier) else nil
+			if hint then bonus = false end
+			open -= 1
+			local id = hint or pickUnownedTier(m, p, tier, used, true)
 			if id then
 				used[id] = true
-				slots[slot] = { id = id, tier = C.byId[id].tier }
+				slots[slot] = { id = id, tier = C.byId[id].tier, collabHint = hint ~= nil }
 			else
 				slots[slot] = false
 			end

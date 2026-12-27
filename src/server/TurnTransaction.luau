@@ -119,6 +119,7 @@ TurnTransaction.startRound = startRound
 
 local function advanceTurn(m:MatchState.RoundState, now)
 	local p = m.players[m.active]
+	p.eclipsed = false
 	-- Promote earned conversion rights right away so the player can use them off-turn too.
 	if p.nextTurnFreeConvert > 0 then
 		p.pendingFreeConvert += p.nextTurnFreeConvert
@@ -357,6 +358,11 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 		return nil
 	end
 
+	-- The network request can arrive after the deadline but before the next server tick.
+	if seat == m.active and now >= m.deadline then
+		return "턴 시간이 초과됐어요."
+	end
+
 	-- Allow ANY seat to complete their pending tile discovery pick (on-turn or off-turn!).
 	if op == "pickDraw" then
 		if not p.pendingDrawPick then
@@ -408,6 +414,9 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 		finishZeroPlaceTurn(m, seat, true, now)
 		return nil
 	elseif op == "draw" then
+		-- This seat responded before the deadline. Optional discovery and retry
+		-- prompts can still expire, but the caster cannot collect a C038 bonus.
+		m.flashCaster = nil
 		if p.retryActive then
 			p.retryActive = false
 			finishZeroPlaceTurn(m, seat, true, now)
@@ -416,15 +425,23 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 		doDraw(m, seat, now)
 		return nil
 	elseif op == "play" then
-		if now >= m.deadline then
-			return "턴 시간이 초과됐어요."
-		end
 		local handSet = {}
 		for _, id in ipairs(p.hand) do
 			handSet[id] = true
 		end
 		local specialRem = MatchState.specialRemaining(m, p)
-		local res, err = m.Rules.validate(m.board, p.turnH0, handSet, m.tiles, action.board, p.owned, p.combos, specialRem, seat)
+		local proposal = action.board
+		if p.eclipsed then
+			-- The player sees a blank surface. Append only their new melds to the
+			-- authoritative board. The normal validator rejects duplicate/foreign tiles.
+			if type(proposal) ~= "table" or #proposal > #p.hand then
+				return "암흑 속에서는 손패만으로 새 조합을 만드세요."
+			end
+			local merged = m.Rules.copyBoard(m.board)
+			for _, group in ipairs(proposal) do table.insert(merged, group) end
+			proposal = merged
+		end
+		local res, err = m.Rules.validate(m.board, p.turnH0, handSet, m.tiles, proposal, p.owned, p.combos, specialRem, seat)
 		if not res then
 			return err
 		end
@@ -554,6 +571,7 @@ function TurnTransaction.tick(m:MatchState.RoundState, now)
 		if now >= m.deadline then
 			m.stats.turnTimeouts += 1
 			p.stats.timeouts += 1
+			TimeControl.timeout(m)
 			if p.pendingDrawPick then
 				local chosen, meta = EffectQueue.resolveTilePick(m, p, 1)
 				if chosen and meta and meta.endTurn then
