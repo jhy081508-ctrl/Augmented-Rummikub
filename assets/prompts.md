@@ -1,6 +1,6 @@
 # Midnight artwork
 
-Every source PNG is preserved in `original/`. Seven sheets were generated with the built-in image tool and their prompts follow. The other six are painted by [scripts/art](../scripts/art).
+Every source PNG is preserved in `original/`. Seven sheets were generated with the built-in image tool and their prompts follow. The other seven are painted by [scripts/art](../scripts/art).
 
 ## Painted by code
 
@@ -10,7 +10,8 @@ Every source PNG is preserved in `original/`. Seven sheets were generated with t
 | --- | --- | --- |
 | chrome.png | buttons, panels, seat plates, card frames for the four grades, medals, badges, tags, timer, numerals of the pieces | chrome.cjs |
 | stage.png | slashes, bolts, flames, smoke, the title card band, the trophy | stage.cjs |
-| letters.png | engraved Korean letters for calls and praise | stage.cjs |
+| letters.png | engraved Korean letters for headings and counters | stage.cjs |
+| activation.png | original layered sprites for eight effects, including lancers, spatial rifts, charged flames, ink strokes and the brass nameplate | activation.cjs |
 | wordmark.png | RUMMY CHAOS logo | chrome.cjs |
 | legends.png | 17 relics for A159-A172 and C051-C053, icons for music, sound and help | legends.cjs |
 | lounge.png | rooftop.png out of focus under a dim lamplight grade | build.cjs |

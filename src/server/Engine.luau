@@ -235,7 +235,7 @@ return function(C, Rules)
 			results = table.clone(self.results),
 			winner = self.winner,
 			history = table.clone(self.history),
-			events = table.clone(self.events),
+			events = MatchState.eventsFor(self, seat, visibleMap),
 			eventSeq = self.eventSeq,
 		}
 	end

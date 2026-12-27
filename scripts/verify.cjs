@@ -20,7 +20,7 @@ for (const [, type, body] of model.matchAll(
   }
 }
 const total = scripts.size;
-for (const folder of ["shared", "server", "client"]) {
+for (const folder of ["shared", "server", "client", "client/Activation"]) {
   for (const file of fs.readdirSync("src/" + folder).filter((f) => f.endsWith(".luau"))) {
     const name = file === "Game.client.luau" ? "ChaosUI" : file.split(".")[0];
     const code = read("src/" + folder + "/" + file);
@@ -58,5 +58,5 @@ for (const key of Array.from(values.keys()).filter((key) => !key.includes("_")))
   pixels += w * h;
 }
 assert.equal(values.size, 0, "orphaned atlas fragments");
-assert.equal(sheets, 13);
+assert.equal(sheets, 14);
 console.log("PASS Rojo", total, "scripts", sheets, "atlases", parts, "values", pixels, "pixels");

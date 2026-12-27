@@ -9,6 +9,10 @@ function fixture(content, dump = false) {
   const workspace = fs.mkdtempSync(path.join(temp, "midnight-test-"));
   try {
     fs.cpSync("src", path.join(workspace, "src"), { recursive: true });
+    if (content.includes('requireFile("./tests/activation")')) {
+      fs.mkdirSync(path.join(workspace, "tests"));
+      fs.copyFileSync("tests/activation.luau", path.join(workspace,"tests/activation.luau"));
+    }
     fs.writeFileSync(path.join(workspace, "fixture.luau"), content);
     let exe = process.argv.slice(2).find((arg) => !arg.startsWith("--")) || process.env.LUAU || "luau";
     if (fs.existsSync(exe)) exe = path.resolve(exe);

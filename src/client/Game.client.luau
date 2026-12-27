@@ -169,7 +169,22 @@ local function send(op, args)
 	remote:FireServer(payload)
 end
 
+local activation = require(script:WaitForChild("Activation"):WaitForChild("Controller")).new(
+	vfxLayer, K, Art, Audio, C, function()
+		return {
+			w = W, h = H, felt = tableRect, seats = scoreRects, chips = chipRefs,
+			players = s.players, me = s.seat, tiles = tiles, empty = #draft == 0,
+		}
+	end
+)
+activation.low = touch
+activation.occupied = Vfx.occupied
+if RunService:IsStudio() then
+	activation.preview = require(script:WaitForChild("Activation"):WaitForChild("Preview")).new(root, K, Art, Audio, C)
+end
+
 local lounge = Lounge.new(send, function(which) show(which) end, function(item)
+	if activation:recipe(item.id, s.seat) then return end
 	Vfx.finale(vfxLayer,W,H,{source=item.id,kind="collab_unlock",isCollab=true,tier=item.tier+1},item,"연습실 미리보기",reduceMotion,C)
 end)
 
@@ -929,9 +944,10 @@ local function dispatchEvent(ev, headline)
 
 	if ev.kind == "match_win" or ev.kind == "round_win" then
 		Audio.play("victory")
-		if ev.seat == s.seat or ev.kind == "match_win" then
-			Vfx.confetti(vfxLayer, W, H, if ev.kind == "match_win" then 64 else 40, reduceMotion)
-		end
+		-- The result screen already has the cup and standings. A round
+		-- only needs the winner and points, never a second full-screen cut.
+		if ev.kind == "round_win" then Vfx.roundResult(vfxLayer, W, who, ev.text) end
+		return
 	elseif headline or ev.jackpot then
 		Audio.play("combo")
 	elseif (ev.tier or 0) >= 4 and isAugment and not ev.isCollab then
@@ -994,74 +1010,69 @@ end
 -- A multi-target attack can emit several events in one snapshot. Reserve a single
 -- headline for the strongest recipe, then play damage and defense per seat.
 local shownRecipes = {}
--- Returns whether a full-screen show was staged, so that nothing else shouts over it,
--- and the line under the name plates that are about to appear.
-local function processEvents(newEvents)
-	if not newEvents then
-		return false, 0
-	end
+local function processEvents(newEvents, previous)
 	local batch = {}
-	for _, ev in ipairs(newEvents) do
+	for _, ev in ipairs(newEvents or {}) do
 		if ev.seq and ev.seq > lastEventSeq then
 			lastEventSeq = ev.seq
 			table.insert(batch, ev)
 		end
 	end
+	batch = activation:consume(batch, previous, s, tiles, recentTriggered)
 	local session = s.session
-	local best, bestKey, weight, stack = nil, nil, -1, 0
-	for _, ev in ipairs(batch) do
-		if not ev.isCollab or ev.kind == "trigger" then
-			continue
+	if #batch == 0 then return end
+	activation:after(function()
+		if not s or s.session ~= session then return end
+		local best, bestKey, weight, stack = nil, nil, -1, 0
+		for _, ev in ipairs(batch) do
+			if not ev.isCollab or ev.kind == "trigger" then
+				continue
+			end
+			local actor = if ev.kind == "attack" then ev.from or ev.seat else ev.seat
+			local key = ev.source .. "_" .. tostring(actor)
+			local unlock = ev.kind == "collab_unlock"
+			local burst = ev.kind == "combo"
+			if not unlock and not burst and shownRecipes[key] == s.round then
+				continue
+			end
+			local value = (ev.tier or 1) * 10 + (if unlock then 9 elseif burst then 7 else 1)
+			if value > weight then
+				best, bestKey, weight = ev, key, value
+			end
 		end
-		local actor = if ev.kind == "attack" then ev.from or ev.seat else ev.seat
-		local key = ev.source .. "_" .. tostring(actor)
-		local unlock = ev.kind == "collab_unlock"
-		local burst = ev.kind == "combo"
-		if not unlock and not burst and shownRecipes[key] == s.round then
-			continue
+		if best then
+			if best.kind ~= "collab_unlock" then
+				shownRecipes[bestKey] = s.round
+			end
+			dispatchEvent(best, true)
 		end
-		local value = (ev.tier or 1) * 10 + (if unlock then 9 elseif burst then 7 else 1)
-		if value > weight then
-			best, bestKey, weight = ev, key, value
+		for _, ev in ipairs(batch) do
+			if ev.kind == "trigger" or ev == best then
+				continue
+			end
+			if
+				best
+				and ev.kind ~= "attack"
+				and ev.kind ~= "reflect"
+				and ev.kind ~= "block"
+				and ev.kind ~= "match_win"
+				and ev.kind ~= "round_win"
+			then
+				continue
+			end
+			local delay = if best
+				then (if ev.kind == "round_win" or ev.kind == "match_win" then 2.15 else 0.47)
+				else math.min(1.4, stack * 0.16)
+			if stack < 6 or ev.kind == "round_win" or ev.kind == "match_win" then
+				task.delay(delay, function()
+					if s and s.session == session then
+						dispatchEvent(ev)
+					end
+				end)
+				stack += 1
+			end
 		end
-	end
-	local staged, plates = best ~= nil, 0
-	if best then
-		if best.kind ~= "collab_unlock" then
-			shownRecipes[bestKey] = s.round
-		end
-		dispatchEvent(best, true)
-	end
-	for _, ev in ipairs(batch) do
-		if ev.kind == "trigger" or ev == best then
-			continue
-		end
-		if not ev.isCollab then
-			if Vfx.isShow(ev) then staged = true elseif ev.source then plates += 1 end
-		end
-		if
-			best
-			and ev.kind ~= "attack"
-			and ev.kind ~= "reflect"
-			and ev.kind ~= "block"
-			and ev.kind ~= "match_win"
-			and ev.kind ~= "round_win"
-		then
-			continue
-		end
-		local delay = if best
-			then (if ev.kind == "round_win" or ev.kind == "match_win" then 2.15 else 0.47)
-			else math.min(1.4, stack * 0.16)
-		if stack < 6 or ev.kind == "round_win" or ev.kind == "match_win" then
-			task.delay(delay, function()
-				if s and s.session == session then
-					dispatchEvent(ev)
-				end
-			end)
-			stack += 1
-		end
-	end
-	return staged, Vfx.underPlates(plates, tableRect)
+	end)
 end
 
 -- Shade the whole glass, also the strips beside the notch and the home bar.
@@ -1554,7 +1565,6 @@ local function drawRail(parent, x, y, w, h)
 end
 
 -- Finished groups that already had their little celebration.
-local melds = {}
 
 local function drawFelt(parent, x, y, w, h, check, selection)
 	local active = myTurn()
@@ -1645,7 +1655,6 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 		blank.Name="Place on felt"
 	end
 	if #draft == 0 then
-		melds = {}
 		local message=if not me then "첫 조합을 기다리고 있어요" elseif touch and selection>0 then "여기를 톡 누르면 새 묶음이 돼요" elseif touch then "손패를 끌어다 여기에 놓으세요" elseif active then "손패를 여기로 끌어 놓으세요" else "내 손패를 끌어와 미리 구상해 보세요"
 		-- Show the two legal shapes with real tiles. A picture beats the rule text.
 		local demo = me ~= nil and h >= 230
@@ -1668,18 +1677,9 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 		end
 		return
 	end
-	local fresh = {}
 	for i, g in ipairs(draft) do
 		local pos = pack[i]
 		local state = check.states[i]
-		if state == "new" then
-			local key = table.concat(g.ids, "-")
-			fresh[key] = true
-			if not melds[key] then
-				Audio.play("meld")
-				Vfx.seal(vfxLayer, x + 12 + (4 + pos.x) * zoom, y + 52 + (8 + pos.y) * zoom, pos.w * zoom, pos.h * zoom, c.accent, reduceMotion)
-			end
-		end
 		local staging = (state == "error" and #g.ids <= 2)
 		local invalidBig = (state == "error" and #g.ids >= 3)
 		local tint = if invalidBig then c.danger elseif staging then hex("E6B974") elseif g.ruleId then c.purple elseif state == "new" then c.accent else c.white
@@ -1729,6 +1729,7 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 			if placement and (placement=="insert" or j>1) then
 				box(group,gripWidth+1+(j-1)*pos.step,6,5,pos.h-12,c.accent,2).ZIndex=7
 			end
+			activation.pieces[id] = tileBtn
 			tileFrames[j] = { id = id, frame = tileBtn }
 		end
 		table.insert(groupRects, { idx = i, frame = group, tileFrames = tileFrames })
@@ -1762,7 +1763,6 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 			text(group, sx, 0, 36, pos.h, #g.ids .. "장", 12, c.dim, "center")
 		end
 	end
-	melds = fresh
 end
 
 local startCast
@@ -1846,6 +1846,7 @@ local function rack(parent, x, y, w, h, check, selection)
 			if canPlan() then function() end else nil,
 			selected[id], false, false
 		)
+		activation.pieces[id] = tileBtn
 		if canPlan() then
 			attachTileGestures(tileBtn, id, 0)
 		end
@@ -1942,6 +1943,7 @@ local function redrawPhone(top, w, check, selection, canReturn)
 end
 
 redrawBoard = function()
+	activation.pieces = {}
 	cancelDrag()
 	feltBox, rackBox, groupRects = nil, nil, {}
 	if turnBody then turnBody:Destroy() end
@@ -2824,7 +2826,7 @@ show = function(which)
 		mobileMenu = "메뉴",
 		closet = "꾸미기",
 		settings = "환경 설정",
-		lab = "관리자 연습실",
+		lab = if activation.preview then "연습실" else "관리자 연습실",
 		emotes = "감정 표현",
 		help = "플레이 방법",
 		combos = "콜라보 도감  " .. #C.combos .. "종",
@@ -2857,6 +2859,9 @@ show = function(which)
 		lounge.closet(v,w,h,s)
 	elseif which == "lab" then
 		lounge.lab(v,w,h,s)
+		if activation.preview then
+			btn(v, 109, 14, 73, 39, "VFX", "secondary", function() activation.preview:toggle(W, H) end, 15)
+		end
 	elseif which == "emotes" then
 		lounge.emotes(v,w,h,s)
 	elseif which == "settings" then
@@ -2950,14 +2955,16 @@ render = function()
 	K.wear = (s.profile and s.profile.wear) or {}
 	K.players = s.players
 	K.reduced = reduceMotion
+	activation:setReduced(reduceMotion)
 	scoreRects, chipRefs = {}, {}
-	if s.phase~="turn" then tableRect=nil end
+	if s.phase~="turn" then tableRect=nil activation.pieces = {} end
 	scenery()
 	header()
 	if s.phase == "lobby" then
 		lobby()
 	elseif s.phase == "turn" then
 		local afterScores = scores()
+		activation:badges(page, s.players, scoreRects)
 		layout.tableTop = augmentStrip(afterScores)
 		redrawBoard()
 		drawPickOverlay()
@@ -2983,6 +2990,7 @@ local function measure()
 		layout = nextLayout
 		W, H, P, port, compact = layout.w, layout.h, layout.pad, layout.portrait, layout.compact
 		root.Size = UDim2.fromOffset(W, H)
+		if activation.preview then activation.preview:resize(W, H, layout.corner, layout.row) end
 		positions = {hand = if next(recent) then math.huge else 0}
 		render()
 	end
@@ -2996,14 +3004,18 @@ if probe then
 end
 
 remote.OnClientEvent:Connect(function(update)
+	local previous = s
 	local prevPhase = s and s.phase
 	if not s or s.session~=update.session then
 		lastEventSeq=0
+		activation:reset()
 		vfxLayer:ClearAllChildren()
 		recentTriggered={}
 		shownRecipes={}
 		scoreRects={}
 		chipRefs={}
+	elseif s.round ~= update.round then
+		activation:reset()
 	end
 	local prevRound = s and s.round
 	local prevTurnId = s and s.turnId
@@ -3099,38 +3111,11 @@ remote.OnClientEvent:Connect(function(update)
 
 	eatArmed = false
 	render()
-	local staged, below = processEvents(s.events)
-
-	-- Celebrate what the player just laid down: hand tiles that are now on the table.
-	local laid = 0
-	if prevTurn and boardChanged and not newStage then
-		local onTable = {}
-		for _, g in ipairs(s.board or {}) do
-			for _, id in ipairs(g.ids) do onTable[id] = true end
-		end
-		for _, id in ipairs(previousHand or {}) do
-			if onTable[id] then laid += 1 end
-		end
-	end
-	if laid > 0 and not staged then
-		local word = if laid >= 9 then "전설의 한 수" elseif laid >= 7 then "놀라운 수" elseif laid >= 5 then "대단한 수" elseif laid >= 3 then "멋진 수" else "좋은 수"
-		Vfx.shout(vfxLayer, W, H, word, "한 번에 " .. laid .. "장", if laid >= 5 then c.accent else c.emerald, reduceMotion, below)
-		if laid >= 5 then Vfx.confetti(vfxLayer, W, H, math.min(44, laid * 5), reduceMotion) end
-	end
+	processEvents(s.events, previous)
 
 	local nowMyTurn = myTurn()
 	if nowMyTurn and (not prevTurn or actionDone) and not wasMyTurn then
 		Audio.play("turnStart")
-		if laid == 0 then
-			-- Let a running cut-in leave the stage first.
-			local session, callout = s.session, if s.isExtraTurn then "한 번 더" else "내 차례"
-			local function call()
-				if s and s.session == session and myTurn() then
-					Vfx.shout(vfxLayer, W, H, callout, nil, c.accent, reduceMotion, below)
-				end
-			end
-			if staged then task.delay(2.3, call) else call() end
-		end
 	end
 	wasMyTurn = nowMyTurn
 end)
@@ -3148,6 +3133,13 @@ end)
 Input.InputBegan:Connect(function(input, processed)
 	if processed or not s or Input:GetFocusedTextBox() then return end
 	local key = input.KeyCode
+	if activation.preview then
+		if key == Enum.KeyCode.F8 or (activation.preview.open and key == Enum.KeyCode.Escape) then
+			activation.preview:toggle(W, H)
+			return
+		end
+		if activation.preview.open then return end
+	end
 	if key==Enum.KeyCode.E and not modal and not s.pendingDrawPick then show("emotes")
 	elseif key == Enum.KeyCode.Escape then
 		if modal then Audio.play("click"); show(nil)
@@ -3165,5 +3157,9 @@ Input.InputBegan:Connect(function(input, processed)
 	end
 end)
 
-RunService.Heartbeat:Connect(clock)
+RunService.Heartbeat:Connect(function(dt)
+	clock()
+	activation:step(dt)
+	if activation.preview and activation.preview.open then activation.preview:step(dt) end
+end)
 remote:FireServer({ op = "hello" })

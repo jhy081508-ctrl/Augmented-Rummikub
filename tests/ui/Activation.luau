@@ -1,0 +1,357 @@
+-- Concatenated inside the same LocalScript fixture as Scenes.luau.
+local preload = coroutine.create(Art.preload)
+repeat assert(coroutine.resume(preload)) until coroutine.status(preload) == "dead"
+assert(Art.activationReady() ~= texturesDisabled)
+local cases = requireFile("./tests/activation")()
+local viewportName = device[1]
+local timings, peaks, samples = {}, {}, {}
+local seq, frame = 20, 0
+local replay = {
+	{ "C052", 1, "C052", "attack", 0.54 },
+	{ "C051", 0, "C051", "attack", 0.46 },
+	{ "C053", 1, "C053", "charge", 0.56 },
+	{ "release", 2, "C053", "attack", 0.70 },
+	{ "A161", 2, "A161", "reverse", 0.61 },
+	{ "A162", 2, "A162", "ward", 0.51 },
+	{ "A163", 1, "A163", "attack", 0.24 },
+	{ "A160", 2, "A160", "join", 0.47 },
+	{ "A166", 1, "A166", "write", 0.37 },
+	{ "verdict", 0, "A166", "verdict", 0.74 },
+	{ "reverseAll", 3, "C051", "reverse", 0.70 },
+	{ "sortie", 1, "A160", "attack", 0.52 },
+	{ "unlock", 1, "C052", "unlock", 0.70 },
+	{ "cap", 1, "A163", "attack", 0.75 },
+	{ "blocked", 2, "A161", "reverse", 0.68 },
+	{ "zero", 2, "A162", "ward", 0.69 },
+}
+
+-- Roblox would populate these properties during layout. Include nested
+-- UIScale on the packed board as well as the safe area's scale and origin.
+local function layoutTree(n, x, y, w, h, scaleFactor)
+	n.AbsolutePosition = Vector2.new(x, y)
+	n.AbsoluteSize = Vector2.new(w * scaleFactor, h * scaleFactor)
+	for _, child in ipairs(n:GetChildren()) do
+		if not child:IsA("GuiObject") or not child.Visible then continue end
+		local pos, size = child.Position, child.Size
+		local cw = w * size.X.Scale + size.X.Offset
+		local ch = h * size.Y.Scale + size.Y.Offset
+		local zoom = child:FindFirstChildOfClass("UIScale")
+		local nextScale = if zoom then zoom.Scale * scaleFactor else scaleFactor
+		local anchor = child.AnchorPoint or Vector2.zero
+		layoutTree(child, x + scaleFactor * (pos.X.Offset + w * pos.X.Scale) - anchor.X * cw * nextScale,
+			y + scaleFactor * (pos.Y.Offset + h * pos.Y.Scale) - anchor.Y * ch * nextScale, cw, ch, nextScale)
+	end
+end
+
+local function apply(case, viewer)
+	seq += 1
+	events, tracks, motionTime, recording = {}, {}, 0, false
+	update(case.before[viewer], seq)
+	advance(4)
+	events = {}
+	update(case.after[viewer], seq)
+	advance(4)
+	layoutTree(root, safe.l, safe.t, W, H, scale.Scale)
+end
+
+local function checkScene(scene)
+	local job = scene.job
+	local pool = activation.pool
+	assert(pool.root.Visible and not pool.root.Active)
+	for _, obj in ipairs(pool.root:GetChildren()) do
+		assert(not obj.Active and obj.ClassName ~= "TextButton" and obj.ClassName ~= "ImageButton")
+		if not obj.Visible then continue end
+		assert(obj.Size.X.Offset >= 0 and obj.Size.Y.Offset >= 0)
+		assert(obj.Position.X.Offset == obj.Position.X.Offset and obj.Position.Y.Offset == obj.Position.Y.Offset)
+		if obj.ClassName == "TextLabel" then
+			assert(obj.Position.X.Offset >= -1 and obj.Position.X.Offset + obj.Size.X.Offset <= W + 1)
+			assert(obj.Position.Y.Offset >= -1 and obj.Position.Y.Offset + obj.Size.Y.Offset <= H + 1)
+		elseif obj.Name == "activation_0" then
+			local o, size = obj.ImageRectOffset, obj.ImageRectSize
+			assert(o.X >= 0 and o.Y >= 0 and o.X + size.X <= 1024 and o.Y + size.Y <= 1024)
+		end
+	end
+	for _, target in ipairs(job.targets) do
+		local r = scoreRects[target.seat]
+		assert(r and target.x >= r.x and target.x <= r.x + r.w)
+		assert(target.y >= r.y and target.y <= r.y + r.h)
+	end
+end
+
+local function checkCase(spec, index)
+	local key, viewer, id, mode, still = table.unpack(spec)
+	local case = cases[key]
+	apply(case, viewer)
+	assert(activation:busy(), key)
+	local calls = #requests
+	local last = activation.queue.serial
+	local current = activation.queue.pending[1]
+	assert(current, key)
+	if current.id ~= id or current.mode ~= mode then
+		error(key .. " got " .. current.id .. "/" .. current.mode)
+	end
+	-- An idempotent snapshot should not queue more work.
+	update(case.after[viewer], seq)
+	assert(activation.queue.serial == last)
+	layoutTree(root, safe.l, safe.t, W, H, scale.Scale)
+	if key == "verdict" then assert(last == 1 and current.number == 5 and current.targets[1].amount == 4) end
+	if key == "C051" or key == "C052" or key == "reverseAll" then assert(#current.targets == 3 and last == 1) end
+	if key == "A163" or key == "C051" then assert(#current.origins == 4) end
+	if key == "A161" then assert(last == 1 and #current.targets[1].tiles == 4) end
+	if key == "cap" then assert(current.targets[1].amount == 0) end
+	if key == "blocked" then assert(current.credits == 1 and current.targets[1].count == 0) end
+	if key == "unlock" then assert(last == 2 and activation.queue.pending[2].mode == "acquire") end
+	if key == "release" or key == "C053" then
+		local charged = 0
+		for _, obj in ipairs(page:GetChildren()) do
+			if obj.Name == "C053Charged" then charged += 1 end
+		end
+		assert(charged == (if key == "C053" then 3 else 0))
+	end
+	local first, captured, count = true, false, 0
+	local remaining = 500
+	local fps = if reel then 20 else 60
+	while activation:busy() do
+		remaining -= 1
+		assert(remaining >= 0, "stuck queue")
+		local t0 = os.clock()
+		RunService.Heartbeat.fn(1/fps)
+		local delta = (os.clock() - t0) * 1000
+		local scene = activation.current
+		if scene then
+			local job = scene.job
+			table.insert(samples, delta)
+			timings[id] = (timings[id] or 0) + delta
+			peaks[id] = math.max(peaks[id] or 0, activation.pool.live)
+			local isFirst = job == current
+			if isFirst and not captured and scene.t >= still then
+				captured = true
+				checkScene(scene)
+				if key == "A163" then
+					for _, tid in ipairs(job.origins) do
+						local x, y = scene:piece(tid)
+						assert(x and x >= tableRect.x and y >= tableRect.y and y < tableRect.y + tableRect.h, "missing played tile")
+					end
+				end
+				if not reel then capture("act-" .. key) end
+			end
+			if reel and isFirst then
+				capture(string.format("clipfx%04d", frame), key)
+				frame += 1
+			elseif not reel and dump and isFirst and first and scene.t >= 0.709 then
+				first = false
+				capture("hit-" .. key)
+			end
+			count += 1
+		end
+	end
+	assert(captured and count > 12 and #requests == calls)
+	assert(activation.pool.live == 0 and not activation.pool.root.Visible)
+	if reel then
+		for _ = 1, 3 do capture(string.format("clipfx%04d", frame), key) frame += 1 end
+	end
+end
+
+for i, spec in ipairs(replay) do
+	if not reel or i <= 13 then checkCase(spec, i) end
+end
+if reel then print("PASS", "reel", frame) return end
+-- Two incoming hits in the same command must retain both ward results.
+do
+	local prev, now = cases.wards.before[2], cases.wards.after[2]
+	local jobs = modules.Events.collect(now.events, prev, now, {}, modules.Registry)
+	local q = modules.Queue.new()
+	local n = 0
+	for _, j in ipairs(jobs) do
+		if j.mode == "ward" then
+			n += 1
+			assert(q:push(j, modules.Registry.A162, now.round))
+		end
+	end
+	local one, two = q:pop(), q:pop()
+	assert(n == 2 and one.incoming == 1 and one.before == 4 and one.after == 2 and not one.short)
+	assert(two.incoming == 3 and two.before == 1 and two.after == 0 and two.short)
+end
+apply(cases.plain, 1)
+assert(not activation:busy() and not activation.pool.root, "ordinary play produced a cut-in")
+assert(#vfxLayer:GetChildren() == 0, "ordinary play produced a celebratory effect")
+capture("act-quiet")
+dispatchEvent({ kind = "round_win", seat = 1, text = "판 1 승리! +1승점" })
+local result = vfxLayer:GetChildren()
+assert(#result == 1 and result[1].Name == "RoundResult" and not result[1].Active)
+advance(3)
+dispatchEvent({ kind = "match_win", seat = 1 })
+assert(#vfxLayer:GetChildren() == 0)
+update(cases.C051.after[0], seq + 2)
+assert(not activation:busy(), "late spectator replayed history")
+update(cases.plain.after[1], seq + 3)
+table.sort(samples)
+local summary = {}
+for id, peak in pairs(peaks) do table.insert(summary, id .. "=" .. peak) end
+table.sort(summary)
+print("PASS", "activation", viewportName, #samples, "frames", "p50/p95/max ms", string.format("%.3f/%.3f/%.3f",
+	samples[math.ceil(#samples/2)], samples[math.ceil(#samples*0.95)], samples[#samples]), table.concat(summary, " "))
+
+-- QA controls are reachable only in a simulated Studio, and all of their
+-- work remains in the local sandbox even with a running match underneath.
+local studio = services.RunService.IsStudio
+services.RunService.IsStudio = function() return false end
+assert(not modules.Preview.new(root, K, Art, Audio, C))
+local preview = activation.preview
+preview:toggle(W, H)
+assert(not preview.open)
+services.RunService.IsStudio = studio
+local calls, liveState, count = #requests, s, #s.hand
+local function key(code) Input.InputBegan.fn({ KeyCode = code }, false) end
+key(Enum.KeyCode.F8)
+assert(preview.open and preview.runner and preview.runner ~= activation)
+preview:step(0.93)
+capture("act-sandbox")
+click(preview.panel, "폰 가로")
+click(preview.panel, "저사양 끔")
+click(preview.panel, "속도  ·  1×")
+click(preview.panel, "표적  ·  별")
+assert(preview.victim == 3 and preview.screen == 2 and preview.low and preview.runner.speed == 0.5)
+for _, obj in ipairs(preview.panel:GetDescendants()) do
+	if obj.Name == "Tile 5" then obj.Activated.fn() break end
+end
+assert(preview.selected == 5)
+click(preview.panel, "데스노트")
+click(preview.panel, "단계  ·  기록")
+assert(preview.runner.current.job.mode == "verdict" and preview.runner.current.job.number == 10)
+click(preview.panel, "반복 끔")
+for _ = 1, 100 do preview:step(0.05) end
+assert(preview.runner.played >= 2)
+click(preview.panel, "반복 켬")
+click(preview.panel, "공격 → 방어")
+assert(preview.runner.current.job.id == "A160" and #preview.list == 1)
+for _ = 1, 47 do preview:step(0.05) end
+assert(preview.runner.current and preview.runner.current.job.id == "A162")
+click(preview.panel, "동시 발동")
+assert(preview.runner.current.job.id == "C052" and #preview.runner.queue.pending == 4)
+local compressed = false
+for _ = 1, 280 do
+	preview:step(0.05)
+	if preview.runner.current and preview.runner.current.job.duration == 0.32 then compressed = true end
+end
+assert(compressed and not preview.runner:busy())
+click(preview.panel, "폰 세로")
+click(preview.panel, "8종 연속 재생")
+local seen = {}
+for _ = 1, 560 do
+	preview:step(0.05)
+	local scene = preview.runner.current
+	if scene then seen[scene.job.id] = true end
+end
+for id in pairs(modules.Registry) do assert(seen[id], id) end
+assert(not preview.runner:busy())
+click(preview.panel, "정지")
+assert(not preview.loop and not preview.runner:busy())
+-- Check all acquisition and action variants, independent of audio hardware.
+-- The first beat and impact should each fire once, even across an uneven frame.
+do
+	local runner, cues = preview.runner, {}
+	local oldAudio = runner.audio
+	runner.speed = 1
+	runner.audio = { play = function(name)
+		table.insert(cues, { sound = name, time = runner.elapsed })
+	end }
+	local variants = {
+		A160 = { "join", "attack", "acquire" }, A161 = { "reverse", "acquire" },
+		A162 = { "ward", "acquire" }, A163 = { "attack", "acquire" },
+		A166 = { "write", "verdict", "acquire" }, C051 = { "attack", "reverse", "unlock" },
+		C052 = { "attack", "unlock" }, C053 = { "charge", "attack", "unlock" },
+	}
+	local checked = 0
+	for id, modes in pairs(variants) do
+		for _, mode in ipairs(modes) do
+			table.clear(cues)
+			local job = preview:cue(id, mode)
+			assert(runner:push(job, 1, true))
+			for step = 1, 90 do
+				runner:step(if step % 4 == 0 then 1/20 else 1/33)
+				if not runner:busy() then break end
+			end
+			assert(not runner:busy() and runner.pool.live == 0, id)
+			if job.acquire then assert(job.duration >= 1.5 and #job.targets == 0) end
+			local intro = job.spec.intro
+			assert(#cues == (if intro then 2 else 1), id .. "/" .. mode)
+			if intro then assert(cues[1].sound == intro and cues[1].time == 0) end
+			local impact, beat = cues[#cues], job.duration * job.spec.hit
+			local sound = if job.acquire then "combo" elseif id == "A160" and mode == "attack" then "attack" else job.spec.impact
+			assert(impact.sound == sound and impact.time >= beat - 1e-6 and impact.time <= beat + 0.050001)
+			checked += 1
+		end
+	end
+	runner.audio = oldAudio
+	assert(checked == 20)
+	print("PASS", "stage and sound cues", viewportName, checked)
+end
+key(Enum.KeyCode.F8)
+assert(not preview.open and not preview.panel and not preview.runner)
+assert(#requests == calls and s == liveState and #s.hand == count)
+print("PASS", "preview", viewportName, "sandbox control, serial/burst, no requests")
+
+-- Repeat the same passive without rebuilding the live layer. Pool growth
+-- should stop after warmup. Every cue must return every borrowed object.
+local a = activation
+local function ward()
+	return { id = "A162", mode = "ward", actor = 2, incoming = 1, before = 3, after = 1,
+		targets = { { seat = 2 } }, origins = {} }
+end
+local one = ward()
+one.seq = 44
+assert(a:push(one, 1) and not a:push(one, 1))
+local function finish()
+	for _ = 1, 160 do
+		if not a:busy() then return end
+		a:step(1/60)
+	end
+	error("stuck")
+end
+finish()
+a:push(ward(), 1)
+a:step(0.04)
+assert(a.current.simple and a.current.job.duration == 0.32)
+finish()
+local baseline = a.pool.created
+for _ = 1, 64 do
+	a:push(ward(), 1)
+	finish()
+	assert(a.pool.created == baseline and a.pool.live == 0)
+end
+-- Exercise the real settings callback, not just a test-only flag.
+a:push(ward(), 2)
+a:step(0.1)
+assert(not a.current.simple)
+local elapsed = a.elapsed / a.current.job.duration
+show("settings")
+click(popup, "꺼짐")
+assert(reduceMotion and a.reduced and a.current.simple and a.current.job.duration == 0.72)
+assert(math.abs(a.elapsed / a.current.job.duration - elapsed) < 0.0001)
+finish()
+a:push(ward(), 3)
+a:step(0.1)
+assert(a.current.simple and a.current.job.duration == 0.72)
+finish()
+for _, button in ipairs(popup:GetDescendants()) do
+	if button.Name == "Action · 켜짐" and button.Position.Y.Offset > 240 then
+		button.Activated.fn()
+		break
+	end
+end
+show(nil)
+assert(not reduceMotion and not a.reduced)
+local ran = false
+a:push(ward(), 3)
+a:after(function() ran = true end)
+a:step(0.12)
+assert(not ran)
+finish()
+assert(ran)
+a:push(ward(), 4)
+a:step(0.12)
+local stale = a.pool.root
+update(cases.plain.before[1], seq + 1)
+assert(not stale.Parent and not a.pool.root and not a:busy() and #a.deferred == 0)
+print("PASS", "recycling", viewportName, baseline, "objects after 64 repeats, session reset")

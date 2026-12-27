@@ -1,5 +1,5 @@
 // Compose the pictures in docs from rendered previews. Requires @napi-rs/canvas.
-// First: node scripts/ui.cjs --clip, node scripts/preview.cjs, then the same with --effects.
+// Generate --clip and --activation frames first, followed by scripts/preview.cjs for each.
 const { createCanvas, loadImage, GlobalFonts } = require("@napi-rs/canvas");
 const fs = require("node:fs");
 const fonts = process.env.PREVIEW_FONTS;
@@ -57,13 +57,24 @@ async function awakened() {
   });
   save("awakened", canvas);
 }
+async function activation() {
+  await grid("effects", ["C052", "C051", "C053", "A161", "A162", "A163", "A160", "A166"]
+    .map((id) => "act-" + id + "_pc"), 2, 816);
+  await grid("activation-phones", ["C052", "A163", "C051", "verdict"]
+    .map((id) => "act-" + id + "_iphone-portrait"), 4, 384);
+  await grid("activation-landscape", ["C052", "A163", "A162", "A166"]
+    .map((id) => "act-" + id + "_iphone-landscape"), 2, 844);
+  await grid("activation-results", ["act-quiet_pc", "hit-A163_pc", "act-zero_pc", "act-unlock_pc"], 2, 816);
+  await grid("activation-studio", ["act-sandbox_pc"], 1, 1280);
+}
 async function main() {
+  await activation();
+  if (process.argv.includes("--activation")) return;
   const phone = (names, side) => names.map((n) => n + "_iphone-" + side);
   await grid("mobile", phone(["lobby", "meld", "draft", "skills"], "portrait"), 4, 440);
   await grid("landscape", phone(["lobby", "meld", "busy", "shop"], "landscape"), 2, 844);
   for (const [name, frame] of Object.entries({ lobby: "lobby", table: "busy", shop: "shop", lab: "lab", closet: "closet", stickers: "stickers" }))
     await grid(name, [frame + "_pc"], 1, 1280);
-  await grid("effects", ["A159-050", "A161-050", "C051-075", "C052-075", "C053-075", "praise-060"].map((n) => "fx-" + n + "_pc"), 3, 640);
   await awakened();
 }
 main();

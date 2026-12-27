@@ -31,6 +31,9 @@
           "Vfx": {
             "$path": "src/client/Vfx.luau"
           },
+          "Activation": {
+            "$path": "src/client/Activation"
+          },
           "Art": {
             "$path": "src/client/Art.luau",
             "Atlas": {

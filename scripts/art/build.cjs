@@ -41,6 +41,7 @@ async function lounge() {
 
 // Every sheet stays within 1024 pixels a side and only as tall as its content.
 function sheet(name, items, width, height) {
+  require("./activation.cjs");
   const { pack } = require("./pack.cjs");
   const { canvas, map, bottom } = pack(name, items, width, height);
   const out = createCanvas(width, Math.min(1024, Math.ceil((bottom + 2) / 4) * 4));
