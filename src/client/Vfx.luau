@@ -146,7 +146,7 @@ local function flames(p, x, y, w, h, tint, n, z)
 		later(p, i * 5 % 4 * 0.05, function()
 			for heart = 0, 1 do
 				local s = tall * (1 - heart * 0.46)
-				local v = put(p, "flame", fx, y - s * 0.28, s * 0.8, s * 0.56, if heart == 1 then K.rich(tint):Lerp(c.white, 0.5) else K.rich(tint), heart * 0.1, z + heart, (i % 3 - 1) * 7)
+				local v = put(p, "flame", fx, y - s * 0.28, s * 0.8, s * 0.56, if heart == 1 then K.rich(tint):Lerp(c.white, 0.24) else K.rich(tint), heart * 0.1, z + heart, (i % 3 - 1) * 7)
 				tween(v, { Position = UDim2.fromOffset(fx, y - s * 0.56), Size = UDim2.fromOffset(s * 0.72, s * 1.12) }, 0.5)
 				melt(v, 0.24, 0.3)
 			end

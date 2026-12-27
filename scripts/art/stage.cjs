@@ -77,12 +77,12 @@ add("flame", 150, 190, null, (c) => {
     c.beginPath(); c.ellipse(m, b - 6 * k, 60 * k, 13 * k, 0, 0, TAU); c.fill();
     c.restore();
   };
-  blaze(1, "rgba(255,255,255,.42)", 9);
-  blaze(0.93, "rgb(176,176,182)", 2);
-  blaze(0.72, "rgb(226,226,230)", 3);
+  blaze(1, "rgba(255,255,255,.3)", 8);
+  blaze(0.93, "rgb(150,150,158)", 2);
+  blaze(0.72, "rgb(206,206,212)", 3);
   blaze(0.46, "rgb(255,255,255)", 5);
   c.fillStyle = "rgba(255,255,255,.9)";
-  for (const [x, y, r] of [[40, 58, 5], [112, 40, 4.5], [58, 24, 3.4], [100, 12, 2.6], [30, 88, 3]]) { c.beginPath(); c.moveTo(x, y - r * 2.4); c.quadraticCurveTo(x + r * 1.5, y, x, y + r); c.quadraticCurveTo(x - r * 1.5, y, x, y - r * 2.4); c.fill(); }
+  for (const [x, y, r] of [[40, 58, 5], [112, 40, 4.5], [58, 24, 3.4], [100, 12, 2.6], [30, 88, 3]]) { poly([x, y - r * 1.7], [x + r * 0.6, y], [x, y + r * 1.7], [x - r * 0.6, y])(c); }
   // Let the root melt into whatever burns.
   c.globalCompositeOperation = "destination-in";
   c.fillStyle = grad(c, 0, 0, 0, 190, [0, "#000"], [0.84, "#000"], [1, "rgba(0,0,0,0)"]);
