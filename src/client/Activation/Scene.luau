@@ -211,9 +211,10 @@ end
 
 function Scene:tag(x, y, caption, w, color, a, size)
 	if a < 0.01 then return end
+	w = math.min(w, self.view.w - 8)
 	local sx = math.clamp(x, w * 0.5 + 3, self.view.w - w * 0.5 - 3)
-	local sy = math.clamp(y, 18, self.view.h - 18)
 	local h = (size or 17) + 14
+	local sy = math.clamp(y, h / 2 + 3, self.view.h - h / 2 - 3)
 	self.p:rect(sx, sy, w, h, dark, a * 0.97, 21, 0, true)
 	self.p:rect(sx, sy + (h - 2) / 2, w - 12, 2, color, a, 22)
 	self.p:text(caption, sx, sy, w - 5, size or 17, color, a, 23)
@@ -286,7 +287,8 @@ function Scene:banner(a, small)
 	local xIcon, d = x - w * 0.39, h * (0.86 + entry * 0.21)
 	p:sprite(56, x, y, w, h, 0, nil, a, 25)
 	p:sprite(62, xIcon, y, d, d, -22 * entry, nil, a, 26)
-	p:icon(card, xIcon, y, d * 0.76, a, 27)
+	local skill = job.skill and self.view.catalog.byId[job.skill]
+	p:icon(skill or card, xIcon, y, d * 0.76, a, 27)
 	if not small then
 		local pulse = self.window(self.t, 0.04, 0.14, 0.19, 0.37)
 		self:star(xIcon + d * 0.19, y - d * 0.23, 48, gold, pulse, 65 * self.t, 28)
@@ -296,7 +298,9 @@ function Scene:banner(a, small)
 	if not small and self.t < job.spec.hit and not job.acquire then
 		caption = captions[job.mode] or captions[job.id] or "발동"
 	end
-	p:text(card.name, x + left * 0.32, y - h * 0.125, w * 0.65, if small then 17 else 21, white, a, 27)
+	local title = if job.spec.frame and skill then skill.name else card.name
+	if job.spec.frame and skill then caption = card.name end
+	p:text(title, x + left * 0.32, y - h * 0.125, w * 0.65, if small then 17 else 21, white, a, 27)
 	p:text(caption .. "   ·   " .. by, x + left * 0.32, y + h * 0.16, w * 0.65, if small then 14 else 16, self.color, a, 27)
 end
 

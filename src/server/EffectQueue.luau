@@ -4,6 +4,7 @@
 local MatchState = require("./MatchState")
 local AttackResolver = require("./AttackResolver")
 
+local TimeControl = require("./TimeControl")
 local Midnight = require("./Midnight")
 local Awakened = require("./Awakened")
 local EffectQueue = {}
@@ -67,7 +68,6 @@ function EffectQueue.onRoundStart(m:MatchState.RoundState)
 	m.board = {}
 	m.active = m.first
 	m.turn = 0
-	m.isExtraTurn = false
 	m.emptyPasses = 0
 	m.cycleRound = 1
 	m.baseTurnsInCycle = 0
@@ -163,7 +163,6 @@ end
 
 function EffectQueue.onBaseTurnStart(m:MatchState.RoundState, seat, now)
 	local p = m.players[seat]
-	local C = m.C
 	-- Promote pending conversion rights.
 	if p.nextTurnFreeConvert > 0 then
 		p.pendingFreeConvert += p.nextTurnFreeConvert
@@ -174,8 +173,7 @@ function EffectQueue.onBaseTurnStart(m:MatchState.RoundState, seat, now)
 		p.nextTurnHalfConvert = 0
 	end
 
-	-- The same time budget applies regardless of build.
-	local dur = C.turnSeconds
+	local dur = TimeControl.start(m, p)
 
 	Midnight.beginTurn(m, p)
 	-- C037 광대의 신
@@ -184,24 +182,10 @@ function EffectQueue.onBaseTurnStart(m:MatchState.RoundState, seat, now)
 		MatchState.grantReturn(m, p, 1, "C037")
 	end
 
-	m.isExtraTurn = false
 	m.turnStartTime = now
 	m.deadline = now + dur
 	MatchState.snapshotTurnStart(m, p)
 	return dur
-end
-
-function EffectQueue.onExtraTurnStart(m:MatchState.RoundState, seat, now)
-	local p = m.players[seat]
-	-- C026 시간 폭주
-	if MatchState.hasCollab(p, "C026") then
-		MatchState.grantReturn(m, p, 2, "C026")
-	end
-	m.isExtraTurn = true
-	m.turnStartTime = now
-	m.deadline = now + m.C.extraTurnSeconds
-	MatchState.snapshotTurnStart(m, p)
-	return m.C.extraTurnSeconds
 end
 
 local function isNormalInHand(m, p, tileId)
@@ -237,53 +221,12 @@ local function distinctIds(list)
 	return true
 end
 
--- One purchase per round. Only the server chooses the price. Ordinary
--- conversion credits and shop counters stay independent of the vault.
-function EffectQueue.openVault(m, p, action)
-	local mode, tid = action.mode, action.tile
-	local price = m.C.vaultPrices[mode]
-	if not price or p.vaultUsed or p.pendingDrawPick then return "지금은 금고를 열 수 없어요." end
-	if p.seat == m.active and (m.isExtraTurn or p.turnEdited or p.retryActive) then
-		return "기본 턴에 금고를 열어 주세요."
-	end
-	if p.gold < price then return "골드가 부족해요." end
-	if not isNormalInHand(m,p,tid) then return "손에 있는 일반 패를 선택하세요." end
-	local label
-	if mode == "polish" then
-		local tile = m.tiles[tid]
-		local n = if action.number == nil then tile.n else action.number
-		local c = if action.color == nil then tile.c else action.color
-		if not validNum(n) or not validColor(c) or (n == tile.n) == (c == tile.c) then
-			return "숫자 또는 색 하나를 바꿔 주세요."
-		end
-		m.TilePool.convertTile(m.tiles,tid,n,c,false)
-		label = "반자유 변환"
-	elseif mode == "discard" then
-		local err = MatchState.returnChosen(m,p,{tid},1,"vault")
-		if err then return err end
-		label = "선택 반납"
-	elseif mode == "wild" then
-		m.TilePool.convertTile(m.tiles,tid,0,0,true)
-		label = "황금 조커"
-	else
-		return "금고 선택을 확인해 주세요."
-	end
-	p.gold -= price
-	p.vaultUsed = true
-	if mode ~= "discard" then m.revision += 1 end
-	local msg = label.." · 금고 -"..price.."G"
-	MatchState.addEvent(m,if mode=="wild" then "joker" else "effect",{seat=p.seat,source="vault",text=msg})
-	MatchState.logHistory(m,p.seat.."번 "..msg)
-	Midnight.onSpend(m,p)
-	return nil
-end
-
 function EffectQueue.executeConvert(m:MatchState.RoundState, seat, action)
 	local p = m.players[seat]
 	if m.phase ~= "turn" then
 		return "진행 중인 판에서만 변환권을 쓸 수 있어요."
 	end
-	if seat == m.active and (m.isExtraTurn or p.turnEdited) then
+	if seat == m.active and p.turnEdited then
 		return "내 차례에서는 타일을 움직이기 전 기본 턴에만 변환권을 쓸 수 있어요."
 	end
 	local mode = action.mode -- "free" or "half"
@@ -463,7 +406,7 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 	if m.phase ~= "turn" then
 		return "진행 중인 판에서만 능력을 쓸 수 있어요."
 	end
-	if seat == m.active and (m.isExtraTurn or p.turnEdited) then
+	if seat == m.active and p.turnEdited then
 		return "내 차례에서는 타일을 움직이기 전 기본 턴에만 사용할 수 있어요."
 	end
 	if p.turnManualUsed[id] == m.turnId then
@@ -494,7 +437,7 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		local amt, homing = 3, false
 		if MatchState.hasCollab(p, "C002") and targetSeat == MatchState.defaultTarget(m, seat) then
 			amt, homing = 8, true
-			MatchState.addEvent(m, "combo", { seat = seat, source = "C002", text = "콜라보: 추적 미사일!" })
+			MatchState.addEvent(m, "combo", { seat = seat, source = "C002", to = targetSeat, text = "선두 대상 · 8장 공격" })
 		end
 		AttackResolver.resolve(m, seat, targetSeat, amt, { sourceId = "A005", isSingleTarget = true, unbound = homing })
 	elseif id == "A015" then
@@ -828,7 +771,7 @@ type CommitStats = {
 	jokerRecovered:boolean, existingMovedCount:number, mixed:boolean?, bridge:number?, tollOwners:{[number]:boolean}?,
 	houseBreak:boolean?, houseGold:number?
 }
-function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:CommitStats, isExtraTurn:boolean)
+function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:CommitStats)
 	local p = m.players[seat]
 	local targetSeat = MatchState.getTarget(m, seat)
 	local opps = allOpponents(m, seat)
@@ -865,7 +808,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 			override[oid] = true
 		end
 	end
-	if not override.C021 and MatchState.hasCollab(p, "C021") and not isExtraTurn
+	if not override.C021 and MatchState.hasCollab(p, "C021")
 		and stats.usedCount >= 3 and MatchState.hasAugment(p, "A003") and (p.roundUses.C021 or 0) < 2
 	then
 		fireC021 = true
@@ -876,7 +819,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 
 	-- 3) Attack/Defense phase (ID ascending).
 	-- A003 폭탄 배송
-	if not override.A003 and MatchState.hasAugment(p, "A003") and not isExtraTurn and stats.usedCount >= 3 and (p.roundUses.A003 or 0) < 2 then
+	if not override.A003 and MatchState.hasAugment(p, "A003") and stats.usedCount >= 3 and (p.roundUses.A003 or 0) < 2 then
 		MatchState.recordUsed(p, "A003")
 		markR1(m, p)
 		if targetSeat then
@@ -966,7 +909,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		end
 	end
 	-- A100 핵폭탄
-	if MatchState.hasAugment(p, "A100") and not isExtraTurn and stats.usedCount >= 8 and (p.roundUses.A100 or 0) < 1 then
+	if MatchState.hasAugment(p, "A100") and stats.usedCount >= 8 and (p.roundUses.A100 or 0) < 1 then
 		MatchState.recordUsed(p, "A100")
 		markR1(m, p)
 		for _, os in ipairs(opps) do
@@ -978,7 +921,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 	-- C021 융단 폭격 (Prism collab)
 	if fireC021 then
 		MatchState.recordUsed(p, "C021")
-		MatchState.addEvent(m, "combo", { seat = seat, source = "C021", text = "콜라보: 융단 폭격!" })
+		MatchState.addEvent(m, "combo", { seat = seat, source = "C021", text = "모든 상대 4장 공격" })
 		for _, os in ipairs(opps) do
 			AttackResolver.resolve(m, seat, os, 4, {
 				sourceId = "C021", fromCommit = true, isSingleTarget = false, allowEcho = false, unbound = true,
@@ -988,7 +931,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 	-- C036 핵전쟁 (Transcendent collab)
 	if fireC036 then
 		MatchState.recordUsed(p, "C036")
-		MatchState.addEvent(m, "combo", { seat = seat, source = "C036", text = "초월 콜라보: 핵전쟁!" })
+		MatchState.addEvent(m, "combo", { seat = seat, source = "C036", text = "모든 상대 10장 관통 공격" })
 		for _, os in ipairs(opps) do
 			AttackResolver.resolve(m, seat, os, 10, {
 				sourceId = "C036", fromCommit = true, isSingleTarget = false, isTranscendent = true, allowEcho = false,
@@ -1036,12 +979,8 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 	end
 	-- A026 황금 타일
 	if MatchState.hasAugment(p, "A026") and stats.hasPure4Color then
-		gainGold(m, p, 4, "A026")
-		if not p.roundUses.A026 then
-			MatchState.recordUsed(p,"A026")
-			p.pendingFreeConvert += 1
-			MatchState.emitAugment(m,"convert","A026",{seat=seat,text="네 색 완성 · 자유 변환 +1"})
-		end
+		gainGold(m, p, if p.roundUses.A026 then 4 else 6, "A026")
+		MatchState.recordUsed(p,"A026")
 		markR1(m, p)
 	end
 	-- A028 장인 보너스
@@ -1056,7 +995,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		end
 	end
 	-- A033 지하 금고 (open on base turn with >= 4 H0 tiles placed)
-	if MatchState.hasAugment(p, "A033") and not isExtraTurn and stats.usedCount >= 4 and p.vaultStage > 0 then
+	if MatchState.hasAugment(p, "A033") and stats.usedCount >= 4 and p.vaultStage > 0 then
 		local stage = p.vaultStage
 		p.vaultStage = 0
 		local pay = VAULT_PAYOUT[stage]
@@ -1065,7 +1004,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		MatchState.addEvent(m, "effect", { seat = seat, source = "A033", text = string.format("지하 금고 %d단계 개방 +%dG", stage, pay) })
 	end
 	-- A044 복수심
-	if MatchState.hasAugment(p, "A044") and not isExtraTurn and p.vengeancePending and (p.roundUses.A044 or 0) < 2 then
+	if MatchState.hasAugment(p, "A044") and p.vengeancePending and (p.roundUses.A044 or 0) < 2 then
 		p.vengeancePending = false
 		MatchState.recordUsed(p, "A044")
 		markR1(m, p)
@@ -1080,7 +1019,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		MatchState.emitAugment(m, "convert", "A058", { seat = seat, text = "반자유 변환권 +1" })
 	end
 	-- A061: either outcome helps, with a single conversion per round.
-	if MatchState.hasAugment(p,"A061") and not isExtraTurn and stats.usedCount>=3 then
+	if MatchState.hasAugment(p,"A061") and stats.usedCount>=3 then
 		if not p.roundUses.A061 and MatchState.rand(m,2)==2 then
 			MatchState.recordUsed(p,"A061")
 			p.pendingHalfConvert+=1
@@ -1090,17 +1029,16 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		end
 		markR1(m,p)
 	end
-	Midnight.scoreTwentyOne(m,p,stats,isExtraTurn)
-	if MatchState.hasAugment(p,"A067") and not isExtraTurn and (stats.usedCount>=3 or stats.houseBreak) and not p.roundUses.A067 then
+	Midnight.scoreTwentyOne(m,p,stats)
+	if MatchState.hasAugment(p,"A067") and (stats.usedCount>=3 or stats.houseBreak) and not p.roundUses.A067 then
 		p.jackpotRolls += 1
 		local odds = ({25,50,100})[p.jackpotRolls]
 		if stats.houseBreak or stats.maxPureRun>=5 or odds==100 or MatchState.rand(m,100)<=odds then
 			MatchState.recordUsed(p,"A067")
-			local gold = MatchState.addGold(m,p,5)
+			local gold = MatchState.addGold(m,p,7)
 			if stats.houseBreak then stats.houseGold = (stats.houseGold or 0) + gold end
-			p.pendingFreeConvert+=1
-			local credits = MatchState.grantReturn(m,p,1,"A067",true)
-			local msg = "+"..gold.."G · 자유 변환 +1"..(if credits>0 then " · 반납 +1" else "")
+			p.bonusOrders = 1
+			local msg = "+"..gold.."G · 다음 상점 재료 주문 +1회"
 			MatchState.emitAugment(m,"luck","A067",{seat=seat,jackpot=true,name="777  JACKPOT",text=msg})
 			MatchState.logHistory(m,seat.."번 잭팟 "..msg)
 		else
@@ -1122,7 +1060,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		markR1(m, p)
 	end
 	-- A097 완벽주의자
-	if MatchState.hasAugment(p, "A097") and not isExtraTurn and stats.usedCount >= 5 and (p.roundUses.A097 or 0) < 1 then
+	if MatchState.hasAugment(p, "A097") and stats.usedCount >= 5 and (p.roundUses.A097 or 0) < 1 then
 		MatchState.recordUsed(p, "A097")
 		if stats.usedCount >= 6 then MatchState.grantReturn(m,p,1,"A097") end
 		p.pendingFreeConvert += 1
@@ -1135,44 +1073,10 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		markR1(m, p)
 		jokerize(m, p, 1, "A098")
 	end
-	-- 5) Extra turn queue (§4.5: max 1/base turn, max 3/round; C038 chains up to 6/round).
-	p.extraQueued = nil
-	local singularity = MatchState.hasCollab(p, "C038")
-	if p.extraTurnsUsed < (if singularity then m.C.maxExtraSingularity else m.C.maxExtraPerRound) then
-		if singularity then
-			if stats.usedCount >= 3 then
-				p.extraQueued = "C038"
-				MatchState.addEvent(m, "extra", { seat = seat, source = "C038", text = "시간의 특이점! 추가 턴" })
-			end
-		elseif not isExtraTurn then
-			if MatchState.hasAugment(p, "A053") and stats.hasPure4Color and (p.roundUses.A053 or 0) < 1 then
-				MatchState.recordUsed(p, "A053")
-				p.extraQueued = "A053"
-				markR1(m, p)
-			elseif MatchState.hasAugment(p, "A054") and stats.usedCount >= 5 and (p.roundUses.A054 or 0) < 1 then
-				MatchState.recordUsed(p, "A054")
-				p.extraQueued = "A054"
-				markR1(m, p)
-			elseif MatchState.hasAugment(p, "A059") and stats.usedCount >= 4 and (p.roundUses.A059 or 0) < 1 then
-				MatchState.recordUsed(p, "A059")
-				p.extraQueued = "A059"
-				markR1(m, p)
-			elseif MatchState.hasAugment(p, "A060") and stats.usedCount >= 5 and (p.roundUses.A060 or 0) < 2 then
-				MatchState.recordUsed(p, "A060")
-				p.extraQueued = "A060"
-				markR1(m, p)
-			end
-			if p.extraQueued then
-				MatchState.addEvent(m, "extra", { seat = seat, source = p.extraQueued, text = "추가 턴 획득!" })
-			end
-		end
-	end
-
-	Midnight.commit(m, p, stats, isExtraTurn)
-	Awakened.commit(m, p, stats, isExtraTurn)
-	if not isExtraTurn then
-		p.attackedSinceLastTurn = false
-	end
+	Midnight.commit(m, p, stats)
+	Awakened.commit(m, p, stats)
+	TimeControl.commit(m, p, stats)
+	p.attackedSinceLastTurn = false
 end
 
 function EffectQueue.onBaseTurnZeroPlace(m:MatchState.RoundState, seat)
@@ -1198,7 +1102,13 @@ function EffectQueue.onNonFinalRoundEnd(m:MatchState.RoundState, results)
 	end
 	for rankIdx, r in ipairs(results) do
 		local p = m.players[r.seat]
-		local rowGold = 0
+		-- Storage interest is measured before this shop's allowance.
+		local interest = MatchState.hasAugment(p, "A155") and p.gold >= 5
+		local bonusRound = if m.targetVP == m.C.testTarget then 1 else 2
+		local allowance = m.C.shopAllowance + (if m.round == bonusRound then m.C.secondShopBonus else 0)
+		r.allowance = MatchState.addGold(m, p, allowance)
+		local rowGold = r.allowance
+		if interest then rowGold += gainGold(m, p, 2, "A155") end
 		if MatchState.hasAugment(p, "A023") then
 			rowGold += gainGold(m, p, 2, "A023")
 		end

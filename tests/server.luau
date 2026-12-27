@@ -5,6 +5,7 @@ local C = requireFile("./src/shared/Catalog")
 local Wardrobe = requireFile("./src/shared/Wardrobe")
 local modules = {
 	Catalog = C,
+	RoomBots = requireFile("./src/server/RoomBots"),
 	Suggest = requireFile("./src/server/Suggest"),
 	Rules = requireFile("./src/shared/Rules"),
 	Wardrobe = Wardrobe,
@@ -286,3 +287,53 @@ for _, studio in ipairs({ false, true }) do
 	verify(0)
 end
 print("PASS Studio and private lab, all 66 cosmetic slots + 16 reactions, public match isolation, no admin saves")
+
+do
+	local join, leave, action, advance = boot(false, "")
+	local host, guest, viewer = join(51), join(52), join(53)
+	action(host, "roomCreate")
+	local id = host.view.roomId
+	action(host, "addBot", {size=1})
+	local botId = host.view.players[2].botId
+	assert(botId and not host.view.players[2].disconnected and viewer.view.rooms[1].botCount == 1)
+	action(host, "addBot", {size=1})
+	assert(host.view.count == 2)
+	action(guest, "roomJoin", {id=id})
+	action(guest, "removeBot", {botId=botId})
+	action(guest, "addBot", {size=3})
+	assert(guest.view.count == 3 and guest.view.botCount == 1)
+	action(host, "removeBot", {botId=botId})
+	action(host, "addBot", {size=2})
+	action(host, "removeBot", {botId=botId})
+	assert(guest.view.players[3].botId ~= botId and guest.view.count == 3)
+	action(host, "addBot", {size=3})
+	action(host, "addBot", {size=4})
+	assert(host.view.count == 4)
+	action(host, "roomLeave")
+	assert(guest.view.seat == 1 and guest.view.count == 3 and guest.view.botCount == 2)
+	action(guest,"start",{size=3})
+	action(viewer, "roomJoin", {id=id,watch=true})
+	assert(viewer.view.seat==0 and not viewer.view.soloBots and guest.view.soloBots)
+	for _ = 1, 2 do
+		action(guest, "pick", {slot=1})
+		advance(0.1) advance(1) advance(0.2)
+	end
+	assert(guest.view.phase=="turn" and viewer.view.phase=="turn" and #viewer.view.hand==0)
+	for _=1,15 do
+		local v=guest.view
+		if v.pendingDrawPick then action(guest,"pickDraw",{pick=1})
+		elseif v.active==1 then action(guest,"draw") end
+		advance(1.5)
+	end
+	assert(guest.view.turnId >= 4 and not guest.view.players[2].disconnected)
+	action(guest, "roomLeave")
+	assert(guest.view.rooms and #guest.view.rooms==0 and viewer.view.rooms and #viewer.view.rooms==0)
+	action(host,"roomCreate")
+	action(host,"addBot",{size=1})
+	action(guest,"roomJoin",{id=host.view.roomId})
+	leave(host)
+	assert(guest.view.seat==1 and guest.view.players[2].bot)
+	leave(guest)
+	assert(#viewer.view.rooms == 0)
+	print("PASS host controls, stale removals, bot draft and turns, host transfer, solo exit and spectator cleanup")
+end

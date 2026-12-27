@@ -1,5 +1,5 @@
 -- RUMMY CHAOS server entrypoint.
--- Supports 2-4 human players, 2-win test mode toggle, disconnect auto-pass, and UserId reconnect snapshot restore.
+-- Supports 2-4 players including optional bots, 2-win test mode toggle, disconnect auto-pass, and UserId reconnect snapshot restore.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,6 +10,7 @@ local Rules = require(shared:WaitForChild("Rules"))
 local Engine = require(script.Parent:WaitForChild("Engine"))(C, Rules)
 
 local Dressing = require(script.Parent:WaitForChild("Dressing"))
+local RoomBots = require(script.Parent:WaitForChild("RoomBots"))
 local Lab = require(script.Parent:WaitForChild("Lab"))
 local labs, labSequence = {}, 0
 local reactions = Instance.new("RemoteEvent")
@@ -39,7 +40,7 @@ local function directory()
 	for id, r in pairs(rooms) do
 		table.insert(
 			list,
-			{ id = id, host = r.seats[1].name, count = #r.seats, playing = r.match ~= nil, hints = r.hints, testMode = r.testMode }
+			{ id = id, host = r.seats[1].name, count = #r.seats, botCount = RoomBots.count(r), playing = r.match ~= nil, hints = r.hints, testMode = r.testMode }
 		)
 	end
 	table.sort(list, function(a, b)
@@ -94,13 +95,17 @@ local function send(player, err, candidate)
 	s.testMode = test
 	if r then
 		s.roomId = r.id
+		s.botCount = RoomBots.count(r)
+		s.soloBots = r.match ~= nil and seat > 0 and s.botCount == #r.seats - 1
 		s.hints = r.hints
 		s.suggested = candidate
 		for i, v in ipairs(r.seats) do
 			local p = s.players[i] or {}
 			p.name = v.name
-			p.wear = Dressing.style(v.player)
-			p.disconnected = v.player == nil
+			p.bot, p.botId = v.bot, v.botId
+			p.botName, p.botIcon = v.botName, v.botIcon
+			p.wear = if v.bot then {} else Dressing.style(v.player)
+			p.disconnected = not v.bot and v.player == nil
 			s.players[i] = p
 		end
 	else
@@ -119,10 +124,23 @@ end
 
 local function compact(r)
 	for i = #r.seats, 1, -1 do
-		if not r.seats[i].player then
+		if not r.seats[i].player and not r.seats[i].bot then
 			table.remove(r.seats, i)
 		end
 	end
+	-- A room always has a human host. Never promote a bot or keep a
+	-- bot-only game alive after the last human leaves.
+	if #r.seats == RoomBots.count(r) then
+		table.clear(r.seats)
+	elseif r.seats[1].bot then
+		for i, v in ipairs(r.seats) do
+			if v.player then
+				table.insert(r.seats, 1, table.remove(r.seats, i))
+				break
+			end
+		end
+	end
+	r.botState = nil
 	r.session = token()
 	if #r.seats == 0 then
 		rooms[r.id] = nil
@@ -320,7 +338,7 @@ remote.OnServerEvent:Connect(function(player, action)
 		return
 	end
 	local match = r.match
-	if op == "roomLeave" and (not match or seat == 0) then
+	if op == "roomLeave" and (not match or seat == 0 or #r.seats == RoomBots.count(r) + 1) then
 		detach(player, false)
 		return
 	end
@@ -331,12 +349,17 @@ remote.OnServerEvent:Connect(function(player, action)
 		if seat ~= 1 then
 			return
 		end
-		if op == "setMode" then
+		if op == "addBot" then
+			if action.size ~= #r.seats or #r.seats >= C.seats or not RoomBots.add(r, token()) then return end
+		elseif op == "removeBot" then
+			if not RoomBots.remove(r, action.botId) then return end
+		elseif op == "setMode" then
 			r.testMode = action.testMode == true
 		elseif op == "setHints" then
 			r.hints = action.hints == true
 		elseif op == "start" and #r.seats >= C.minSeats and action.size == #r.seats then
 			r.session = token()
+			r.botState = {}
 			r.match = Engine.new(
 				rng:NextInteger(1, 2147483646),
 				t,
@@ -413,7 +436,7 @@ while true do
 				compact(r)
 				broadcast(r, true)
 			end
-		elseif match:tick(t) then
+		elseif match:tick(t) or RoomBots.tick(r, t, Engine, suggest) then
 			broadcast(r, false)
 		end
 	end

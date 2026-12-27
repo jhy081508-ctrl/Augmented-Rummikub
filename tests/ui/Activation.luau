@@ -90,12 +90,15 @@ local function checkCase(spec, index)
 	if current.id ~= id or current.mode ~= mode then
 		error(key .. " got " .. current.id .. "/" .. current.mode)
 	end
+	local skills = { C051="A163", reverseAll="A161", C052="A160", C053="A171", release="A167" }
+	if skills[key] then assert(current.skill == skills[key], "wrong technique for " .. key) end
 	-- An idempotent snapshot should not queue more work.
 	update(case.after[viewer], seq)
 	assert(activation.queue.serial == last)
 	layoutTree(root, safe.l, safe.t, W, H, scale.Scale)
 	if key == "verdict" then assert(last == 1 and current.number == 5 and current.targets[1].amount == 4) end
 	if key == "C051" or key == "C052" or key == "reverseAll" then assert(#current.targets == 3 and last == 1) end
+	if key == "C053" then assert(current.jokers ~= nil, "transformation was not folded into charge") end
 	if key == "A163" or key == "C051" then assert(#current.origins == 4) end
 	if key == "A161" then assert(last == 1 and #current.targets[1].tiles == 4) end
 	if key == "cap" then assert(current.targets[1].amount == 0) end
@@ -143,6 +146,16 @@ local function checkCase(spec, index)
 			if isFirst and not captured and scene.t >= still then
 				captured = true
 				checkScene(scene)
+				if skills[key] and current.framed then
+					local shown = false
+					for _, item in ipairs(activation.show:GetDescendants()) do
+						if item.Name == "ActiveSkill" then
+							assert(item.Text == C.byId[skills[key]].name and item.TextScaled)
+							shown = true
+						end
+					end
+					assert(shown, "no visible skill in " .. key)
+				end
 				if key == "A163" then
 					for _, tid in ipairs(job.origins) do
 						local x, y = scene:piece(tid)

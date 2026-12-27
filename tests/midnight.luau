@@ -147,10 +147,11 @@ do
 			pass(m,q)
 		end
 	end
-	assert(p.pendingReturn==1 and p.pendingFreeConvert==1 and p.gold==7 and p.roundUses.A067==1)
+	assert(p.pendingReturn==0 and p.pendingFreeConvert==0 and p.gold==9 and p.bonusOrders==1 and p.roundUses.A067==1)
 	assert(not m:view(1).jackpotChance and m:view(2).pendingReturn==0)
 	refuse(m,1,{op="returnChosen",tiles={q.hand[1]}})
-	redeem(m,p,1)
+	Shop.startShop(m,1)
+	assert(m:view(1).ordersLeft==2 and m:view(2).ordersLeft==1 and p.bonusOrders==0)
 	m:startRound(2)
 	assert(m:view(1).jackpotChance==25)
 end
@@ -158,7 +159,7 @@ do
 	local m,p=fresh({"A067"})
 	m.rng=function(n) return n end
 	meld(m,p,{{3,1},{4,1},{5,1},{6,1},{7,1}})
-	assert(p.pendingReturn==1 and p.pendingFreeConvert==1 and p.gold==5)
+	assert(p.pendingReturn==0 and p.pendingFreeConvert==0 and p.gold==7 and p.bonusOrders==1)
 end
 do
 	local m,p,q=fresh({})
@@ -200,7 +201,7 @@ do
 	assert(has(p.hand,wanted) and has(q.hand,payment))
 	q.gold=2
 	meld(m,p,{{5,2},{6,2},{7,2},{8,2}})
-	assert(m.active==1 and m.isExtraTurn and p.pendingReturn==2 and p.gold==2 and q.gold==0)
+	assert(m.active==2 and p.pendingFreeConvert==1 and p.pendingReturn==2 and p.gold==2 and q.gold==0)
 	assert(contains(m,"C048","combo") and p.roundUses.C048==1)
 end
 do
@@ -219,28 +220,22 @@ do
 	refuse(m,1,{op="vault",mode="polish",tile=q.hand[1],number=7})
 	refuse(m,1,{op="vault",mode="polish",tile=id,number=3})
 	refuse(m,1,{op="vault",mode="polish",tile=id,number=2,color=4})
-	assert(p.gold==2 and not p.vaultUsed)
-	send(m,1,{op="vault",mode="polish",tile=id,number=7})
-	assert(p.gold==0 and m.tiles[id].n==7 and p.pendingReturn==1 and p.pendingHalfConvert==1)
 	p.gold=14
 	refuse(m,1,{op="vault",mode="wild",tile=id})
-	assert(m:view(1).vaultUsed and not m:view(2).vaultUsed and p.gold==14)
-	m:startRound(3)
-	local wild=set(m,p,1,5,4)
-	send(m,1,{op="vault",mode="wild",tile=wild})
-	assert(m.tiles[wild].joker and p.gold==9)
-	q.gold=4
-	local out=set(m,q,1,2,2)
-	send(m,2,{op="vault",mode="discard",tile=out})
-	assert(q.gold==0 and not has(q.hand,out) and has(m.pile,out))
+	refuse(m,1,{op="vault",mode="discard",tile=id})
+	refuse(m,1,{op="vault",mode="polish",tile=id,number=7})
+	refuse(m,1,{op="buy",slot=1})
+	refuse(m,1,{op="order",id="A060",round=1,price=0})
+	assert(p.gold==14 and m.tiles[id].n==3 and #p.hand==12 and not m:view(1).vaultUsed)
+	assert(p.pendingReturn==0 and p.pendingFreeConvert==0 and p.pendingHalfConvert==0)
 end
 do
 	local m,p,q=fresh(C.comboById.C049.requiredIds)
 	meld(m,p,{{6,2},{7,2},{8,2}})
-	assert(m.active==1 and m.isExtraTurn and p.gold==12 and p.pendingFreeConvert==2)
+	assert(m.active==2 and p.gold==14 and p.pendingFreeConvert==2 and p.bonusOrders==1)
 	assert(p.roundUses.A067 and contains(m,"C049","combo") and #q.hand==15)
 	for _,ev in ipairs(m.events) do
-		if ev.source=="C049" and ev.kind=="combo" then assert(string.find(ev.text,"+12G",1,true)) end
+		if ev.source=="C049" and ev.kind=="combo" then assert(string.find(ev.text,"+14G",1,true)) end
 	end
 end
 do
@@ -265,16 +260,15 @@ do
 	p.gold=7
 	send(m,1,{op="draw"})
 	send(m,2,{op="draw"})
-	assert(m:view(1).eggGold==5 and p.pendingFreeConvert==1)
+	assert(m:view(1).eggGold==5 and p.pendingFreeConvert==0)
 	meld(m,p,{{1,1},{2,1},{3,1}})
 	assert(p.gold==12 and not p.eggNumber and p.pendingReturn==1 and #q.hand==15)
 end
 do
 	local m,p,q=fresh(C.comboById.C049.requiredIds)
 	p.roundUses.A067=1
-	p.extraTurnsUsed=C.maxExtraPerRound
 	meld(m,p,{{7,1},{7,2},{7,3}})
-	assert(p.gold==7 and p.pendingFreeConvert==2 and not m.isExtraTurn and #q.hand==15)
+	assert(p.gold==7 and p.pendingFreeConvert==2 and m.active==2 and #q.hand==15)
 	assert(not contains(m,"A067","luck"))
 end
 do
@@ -285,7 +279,7 @@ do
 	meld(m,p,{{6,2},{7,2},{8,2}})
 	assert(p.gold==9 and p.pendingFreeConvert==1)
 end
-print("PASS vault prices and reset, 21 jackpot, seven-tile bridge and toll, egg growth, low ranks")
+print("PASS no paid moves, 21 jackpot, seven-tile bridge and toll, egg growth, low ranks")
 
 -- Awakened collection: match growth, rack reversal, charge-ups, traps and their recipes.
 local function board(m, p, spec)
@@ -815,7 +809,7 @@ for roll = 1, 10 do
 		return if n == 10 then roll else n
 	end
 	m:startRound(2)
-	assert(p.gold == (if roll <= 5 then 2 elseif roll < 10 then 4 else 7))
+	assert(p.gold == (if roll <= 5 then 3 elseif roll < 10 then 5 else 7))
 	check(m)
 end
 for _, roll in ipairs({ 30, 31 }) do
@@ -838,7 +832,7 @@ for roll = 1, 2 do
 	end
 	for i = 1, 4 do
 		pass(m, p)
-		assert(p.gold == math.min(3, i))
+		assert(p.gold == ({1,3,6,6})[i])
 		if i == 1 then
 			assert(p.guarding and p.pendingHalfConvert == (if roll == 1 then 1 else 0))
 		end
@@ -919,9 +913,7 @@ do
 	table.insert(row[1].ids, set(m, p, 1, 5, 1))
 	table.insert(row[1].ids, set(m, p, 2, 6, 1))
 	send(m, 1, { op = "play", board = row })
-	assert(m.active == 1 and m.isExtraTurn and p.extraTurnsUsed == 1)
-	pass(m, p)
-	assert(m.active == 2 and not m.isExtraTurn)
+	assert(m.active == 2 and p.pendingReturn == 2 and p.roundUses.A142 == 1)
 end
 do
 	local m, _, q = fresh({}, { "A133", "A134", "A135" })
@@ -952,7 +944,7 @@ do
 	assert(#p.hand == 16 and p.pendingFreeConvert == 1 and p.roundUses.A144 == 1)
 	check(m)
 end
-print("PASS luck boundaries, passive triggers, defenses, comeback and extra turns")
+print("PASS luck boundaries, passive triggers, defenses, comeback and acrobat returns")
 
 -- No loadout can alter the clock. These use the former duration modifier IDs.
 do
@@ -1028,7 +1020,7 @@ do
 	pass(m, p)
 	assert(m.deadline == 15)
 end
-print("PASS 6 timer replacements, fixed regular turns, derived attack protection and round cap")
+print("PASS 6 timer replacements, ordinary timers, derived attack protection and round cap")
 
 -- Rebalanced originals and shop/round boundaries.
 do
@@ -1045,7 +1037,7 @@ do
 	end
 	assert(p.roundUses.A003 == 2)
 	m:settle(2, 1)
-	assert(p.gold == 10)
+	assert(p.gold == 15)
 	local a, b = fresh({ "A013" })
 	local c, d = fresh(C.comboById.C004.requiredIds)
 	local baseline, user = fresh({})
@@ -1160,7 +1152,7 @@ do
 			assert(q.roundUses.A043 == 1 and #p.hand > 0 and m.phase == "turn" and not m.winner)
 		else
 			assert(m.winner == 1 and m.phase == "over" and #p.hand == 0 and m.stats.roundTimeouts == 0, ids[1])
-			assert(m.results[1].seat == 1 and not p.extraQueued)
+			assert(m.results[1].seat == 1 and not p.timeMark)
 			assert(m:view(0).winner == 1 and #m:view(0).hand == 0)
 		end
 	end

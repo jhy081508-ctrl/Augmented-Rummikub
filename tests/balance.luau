@@ -5,12 +5,16 @@ local Rules = require("../src/shared/Rules")
 local Bot = require("./BotRules")
 local Engine = require("../src/server/Engine")(C, Rules)
 local State = Engine.MatchState
-local trials, seconds = ...
+local trials, seconds, family = ...
 local samples = tonumber(trials) or 48
 local step = tonumber(seconds) or 12
-assert(samples > 0 and samples % 1 == 0 and step > 0 and step <= C.extraTurnSeconds)
+assert(samples > 0 and samples % 1 == 0 and step > 0 and step <= C.turnSeconds)
 print("paired deals", samples, "seconds per step", step)
-local ids = { "control", "A067", "A062", "A104", "A003", "A013", "A083", "A111", "A101", "A123", "A139", "C004", "C045", "C046" }
+local ids = { "control", "A067", "A062", "A104", "A003", "A013", "A083", "A111", "A101", "A123", "A139", "C004", "C045", "C046",
+	"A053", "A054", "A059", "A060", "C026", "C038" }
+if family == "time" then
+	ids = { "control", "A053", "A054", "A059", "A060", "C026", "C038" }
+end
 local function normals(m, p)
 	local list = {}
 	for _, id in ipairs(p.hand) do
@@ -101,10 +105,10 @@ local function play(seed, seat, trial)
 		m.stats.turns,
 		m.stats.roundTimeouts,
 		user.stats.attackTilesDealt,
-		(trial == "C045" or trial == "C046") and user.roundUses[trial] ~= nil,
+		user.roundUses[trial] ~= nil,
 		#m.players[m.winner].hand == 0
 end
-print("trial", "wins", "games", "mean turns", "timeouts", "attack tiles", "activations (new recipes)", "empty hand")
+print("trial", "wins", "games", "mean turns", "timeouts", "attack tiles", "round use recorded", "empty hand")
 for _, trial in ipairs(ids) do
 	local wins, turns, timeouts, attack, hits, clears = 0, 0, 0, 0, 0, 0
 	for i = 1, samples do

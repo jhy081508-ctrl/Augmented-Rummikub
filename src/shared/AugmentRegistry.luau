@@ -1,9 +1,9 @@
--- RUMMY CHAOS v4.0: 172 augments (A001-A172) + core constants.
+-- RUMMY CHAOS v4.1: 172 augments (A001-A172) + core constants.
 -- Zero Roblox globals so the exact same module runs in Studio and standalone Luau CLI tests.
 
 local AugmentRegistry = {}
 
-AugmentRegistry.version = "4.0"
+AugmentRegistry.version = "4.1"
 AugmentRegistry.seats = 4
 AugmentRegistry.minSeats = 2
 AugmentRegistry.target = 3
@@ -13,19 +13,25 @@ AugmentRegistry.maxRounds = 9
 AugmentRegistry.freePicks = 5 -- two opening drafts, then one after each of the first rounds
 AugmentRegistry.limit = 7 -- the rest can only be bought with gold
 AugmentRegistry.maxGold = 99
-AugmentRegistry.vaultPrices = { polish = 2, discard = 4, wild = 7 }
+-- The shortest regular match has two shops. Saving both allowances buys a transcendent.
+AugmentRegistry.shopAllowance = 5
+AugmentRegistry.secondShopBonus = 2
 AugmentRegistry.roundSeconds = 480
 AugmentRegistry.turnSeconds = 60
-AugmentRegistry.extraTurnSeconds = 30
+-- Zero seconds denotes a skipped seat. A later normal turn is protected.
+AugmentRegistry.timeSkills = {
+	A053 = { count = 3, meld = "handSet", seconds = 25 },
+	A054 = { count = 3, meld = "handRun", seconds = 30 },
+	A059 = { count = 4, seconds = 20 },
+	A060 = { count = 5, seconds = 0 },
+}
 AugmentRegistry.draftSeconds = 30
-AugmentRegistry.shopSeconds = 30
+AugmentRegistry.shopSeconds = 40
 AugmentRegistry.resultSeconds = 10 -- round results when nobody can shop
 AugmentRegistry.overSeconds = 15
 AugmentRegistry.emptyPassLimit = 4
 AugmentRegistry.attackCapNormal = 6
 AugmentRegistry.attackCapTranscendent = 8
-AugmentRegistry.maxExtraPerRound = 3
-AugmentRegistry.maxExtraSingularity = 6 -- C038
 
 AugmentRegistry.colors = { "빨강", "파랑", "검정", "주황" }
 AugmentRegistry.tiers = { "실버", "골드", "프리즘", "초월" }
@@ -35,15 +41,13 @@ AugmentRegistry.prices = { 3, 5, 8, 12 }
 AugmentRegistry.shopSlots = 4
 AugmentRegistry.rerollCost = 2
 
--- Chance (%) that one card is a missing piece of a collab. Only gold earners get it in drafts.
+-- Chance (%) of a same-tier collab piece between rounds, identical for every build.
 AugmentRegistry.collabHintDraft = 50
-AugmentRegistry.collabHintShop = 60
 
 AugmentRegistry.odds = {
 	draft1 = { 0, 70, 25, 5 },
 	draft2 = { 0, 85, 15, 0 },
 	roundDraft = { 25, 62, 12, 1 },
-	roundDraftGold = { 5, 55, 33, 7 }, -- owners of a gold-earning augment
 	shop = { 15, 40, 33, 12 },
 	blackMarket = { 5, 35, 42, 18 },
 }
@@ -80,15 +84,12 @@ AugmentRegistry.categoryOrder = {
 	"combo",
 }
 
--- The only sources of gold. Everyone else plays without it.
+-- Optional income in addition to the allowance between rounds.
 AugmentRegistry.goldPool = {
 	"A021", "A023", "A024", "A026", "A028", "A030", "A031", "A033", "A035", "A036",
 	"A048", "A061", "A067", "A091", "A092", "A095", "A105", "A107", "A110", "A129", "A130", "A131", "A132",
 	"A151", "A152", "A153", "A154", "A155", "A156", "A157",
 }
-
--- Useless without gold, so they are only offered to owners of a gold-earning augment.
-AugmentRegistry.needsGoldPool = { "A022", "A025", "A027", "A029", "A106" }
 
 AugmentRegistry.starterPool = {
 	"A003", "A004", "A013", "A033", "A023",
@@ -153,8 +154,8 @@ local items = {
 	def("A022", 22, 1, "economy", "알뜰 쇼핑", "매 상점에서 첫 번째 유료 구매 가격이 2G 할인됩니다. (유료 최소 가격 1G)", "shop", "상점 첫 구매 시", "discount_first:2", "none", nil, "self", "passive"),
 	def("A023", 23, 2, "economy", "부자의 시작", "획득 즉시 6G를 받고, 이후 마지막 판이 아닌 판이 끝날 때마다 2G씩 추가로 받습니다.", "on_acquire", "획득 즉시 / 판 종료", "gold:6/round_gold:2", "none", nil, "self", "passive"),
 	def("A024", 24, 2, "economy", "황금 손길", "내 타일을 써서 새 일반 조합을 만들 때마다 조합 1개당 1G를 받습니다. (턴당 최대 3G)", "on_commit", "신규 일반 조합마다", "gold_per_meld:1", "turn", 3, "self", "passive"),
-	def("A025", 25, 2, "economy", "황금 티켓", "매 상점에 들어갈 때마다 무료 리롤(새로고침) 기회가 1회 주어집니다.", "shop", "상점 진입 시", "free_reroll:1", "none", nil, "self", "passive"),
-	def("A026", 26, 2, "economy", "황금 타일", "내 패로 조커 없이 4색 세트를 만들면 4G를 받고, 첫 완성에는 자유 변환권 1장도 받습니다. (판당 첫 보너스)", "on_commit", "순수 4색 세트 완성", "gold:4", "turn", 1, "self", "passive"),
+	def("A025", 25, 2, "economy", "황금 티켓", "상점마다 기본 무료 리롤 1회에 추가로 1회를 받습니다.", "shop", "상점 진입 시", "free_reroll:1", "none", nil, "self", "passive"),
+	def("A026", 26, 2, "economy", "황금 타일", "조커 없이 네 색 세트를 완성하면 첫 성공은 6G, 이후에는 4G를 받습니다. (턴 1회)", "on_commit", "순수 4색 세트 완성", "gold:6/4", "turn", 1, "self", "passive"),
 	def("A027", 27, 3, "economy", "암시장", "상점 등급 확률이 높아지고(S5/G35/P42/X18%), 매 상점 첫 프리즘(P) 구매가 2G 할인됩니다.", "shop", "상점 확률 강화", "black_market", "none", nil, "self", "passive"),
 	def("A028", 28, 3, "economy", "장인 보너스", "이번 판에 누적 10장을 내려놓을 때마다 4G를 받습니다. (판당 최대 8G)", "on_commit", "판 누적 10장 배치마다", "artisan_gold:4", "round", 2, "self", "passive"),
 	def("A029", 29, 3, "economy", "쇼핑 중독", "상점 구매·리롤로 누적 10G를 쓸 때마다 무작위 실버(S) 증강 1개를 무료로 받습니다. (매치 최대 2회)", "shop", "누적 10G 지출마다", "free_silver_on_spend:10", "match", 2, "self", "passive"),
@@ -187,14 +188,14 @@ local items = {
 	-- 턴 전술과 손패 조작 (A051-A060)
 	def("A051", 51, 1, "alchemy", "짝패 자석", "남길 기준 패와 반납할 일반 패를 직접 고릅니다. 더미에서 기준과 숫자가 같고 색이 다른 패를 받습니다. (판 1회)", "manual", "기준 패 선택", "magnet:1", "round", 1, "self", "manual_single"),
 	def("A052", 52, 1, "time", "재시도", "판당 1회, 기본 턴에 패를 1장 뽑은 뒤 턴을 넘기지 않고 남은 시간에 바로 배치를 시도할 수 있습니다.", "on_draw", "기본 턴 패 먹기 시", "retry_draw", "round", 1, "self", "passive"),
-	def("A053", 53, 2, "time", "질주", "조커 없이 내 손패 4장으로 4색 세트를 완성하면 추가 턴을 한 번 더 받습니다. (판당 1회)", "on_commit", "순수 4색 세트 완성", "extra_turn", "round", 1, "self", "passive"),
-	def("A054", 54, 2, "time", "속전속결", "한 턴에 내 타일을 5장 이상 내려놓으면 추가 턴을 한 번 더 받습니다. (판당 1회)", "on_commit", "내 타일 5장+ 제출", "extra_turn", "round", 1, "self", "passive"),
+	def("A053", 53, 2, "time", "달빛 봉인", "조커 없이 손에서 같은 숫자 3색 이상을 모아 내면 표적의 다음 턴은 25초입니다. (판 1회)", "on_commit", "손패 순수 세트 3색+", "time_control", "round", 1, "target", "passive"),
+	def("A054", 54, 2, "time", "섬광 베기", "조커 없이 손에서 같은 색 3연속 이상을 내면 표적의 다음 턴은 30초입니다. (판 1회)", "on_commit", "손패 순수 연속 3장+", "time_control", "round", 1, "target", "passive"),
 	def("A055", 55, 2, "trick", "위조 전문가", "내 일반 패 1장을 골라 상대의 무작위 일반 패와 똑같이 만듭니다. 이미 같은 패는 제외하고 원본은 상대에게 남습니다. (판 1회)", "manual", "상대와 내 패 선택", "forgery:1", "round", 1, "target", "manual_trade"),
 	def("A056", 56, 2, "comeback", "와신상담", "기본 턴에 두 번 연속으로 한 장도 내지 못하고 넘기면 자유 변환권을 1장 받습니다. (판 1회)", "on_turn_end", "연속 2회 패 먹기·패스", "miss_streak:2", "round", 1, "self", "passive"),
 	def("A057", 57, 3, "time", "시간 역행", "직전 공격으로 받은 일반 패 중 1~2장을 직접 골라 반납합니다. 손에 한 장은 남겨야 합니다. (판 1회)", "base_turn_start", "수동 버튼 (피격 후)", "rewind:2", "round", 1, "self", "manual_instant"),
 	def("A058", 58, 3, "combo", "불꽃놀이", "조커 없이 손에서 같은 색 5연속 이상을 내면 남은 일반 패 1장이 조커로 변하고 반자유 변환권 1장을 받습니다. (판 1회)", "on_commit", "순수 5연속 이상", "jokerize:1/grant_half:1", "round", 1, "self", "passive"),
-	def("A059", 59, 3, "time", "초가속", "이번 판에 처음으로 내 타일 4장 이상을 한 번에 내면 추가 턴을 받습니다. (판당 1회)", "on_commit", "내 타일 4장+ 제출", "extra_turn", "round", 1, "self", "passive"),
-	def("A060", 60, 4, "time", "시간의 지배자", "기본 턴에 내 타일을 5장 이상 내려놓으면 추가 턴을 받습니다. (초월 · 판당 최대 2회)", "on_commit", "내 타일 5장+ 제출", "extra_turn", "round", 2, "self", "passive"),
+	def("A059", 59, 3, "time", "빙결 결계", "한 번에 손에서 4장 이상 내면 표적의 다음 턴은 20초입니다. (판 1회)", "on_commit", "내 타일 4장+ 제출", "time_control", "round", 1, "target", "passive"),
+	def("A060", 60, 4, "time", "시간 정지", "한 번에 손에서 5장 이상 내면 표적의 다음 차례를 봉인합니다. 봉인된 차례에는 패를 먹지 않습니다. (판 1회)", "on_commit", "내 타일 5장+ 제출", "time_control", "round", 1, "target", "passive"),
 
 	-- 확률 (A061-A070)
 	def("A061", 61, 1, "luck", "행운의 동전", "기본 턴에 3장 이상 내면 앞면은 2G, 뒷면은 반자유 변환권 1장입니다. 뒷면이 한 번 나오면 그 판에는 계속 2G를 받습니다.", "on_commit", "내 타일 3장+ 제출", "coin_flip:2", "base_turn", 1, "self", "passive"),
@@ -203,7 +204,7 @@ local items = {
 	def("A064", 64, 2, "luck", "더블 오어 낫싱", "50% 확률로 일반 패 2장이 조커가 됩니다. 실패하면 패 1장을 먹습니다. (판 1회)", "base_turn_start", "수동 버튼 (판 1회)", "double_nothing", "round", 1, "self", "manual_instant"),
 	def("A065", 65, 2, "luck", "복불복 폭탄", "자신을 포함한 모든 플레이어 중 완전 무작위 1명에게 타일 3장을 먹입니다. (판 1회)", "base_turn_start", "수동 버튼 (판 1회)", "roulette_bomb:3", "round", 1, "random_all", "manual_instant"),
 	def("A066", 66, 2, "luck", "도박꾼", "기본 턴에 처음 패를 먹고 넘기거나 패스하면 반자유 변환권 1장. 더블 오어 낫싱과 올인 성공률이 65%로 오릅니다.", "passive", "첫 패스 · 도박 강화", "gambler_bonus", "none", nil, "self", "passive"),
-	def("A067", 67, 3, "luck", "잭팟", "기본 턴에 3장 이상 내면 당첨률 25→50→100%. 순수 5연속은 즉시 당첨! 5G와 자유 변환권·선택 반납권 각 1장, 빗나가면 1G. (판 1회 당첨)", "on_commit", "기본 턴 3장 이상", "jackpot:5", "round", 1, "self", "passive"),
+	def("A067", 67, 3, "luck", "잭팟", "기본 턴에 3장 이상 내면 당첨률 25→50→100%. 순수 5연속은 즉시 당첨! 7G와 다음 상점 재료 주문 +1회. 빗나가면 1G. (판 1회 당첨)", "on_commit", "기본 턴 3장 이상", "jackpot:7", "round", 1, "self", "passive"),
 	def("A068", 68, 3, "luck", "운명의 상자", "매 판 시작할 때 보유하지 않은 골드 핵심 증강 1개를 그 판 동안만 임시로 빌려 씁니다. (콜라보 조건에는 불포함)", "on_round_start", "매 판 시작 시 자동", "temp_gold", "round", 1, "self", "passive"),
 	def("A069", 69, 3, "luck", "올인", "50% 확률로 자유 변환권 3장을 얻습니다. 실패하면 패 2장을 먹습니다. (판 1회)", "base_turn_start", "수동 버튼 (판 1회)", "all_in", "round", 1, "self", "manual_instant"),
 	def("A070", 70, 4, "luck", "기적의 주사위", "주사위(1~6)를 굴려 자유 변환권을 얻습니다. 1~2: 1장 / 3~5: 2장 / 6: 3장. (초월 · 판 1회)", "base_turn_start", "수동 버튼 (판 1회)", "miracle_dice", "round", 1, "self", "manual_instant"),
@@ -254,7 +255,7 @@ local items = {
 	def("A107", 107, 2, "attack", "소매치기", "상대에게 타일 공격이 실제로 1장 이상 들어가면 상대 골드 2G를 훔쳐옵니다. (턴당 1회)", "on_attack_hit", "공격 성공 시", "steal_gold:2", "turn", 1, "target", "passive"),
 	def("A108", 108, 3, "attack", "혼돈의 바람", "지정한 상대의 일반 손패 2장을 강제로 더미의 무작위 새 타일 2장과 뒤섞어 바꿉니다. (판 1회 · 내 턴 아니어도 가능)", "base_turn_start", "수동 버튼 (판 1회)", "scramble_hand:2", "round", 1, "target", "manual_target"),
 	def("A109", 109, 3, "alchemy", "숫자 미러", "내 일반 손패 1장의 숫자를 14에서 뺀 값으로 뒤집습니다. (예: 1↔13, 2↔12, 6↔8 · 색 유지 · 판 2회)", "base_turn_start", "수동 버튼 (판 2회)", "mirror_num:1", "round", 2, "self", "manual_mirror"),
-	def("A110", 110, 2, "defense", "황금 갑옷", "타일 공격을 방어·반사할 때마다 3G(판당 최대 6G)를 얻고, 보유 골드 6G 이상이면 받는 공격이 1장 줄어듭니다.", "on_defense", "방어·반사 / 6G+ 피격", "gold_armor:3", "none", nil, "self", "passive"),
+	def("A110", 110, 2, "defense", "황금 갑옷", "직접 공격에 맞거나 방어·반사에 성공하면 3G를 받습니다. (판 최대 6G)", "on_defense", "방어·반사 또는 피격", "gold_armor:3", "none", nil, "self", "passive"),
 	def("A111", 111, 4, "rulebreak", "2장 콤보", "조커 없이 같은 색 연속 2장(예: 빨5-6) 또는 같은 숫자 다른 색 2장(예: 빨7-파7)을 특수 조합으로 낼 수 있습니다. (초월 · 턴당 1개, 판당 2개)", "meld_rule", "특수 조합 (판 2개)", "rule:A111", "round", 2, "self", "passive"),
 	def("A112", 112, 4, "luck", "운명의 서고", "일반 손패 1장을 고르고 더미에서 5장을 먼저 보고 원하는 1장과 맞바꾼 뒤, 자유 변환권 1장을 즉시 얻습니다. (초월 · 판 1회)", "base_turn_start", "수동 버튼 (판 1회)", "scry_swap:5/free_convert:1", "round", 1, "self", "manual_scry_swap"),
 
@@ -275,9 +276,9 @@ local items = {
 	def("A126", 126, 2, "alchemy", "시계 수리공", "일반 패의 숫자를 6칸 앞으로 돌립니다. 13 다음은 1입니다. (판 2회)", "manual", "수동 버튼", "A126", "round", 2, "self", "manual_single"),
 	def("A127", 127, 3, "alchemy", "쌍둥이 별", "일반 패 2장의 숫자 합이 14라면 그중 먼저 고른 패가 조커로 변합니다. (판 1회)", "manual", "수동 버튼", "A127", "round", 1, "self", "manual_exchange"),
 	def("A128", 128, 1, "alchemy", "끝과 시작", "1이나 13인 일반 패를 골라 반대편 끝으로 옮깁니다. 색은 유지됩니다. (판 2회)", "manual", "수동 버튼", "A128", "round", 2, "self", "manual_single"),
-	def("A129", 129, 2, "economy", "야간 수당", "기본 턴에 패를 먹고 넘기거나 패스하면 1G를 받습니다. 두 번째에는 선택 반납권 1장도 받습니다. (판 3회)", "midnight", "패 먹기·패스", "A129", "round", 3, "self", "passive"),
-	def("A130", 130, 1, "economy", "딱 맞는 거스름돈", "손에서 정확히 3장을 내면 1G를 받습니다. 두 번째에는 반자유 변환권 1장도 받습니다. (판 3회)", "midnight", "정확히 3장", "A130", "round", 3, "self", "passive"),
-	def("A131", 131, 3, "economy", "행운의 급여일", "판 시작에 2G와 반자유 변환권 1장(50%), 4G(40%), 7G와 선택 반납권 1장(10%) 중 하나를 받습니다.", "midnight", "판 시작", "A131", "round", 1, "self", "passive"),
+	def("A129", 129, 2, "economy", "야간 수당", "기본 턴에 패를 먹고 넘기거나 패스하면 차례로 1G, 2G, 3G를 받습니다. (판 3회)", "midnight", "패 먹기·패스", "A129", "round", 3, "self", "passive"),
+	def("A130", 130, 1, "economy", "딱 맞는 거스름돈", "한 턴에 손에서 정확히 3장씩 내면 차례로 1G, 2G, 3G를 받습니다. (판 3회)", "midnight", "정확히 3장", "A130", "round", 3, "self", "passive"),
+	def("A131", 131, 3, "economy", "행운의 급여일", "매 판 시작에 급여를 추첨합니다. 3G(50%), 5G(40%), 7G(10%).", "midnight", "판 시작", "A131", "round", 1, "self", "passive"),
 	def("A132", 132, 2, "economy", "색종이 수집가", "한 번에 손에서 서로 다른 네 색을 모두 사용하면 4G를 받습니다. 조커는 제외합니다. (판 1회)", "midnight", "4색 동시 사용", "A132", "round", 1, "self", "passive"),
 	def("A133", 133, 2, "defense", "에어백", "한 번에 공격 타일을 3장 이상 받으면 그중 1장을 조커로 바꿉니다. (판 1회)", "midnight", "3장 이상 피격", "A133", "round", 1, "self", "passive"),
 	def("A134", 134, 1, "defense", "안전거리", "공격 직전 내 손패가 10장 이상이면 타일 피해를 1장 줄입니다. (판 2회)", "midnight", "손패 10장 이상", "A134", "round", 2, "self", "passive"),
@@ -288,7 +289,7 @@ local items = {
 	def("A139", 139, 3, "attack", "일곱 번째 종", "이번 판에 손에서 낸 숫자 7이 두 장 쌓이면 모든 상대에게 3장씩 먹입니다. 두 턴에 나눠 내도 됩니다. (판 1회)", "midnight", "7 누적 2장", "A139", "round", 1, "self", "passive"),
 	def("A140", 140, 2, "attack", "이판사판", "표적을 정해 1~4장 중 하나의 타일 공격을 합니다. 각 25%입니다. (판 1회)", "manual", "수동 버튼", "A140", "round", 1, "target", "manual_target"),
 	def("A141", 141, 1, "combo", "삼색 깃발", "한 턴에 손에서 정확히 세 가지 색을 사용하면 반자유 변환권 1장을 받습니다. (판 1회)", "midnight", "3색 제출", "A141", "round", 1, "self", "passive"),
-	def("A142", 142, 3, "combo", "곡예사", "기본 턴에 테이블 타일 4장 이상을 옮기고 손에서 2장 이상 내면 추가 턴을 받습니다. (판 1회)", "midnight", "테이블 재배치", "A142", "round", 1, "self", "passive"),
+	def("A142", 142, 3, "combo", "곡예사", "테이블 타일 4장 이상을 옮기고 손에서 2장 이상 내면 선택 반납권 2장을 받습니다. (판 1회)", "midnight", "테이블 재배치", "A142", "round", 1, "self", "passive"),
 	def("A143", 143, 2, "comeback", "막차 탑승", "다른 플레이어가 나보다 5장 이상 적게 들고 있으면 내 일반 패 1장을 직접 골라 반납합니다. (판 1회)", "manual", "수동 버튼", "A143", "round", 1, "self", "manual_single"),
 	def("A144", 144, 4, "comeback", "월식", "기본 턴 시작 시 손패가 단독 최다이고 최저와 5장 이상 차이 나면 선택 반납권 2장과 자유 변환권 1장을 받습니다. (판 1회)", "midnight", "단독 최다 +5장", "A144", "round", 1, "self", "passive"),
 	def("A145",145,2,"attack","숫자 시한폭탄","내 일반 패 하나의 숫자에 폭탄을 심습니다. 그 숫자를 손에서 내면 표적에게 2장 공격합니다. (판 1회)","manual","숫자 선택","A145","round",1,"self","manual_single"),
@@ -299,14 +300,14 @@ local items = {
 	def("A150",150,2,"attack","번개 볼링","기본 턴에 손에서 조커 없이 같은 색 3연속 이상을 내면 표적에게 1~3장 무작위 공격. 5연속 이상은 확정 3장입니다. (판 1회)","midnight","순수 3연속 이상","A150","round",1,"target","passive"),
 	def("A151",151,3,"luck","스물하나","기본 턴에 낸 일반 패 합이 21이면 7G와 자유 변환권 1장! 20이면 2G를 받고 21에 다시 도전합니다. (각 판 1회)","midnight","합계 20·21","A151","round",1,"self","passive"),
 	def("A152",152,3,"combo","오작교","서로 다른 두 묶음의 타일 사이에 내 패를 넣어 조커 없는 일반 연속을 만들면 5G와 선택 반납권 1장. (판 1회)","midnight","두 묶음 연결","A152","round",1,"self","passive"),
-	def("A153",153,2,"economy","틈새 장사","테이블 패와 내 패를 섞어 일반 조합을 만든 턴마다 2G. 두 번째엔 반자유 변환권도 받습니다. (판 2회)","midnight","기존 패와 조합","A153","round",2,"self","passive"),
+	def("A153",153,2,"economy","틈새 장사","테이블 패와 내 패를 섞어 일반 조합을 만들면 첫 성공에 2G, 두 번째에 4G를 받습니다. (판 2회)","midnight","기존 패와 조합","A153","round",2,"self","passive"),
 	def("A154",154,2,"economy","황금알","손패의 숫자 하나를 찍습니다. 손에서 그 숫자를 내면 3G! 기다리면 내 기본 턴 시작마다 2G씩 쌓여 최대 9G입니다. (판 1회)","manual","숫자 지정","A154","round",1,"self","manual_single"),
-	def("A155",155,2,"economy","금고지기","판 시작에 2G. 내 기본 턴 시작에 7G 이상 모았다면 돈을 쓰지 않고 자유 변환권 1장을 받습니다. (판 1회)","midnight","기본 턴 시작","A155","round",1,"self","passive"),
-	def("A156",156,2,"economy","빈털터리 마술사","판 시작에 2G. 판 중 금고를 써서 잔액이 정확히 0G가 되면 선택 반납권 1장과 반자유 변환권 1장을 받습니다. (판 1회)","midnight","잔액 소진","A156","round",1,"self","passive"),
+	def("A155",155,2,"economy","금고지기","매 판 시작에 2G. 판 종료 시 기본 정산 전에 5G 이상 갖고 있다면 이자 2G를 추가로 받습니다.","midnight","판 시작 / 정산 전","A155","round",1,"self","passive"),
+	def("A156",156,2,"economy","빈털터리 마술사","매 판 시작에 2G. 상점에서 증강이나 팩에 잔액을 딱 맞춰 쓰면 3G를 돌려받습니다. (상점 1회)","shop","판 시작 / 잔액 결제","A156","shop",1,"self","passive"),
 	def("A157",157,3,"attack","통행료 징수원","상대가 내가 깔아 둔 패와 손패를 섞어 일반 조합을 만들면 은행에서 2G를 받고 그 상대를 1장 공격합니다. (판 2회)","midnight","내 타일에 상대가 연결","A157","round",2,"target","passive"),
 	def("A158",158,2,"attack","꼬마들의 반란","손에서 2장 이상 내고 낸 패가 전부 1~5라면 표적에게 2장 공격하고 선택 반납권 1장을 받습니다. 조커 제외. (판 1회)","midnight","낮은 패만 제출","A158","round",1,"target","passive"),
 	-- Awakened collection: original takes on familiar anime power fantasies
-	def("A159",159,4,"attack","나 혼자만 레벨업","낸 패만큼 매치 내내 성장! 6·14·24·36장에 레벨 업하고 자유 변환권 1장. 기본 턴 3장+ 제출 시 표적에게 레벨 절반(올림)만큼, Lv.5는 전원 3장 공격. (공격 판 2회)","awakened","패 제출 · 매치 성장","A159","round",2,"target","passive"),
+	def("A159",159,4,"attack","나 혼자만 레벨업","누적 6·14·24·36장에 레벨 업과 자유 변환 +1. 한 턴에 3장 이상 내면 표적에 레벨 절반(올림), 최고 레벨은 전원 3장 공격. (판 2회)","awakened","패 제출 · 매치 성장","A159","round",2,"target","passive"),
 	def("A160",160,3,"attack","그림자 추출","내 공격이 먹인 타일 4장마다 그림자 병사 1명이 합류합니다. (최대 3명, 매치 내내 유지) 판의 첫 기본 턴 제출 때 전원에게 병사 수만큼 공격합니다.","awakened","공격 성공 · 매치 성장","A160","round",1,"all_opponents","passive"),
 	def("A161",161,4,"trick","반전 술식","표적의 일반 패 최대 4장을 14에서 뺀 숫자로 뒤집고, 나는 선택 반납권 2장으로 회복합니다. 7은 뒤집히지 않습니다. (예: 1↔13, 5↔9 · 판 1회)","manual","수동 버튼","A161","round",1,"target","manual_target"),
 	def("A162",162,3,"defense","무하한 주술","나에게 오는 타일 공격이 느려져 절반(내림)만 들어옵니다. 1장 공격은 아예 닿지 않습니다. (판 3회)","awakened","타일 공격 피격 시","A162","round",3,"self","passive"),
@@ -330,17 +331,12 @@ for _, id in ipairs(AugmentRegistry.starterPool) do
 end
 local starterByTier = { {}, {}, {}, {} }
 
-local goldSet, needsGoldSet = {}, {}
+local goldSet = {}
 for _, id in ipairs(AugmentRegistry.goldPool) do
 	goldSet[id] = true
 end
-for _, id in ipairs(AugmentRegistry.needsGoldPool) do
-	needsGoldSet[id] = true
-end
-
 for _, item in ipairs(items) do
 	item.gold = goldSet[item.id] == true
-	item.needsGold = needsGoldSet[item.id] == true
 	byId[item.id] = item
 	table.insert(byTier[item.tier], item.id)
 	if starterSet[item.id] then

@@ -67,13 +67,21 @@ async function activation() {
   await grid("activation-results", ["act-quiet_pc", "hit-A163_pc", "act-zero_pc", "act-unlock_pc"], 2, 816);
   await grid("activation-studio", ["act-sandbox_pc"], 1, 1280);
 }
+async function roomsAndShop() {
+  await grid("time-skills", ["fx-companion-075_iphone-landscape"], 1, 1100);
+  await grid("room-bots", ["roomBots_iphone-landscape"], 1, 1100);
+  await grid("orders", ["orders_iphone-landscape"], 1, 1100);
+  await grid("shop", ["shop_pc"], 1, 1280);
+}
 async function main() {
+  if (process.argv.includes("--shop")) return roomsAndShop();
   await activation();
   if (process.argv.includes("--activation")) return;
+  await roomsAndShop();
   const phone = (names, side) => names.map((n) => n + "_iphone-" + side);
   await grid("mobile", phone(["lobby", "meld", "draft", "skills"], "portrait"), 4, 440);
   await grid("landscape", phone(["lobby", "meld", "busy", "shop"], "landscape"), 2, 844);
-  for (const [name, frame] of Object.entries({ lobby: "lobby", table: "busy", shop: "shop", lab: "lab", closet: "closet", stickers: "stickers" }))
+  for (const [name, frame] of Object.entries({ lobby: "lobby", table: "busy", lab: "lab", closet: "closet", stickers: "stickers" }))
     await grid(name, [frame + "_pc"], 1, 1280);
   await awakened();
 }

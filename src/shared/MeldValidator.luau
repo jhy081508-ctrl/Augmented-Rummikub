@@ -813,7 +813,7 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 	local newBoard = {}
 	local newGroupInfo = {}
 	local usedIds = {}
-	local placedIds, handRun = {}, 0
+	local placedIds, handRun, handSet = {}, 0, 0
 	local mixed, bridge, tollOwners = false, 0, {}
 	local usedCount = 0
 	local placedCount = 0
@@ -960,10 +960,11 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 			idSet = nil,
 		})
 
-		-- The fishing combo counts a tile exchanged this turn, but never reuses
-		-- table tiles. Keep the existing start-of-turn metrics unchanged.
-		if not res.ruleId and res.kind=="run" and not res.hasJoker and groupPlaced==#ids then
-			handRun=math.max(handRun,#ids)
+		-- Count exchanged tiles placed this turn, but never reuse old table
+		-- tiles, special rules or jokers for a natural set or run.
+		if not res.ruleId and not res.hasJoker and groupPlaced == #ids then
+			if res.kind == "run" then handRun = math.max(handRun, #ids) end
+			if res.kind == "set" then handSet = math.max(handSet, #ids) end
 		end
 		-- Use validated order and the original group keys. Rearranging a single
 		-- old run cannot manufacture a bridge or a toll without a hand tile.
@@ -1071,6 +1072,7 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 		placedCount = placedCount,
 		placedIds = placedIds,
 		handRun = handRun,
+		handSet = handSet,
 		mixed = mixed, bridge = bridge, tollOwners = tollOwners,
 		usedIds = usedIds,
 		usedCount = usedCount,

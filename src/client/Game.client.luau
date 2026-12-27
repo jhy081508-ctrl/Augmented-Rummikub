@@ -1,4 +1,4 @@
--- RUMMY CHAOS v4.0 client UI: BGM/SFX, augment/collab VFX, 30s/60s timers,
+-- RUMMY CHAOS client UI: sound, skill cues, variable turn timers,
 -- off-turn board planning, off-turn augment usage, and clear collab synergy cards.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -204,7 +204,7 @@ local function canUseManual()
 	if not s or s.phase ~= "turn" or not me or s.pendingDrawPick then
 		return false
 	end
-	if myTurn() and (s.isExtraTurn or s.turnEdited or s.retryActive) then
+	if myTurn() and (s.turnEdited or s.retryActive) then
 		return false
 	end
 	return true
@@ -900,8 +900,8 @@ local function eventBurstLabel(ev)
 		return "+" .. tostring(ev.amount or 0) .. "G"
 	elseif ev.kind == "joker" then
 		return "조커 +" .. tostring(ev.count or 1)
-	elseif ev.kind == "extra" then
-		return "추가 턴"
+	elseif ev.kind == "time" then
+		return if ev.seconds == 0 then "턴 봉인" else tostring(ev.seconds or 0) .. "초"
 	elseif ev.kind == "convert" then
 		return "변환"
 	elseif ev.kind == "rulebreak" then
@@ -925,13 +925,14 @@ local function eventTint(ev)
 		return c.emerald
 	elseif ev.kind == "rulebreak" then
 		return hex("C79BDA")
-	elseif ev.kind == "extra" or ev.kind == "round_win" or ev.kind == "match_win" or ev.kind == "luck" then
+	elseif ev.kind == "time" or ev.kind == "round_win" or ev.kind == "match_win" or ev.kind == "luck" then
 		return c.accent
 	end
 	return c.purple
 end
 
-local function dispatchEvent(ev, headline)
+local function dispatchEvent(ev, headline, live)
+	activation:legacy(ev, headline, live)
 	local cardDef = if ev.source then (C.byId[ev.source] or C.comboById[ev.source]) else nil
 	local actor = if ev.kind == "attack" then ev.from or ev.seat else ev.seat
 	local p = if actor then s.players[actor] else nil
@@ -966,7 +967,7 @@ local function dispatchEvent(ev, headline)
 		Audio.play("joker")
 	elseif ev.kind == "convert" then
 		Audio.play("convert")
-	elseif ev.kind == "extra" or ev.kind == "rulebreak" then
+	elseif ev.kind == "time" or ev.kind == "rulebreak" then
 		Audio.play("extra")
 	elseif ev.kind == "luck" or ev.kind == "free" then
 		Audio.play("draftPick", ev.tier or 2)
@@ -1000,8 +1001,9 @@ local function dispatchEvent(ev, headline)
 	Vfx.playCategoryFx(vfxLayer, W, H, ev, scoreRects, tableRect, reduceMotion)
 
 	local label = eventBurstLabel(ev)
-	if label and ev.seat and scoreRects[ev.seat] then
-		Vfx.playerBurst(vfxLayer, W, scoreRects[ev.seat], label, tint, reduceMotion)
+	local recipient = if ev.kind == "time" then ev.to else ev.seat
+	if label and recipient and scoreRects[recipient] then
+		Vfx.playerBurst(vfxLayer, W, scoreRects[recipient], label, tint, reduceMotion)
 	end
 
 	if ev.source and chipRefs[ev.source] and (ev.seat == s.seat or ev.from == s.seat) then
@@ -1022,36 +1024,16 @@ local function processEvents(newEvents, previous)
 	end
 	batch = activation:consume(batch, previous, s, tiles, recentTriggered)
 	local session = s.session
-	if #batch == 0 then return end
+	local live = previous ~= nil and previous.session == session
+	local round = s.round
+	if #batch == 0 or (not live and not s.lab) then return end
 	activation:after(function()
-		if not s or s.session ~= session then return end
-		local best, bestKey, weight, stack = nil, nil, -1, 0
+		if not s or s.session ~= session or s.round ~= round then return end
+		local best, original = activation:headline(batch, s.players, shownRecipes, s.round)
+		local stack = 0
+		if best then dispatchEvent(best, true, live) end
 		for _, ev in ipairs(batch) do
-			if not ev.isCollab or ev.kind == "trigger" then
-				continue
-			end
-			local actor = if ev.kind == "attack" then ev.from or ev.seat else ev.seat
-			local key = ev.source .. "_" .. tostring(actor)
-			local unlock = ev.kind == "collab_unlock"
-			local burst = ev.kind == "combo"
-			if not unlock and not burst and shownRecipes[key] == s.round then
-				continue
-			end
-			local value = (ev.tier or 1) * 10 + (if unlock then 9 elseif burst then 7 else 1)
-			if value > weight then
-				best, bestKey, weight = ev, key, value
-			end
-		end
-		if best then
-			if best.kind ~= "collab_unlock" then
-				shownRecipes[bestKey] = s.round
-			end
-			dispatchEvent(best, true)
-		end
-		for _, ev in ipairs(batch) do
-			if ev.kind == "trigger" or ev == best then
-				continue
-			end
+			if ev.kind == "trigger" or ev == original then continue end
 			if
 				best
 				and ev.kind ~= "attack"
@@ -1067,8 +1049,8 @@ local function processEvents(newEvents, previous)
 				else math.min(1.4, stack * 0.16)
 			if stack < 6 or ev.kind == "round_win" or ev.kind == "match_win" then
 				task.delay(delay, function()
-					if s and s.session == session then
-						dispatchEvent(ev)
+					if s and s.session == session and s.round == round then
+						dispatchEvent(ev, false, live)
 					end
 				end)
 				stack += 1
@@ -1098,7 +1080,7 @@ local function phaseTitle()
 	if s.phase == "shop" then return "상점 시간" end
 	if s.phase == "over" then return "경기 종료" end
 	if s.pendingDrawPick then return "패 고르기" end
-	if myTurn() then return if s.isExtraTurn then "추가 턴" else "내 차례" end
+	if myTurn() then return if (s.turnDuration or C.turnSeconds) < C.turnSeconds then "시간 단축" else "내 차례" end
 	local active = s.players[s.active]
 	return if active then active.name else ""
 end
@@ -1125,7 +1107,7 @@ local function menuKeys()
 		key(45, "꾸미기", function() lounge.open(s) end),
 		key(26, "설정", function() show("settings") end),
 		codex,
-		if admin then key(35, "관리자", function() show("lab") end) else key(68, "규칙", function() show("help") end),
+		if s.soloBots then key(30, "봇전 종료", function() show("exitBots") end, "red") elseif admin then key(35, "관리자", function() show("lab") end) else key(68, "규칙", function() show("help") end),
 	}
 end
 
@@ -1784,7 +1766,7 @@ local function buildSynergyTexts(id, collabHint)
 		then "완성 가능   ·   " .. rec.name
 		elseif nextRecipe.left == 0 then "완성   ·   " .. rec.name
 		elseif collabHint then "연계   ·   " .. rec.name .. " (" .. nextRecipe.have .. "/" .. #rec.requiredIds .. ")"
-		else "콜라보   ·   " .. rec.name .. " (" .. nextRecipe.have .. "/" .. #rec.requiredIds .. ")"
+		else "콜라보 · " .. rec.name .. "  " .. nextRecipe.have .. "/" .. #rec.requiredIds
 	local accent = if nextRecipe.left <= 1 or collabHint then c.accent else K.grades[math.clamp(rec.tier + 1, 1, 4)]
 	return {
 		header = headerTxt,
@@ -1978,7 +1960,7 @@ local function market()
 		local start = y + 26
 		if s.phase == "shop" and me and not s.canShop then
 			text(page, P, start, w, 56, "이번 상점은 쉬어 갑니다 (" .. doneCnt .. "/" .. totalCnt .. "명 준비)", 28, c.accent, "center")
-			text(page, P, start + 58, w, 60, "골드는 '골드 수급' 증강으로만 얻을 수 있어요. 다른 플레이어의 상점이 끝나면 다음 판이 시작됩니다.", 16, c.sub, "center", nil, true)
+			text(page, P, start + 58, w, 60, "다음 상점까지 골드는 유지됩니다. 다른 플레이어의 상점이 끝나면 다음 판이 시작됩니다.", 16, c.sub, "center", nil, true)
 			return
 		end
 		text(page, P, start, w, 56, if me then "선택/준비 완료 (" .. doneCnt .. "/" .. totalCnt .. "명)" else "관전 중", 30, c.accent, "center")
@@ -2074,15 +2056,18 @@ local function market()
 
 	-- Shop item bar
 	local itemY = if touch then H - 122 else H - 118
+	local orderWidth = math.floor(w * 0.56)
+	local howMany = s.ordersLeft or 0
+	btn(page, P, itemY, orderWidth, itemBarH, "콜라보 재료 주문  ·  " .. howMany .. "회", "rune", function() show("orders") end, 18)
 	local items = C.shopItems or {}
 	if #items > 0 then
-		local iw = math.floor((w - 8 * (#items - 1)) / #items)
+		local iw = math.floor((w - orderWidth - 8 * #items) / #items)
 		for idx, it in ipairs(items) do
 			local bought = s.shopItemsBought and s.shopItemsBought[it.id] == true
 			local afford = me.gold >= it.cost
-			local capTxt = if bought then it.name .. " ✓" else it.name .. " (" .. it.cost .. "G) · " .. it.desc
+			local capTxt = if bought then it.name .. " ✓" else it.name .. "  " .. it.cost .. "G" .. (if iw >= 510 then "  ·  " .. it.desc else "  ·  무작위")
 			local style = if bought then "quiet" elseif afford then "ability" else "quiet"
-			btn(page, P + (idx - 1) * (iw + 8), itemY, iw, itemBarH, capTxt, style, if not bought and afford then function()
+			btn(page, P + orderWidth + 8 + (idx - 1) * (iw + 8), itemY, iw, itemBarH, capTxt, style, if not bought and afford then function()
 				if #me.build >= C.limit then
 					pendingReplace = { op = "buyItem", item = it.id, augId = nil, accept = true }
 					show("replace")
@@ -2159,12 +2144,13 @@ end
 local tips = {
 	{ "판과 승점", "2~4명이 12장씩 받습니다. 첫 제출 점수 제한은 없어요. 손패를 비우면 기본 1점, 먼저 3점(테스트 2점)이면 우승입니다." },
 	{ "직접 배치", "같은 색 연속 숫자 3장 이상, 또는 같은 숫자 다른 색 3~4장을 고르고 묶으세요. 표의 모든 묶음이 유효하고 내 패를 1장 이상 썼으면 제출할 수 있어요." },
-	{ "증강과 골드", "무료 증강은 총 " .. C.freePicks .. "개입니다. 골드는 카드에 '골드 수급'이 적힌 증강으로만 벌 수 있고, 상점 외에 내 능력의 금고에서도 판당 한 번 쓸 수 있습니다. 구매하면 최대 " .. C.limit .. "개까지 보유합니다." },
-	{ "콜라보", "정해진 증강을 모두 모으면 완성됩니다. 모으기 어려운 대신 판을 뒤집을 만큼 강합니다. 골드를 버는 플레이어에게는 부족한 재료가 더 자주 나옵니다." },
+	{ "증강과 골드", "무료 증강은 총 " .. C.freePicks .. "개입니다. 정규전 상점 기본 수입은 5G, 두 번째는 7G예요. 골드는 판 사이 상점에서만 쓰며 남은 돈은 이월됩니다. 증강은 최대 " .. C.limit .. "개까지 보유합니다." },
+	{ "콜라보", "재료를 한 개 이상 갖고 있으면 상점마다 빠진 재료 하나를 골라 살 수 있어요. 진열된 재료는 주문 횟수가 줄지 않아요." },
 	{ "자유 패 조작", "타일(또는 왼쪽 ⋮⋮ 손잡이로 조합 전체)을 끌어 빈 테이블·다른 조합·손패로 자유롭게 이동하세요. 우클릭 시 손패는 한 장 내려놓기, 테이블 타일은 복귀·떼어놓기." },
 	{ "떼기/쪼개기", "나누기를 누르고 오른쪽 묶음의 첫 타일을 탭하세요. 타일을 선택한 뒤 끼워 넣기를 누르면 기준 타일 앞에 들어갑니다. ＋는 끝에 붙입니다." },
-	{ "타이머", "증강 선택/상점 각 " .. C.draftSeconds .. "초(모두 완료 시 즉시 진행). 기본 턴 " .. C.turnSeconds .. "초, 추가 턴 " .. C.extraTurnSeconds .. "초. 패 먹기 시 다음 턴. 판 전체 " .. C.roundSeconds .. "초." },
-	{ "상점", "4칸 진열, 기본 무료 리롤 1회, 🔒 잠금(리롤·다음 상점 유지), 미스터리 팩. 살 수 있는 것이 없으면 자동으로 준비 완료됩니다." },
+	{ "타이머", "증강 선택 " .. C.draftSeconds .. "초, 상점 " .. C.shopSeconds .. "초(모두 완료 시 즉시 진행). 기본 턴 " .. C.turnSeconds .. "초. 패 먹기 시 다음 턴. 판 전체 " .. C.roundSeconds .. "초." },
+	{ "시간 기술", "표적이 된 사람의 다음 차례만 단축하거나 봉인합니다. 봉인은 사람마다 판에 한 번, 패 먹기 없이 건너뜁니다. 이후 정상 턴은 시간 기술을 막습니다." },
+	{ "상점", "실버 3G · 골드 5G · 프리즘 8G · 초월 12G. 무료 리롤 1회. 잠근 카드는 다음 상점까지 유지돼요. 팩은 무작위 증강 1개입니다." },
 	{ "패 탐색(보고 고르기)", "삼지선다·타일 교체 탐색·색상 탐색기·운명의 서고·비밀 봉투 발동 시 중앙에 최대 6장 선택창이 열리며 원하는 1장을 골라 가져옵니다." },
 	{ "미리 구상/증강", "내 턴이 아니어도 손패를 미리 묶어 구상하고, 수동 증강·변환권을 미리 사용할 수 있습니다. (확정 제출·패 먹기만 내 턴)" },
 	{ "조커/특수", "일반 조합당 조커 최대 1개·실제 타일 2개 이상. 색맹·평행세계·무한 순환·2장 콤보 등 강력한 규칙 파괴는 초월(X) 등급입니다." },
@@ -2225,20 +2211,6 @@ local function buildView(v, w, h)
 		end
 		yOff += 56
 	end
-	if use and s.phase=="turn" then
-		local prices=C.vaultPrices
-		local available=canUseManual() and not s.vaultUsed
-		local bw=(w-166)/3
-		text(v,23,yOff,100,42,if s.vaultUsed then "금고 사용함" else "금고 · 판 1회",14,c.gold)
-		for i,entry in ipairs({{"polish","숫자/색 변경"},{"discard","선택 반납"},{"wild","조커 변환"}}) do
-			local mode,label=entry[1],entry[2]
-			local cost=prices[mode]
-			local ok=available and p.gold>=cost and (mode~="discard" or #s.hand>1)
-			btn(v,127+(i-1)*(bw+8),yOff,bw,if touch then 50 else 42,label.." · "..cost.."G",if mode=="wild" then "primary" else "secondary",
-				if ok then function() startCast(nil,mode) end else nil,16)
-		end
-		yOff+=if touch then 58 else 50
-	end
 	local listIds = table.clone(p.build)
 	if p.tempAugment then table.insert(listIds, p.tempAugment) end
 	if p.stolen then table.insert(listIds,1,p.stolen) end
@@ -2275,6 +2247,49 @@ local function buildView(v, w, h)
 	end
 end
 
+local function orderView(v, w, h)
+	if not me or s.phase ~= "shop" then return end
+	local offers = s.orders or {}
+	local left = s.ordersLeft or 0
+	local narrow = w < 660
+	local rw = w - 50
+	local rh = if narrow then 168 else 132
+	K.fit(text(v, 24, 70, w - 48, 30, "보유 " .. me.gold .. "G   ·   지정 주문 " .. left .. "회   ·   진열 상품은 횟수 유지", 18, c.gold, "left", "bold"), 11)
+	if #offers == 0 then
+		K.fit(text(v, 28, 120, w - 56, 84, "연결할 재료가 없어요. 상점에서 콜라보 표시가 있는 증강을 먼저 구매하세요.", 20, c.sub, "center", "bold", true), 12)
+		btn(v, w / 2 - 118, 220, 236, 54, "콜라보 도감", "ability", function() openRecipes() end, 18)
+		return
+	end
+	local area = K.scroll(v, 16, 106, w - 32, h - 120, rh * #offers + 4, positions, "orders")
+	for i, offer in ipairs(offers) do
+		local def, recipe = C.byId[offer.id], C.comboById[offer.recipe]
+		local accent = K.grades[def.tier]
+		local row = K.row(area, 4, 2 + (i - 1) * rh, rw, rh - 10, accent)
+		local note = if offer.missing == 1 then "구매 시 완성 효과" else "재료 " .. (#recipe.requiredIds - offer.missing) .. "/" .. #recipe.requiredIds
+		local status = if offer.slot then "진열" else "주문"
+		local rwText = if narrow then rw - 24 else rw - 186
+		K.emblem(row, 10, 10, 54, def, accent)
+		K.fit(text(row, 74, 7, rwText - 62, 27, recipe.name .. "  ·  " .. note, 16, if offer.missing == 1 then c.emerald else c.sub, "left", "bold"), 10)
+		K.fit(text(row, 74, 35, rwText - 62, 29, C.tiers[def.tier] .. "  " .. def.name, 21, accent, "left", "display"), 11)
+		K.fit(text(row, 12, 66, rwText, if narrow then 35 else 48, if offer.missing == 1 then recipe.desc else def.desc, 15, c.white, "left", "regular", true), 9)
+		local allowed = offer.slot ~= nil or left > 0
+		local label = if not allowed then "주문 소진" elseif me.gold < offer.cost then (offer.cost - me.gold) .. "G 부족"
+			else status .. "  " .. offer.cost .. "G" .. (if #me.build >= C.limit then " · 교체" else "")
+		btn(row, if narrow then 12 else rw - 162, if narrow then 106 else 31, if narrow then rw - 24 else 150, if narrow then 44 else 60, label,
+			if offer.missing == 1 then "go" else "ability", if allowed and me.gold >= offer.cost then function()
+				local order = { id = offer.id, recipe = offer.recipe, price = offer.cost, round = s.round, slot = offer.slot }
+				if #me.build >= C.limit then
+					pendingReplace = { op = "order", augId = offer.id, order = order }
+					show("replace")
+				else
+					show(nil)
+					send("order", order)
+					Audio.play("shopBuy")
+				end
+			end else nil, 17)
+	end
+end
+
 local function replaceView(v, w, h)
 	if not pendingReplace then return end
 	local newDef = if pendingReplace.augId then C.byId[pendingReplace.augId] else nil
@@ -2290,12 +2305,15 @@ local function replaceView(v, w, h)
 		K.emblem(row, 8, 11, 54, def, K.grades[def.tier])
 		K.fit(text(row, 72, 5, rw - 196, 26, def.name, 18, K.grades[def.tier]), 11)
 		K.fit(text(row, 72, 31, rw - 196, 41, def.desc, 14, c.white, nil, "regular", true), 9)
-		btn(row, rw - 116, 12, 106, 52, "바꾸기", "red", function()
+		local needed = pendingReplace.order and table.find(C.comboById[pendingReplace.order.recipe].requiredIds, id)
+		btn(row, rw - 116, 12, 106, 52, if needed then "목표 재료" else "바꾸기", "red", if needed then nil else function()
 			local pr = pendingReplace
 			pendingReplace = nil
 			show(nil)
 			Audio.play("draftPick", newDef and newDef.tier or 2)
-			send(pr.op, { slot = pr.slot, item = pr.item, accept = pr.accept, replaceId = id })
+			local payload = pr.order or { slot = pr.slot, item = pr.item, accept = pr.accept }
+			payload.replaceId = id
+			send(pr.op, payload)
 		end, 19)
 	end
 	if pendingReplace.op == "claimFree" then
@@ -2353,19 +2371,13 @@ end
 local function castView(v, w, h)
 	local card = if skill then C.byId[skill] else nil
 	local returning = castMode=="return"
-	local price = castMode and C.vaultPrices[castMode]
-	local kind = if castMode=="polish" then "manual_half" elseif price then "manual_single" elseif returning then "return" elseif castMode == "free" then "manual_free"
+	local kind = if returning then "return" elseif castMode == "free" then "manual_free"
 		elseif castMode == "half" then "manual_half"
 		else (card and card.kind)
 
 	local heading, subDesc
 	if card then
 		heading, subDesc = card.name, card.desc
-	elseif price then
-		heading = "금고  ·  "..price.."G  /  보유 "..me.gold.."G"
-		subDesc = (if castMode=="wild" then "고른 일반 패를 조커로 바꿉니다."
-			elseif castMode=="discard" then "고른 일반 패 한 장을 더미로 돌려보냅니다. 한 장은 남겨야 합니다."
-			else "고른 일반 패의 숫자 또는 색 하나를 바꿉니다.").." 확정하면 이번 판의 금고가 닫힙니다."
 	elseif returning then
 		heading, subDesc = "선택 반납권  ×  "..s.pendingReturn, "더미에 돌려보낼 일반 패를 고르세요. 한 장은 남겨야 하며 반납권은 이번 판에만 쓸 수 있어요."
 	elseif castMode == "free" then
@@ -2423,7 +2435,7 @@ local function castView(v, w, h)
 				table.insert(candidates,id)
 			end
 		end
-		local large = castMode=="wild" or castMode=="discard" or partial or skill=="A149" or needsTarget or skill=="A051" or skill=="A143"
+		local large = partial or skill=="A149" or needsTarget or skill=="A051" or skill=="A143"
 		local dx,dy = if large then 78 else 58, if large then 94 else 72
 		local cols = math.max(1,math.floor((w-58)/dx))
 		local handArea = K.scroll(v,22,170+offset,w-44,if large then h-258-offset else 120,math.ceil(#candidates/cols)*dy+4,positions,"castHand")
@@ -2506,20 +2518,14 @@ local function castView(v, w, h)
 	elseif picked and kind == "manual_color" then
 		unchanged = color == picked.c
 	end
-	local readyCast = (if returning then canPlan() and not s.retryActive else canUseManual()) and (not price or (not s.vaultUsed and me.gold>=price and (castMode~="discard" or #s.hand>1))) and not unchanged and (not needsTarget or target ~= nil)
+	local readyCast = (if returning then canPlan() and not s.retryActive else canUseManual()) and not unchanged and (not needsTarget or target ~= nil)
 		and (if partial then #chosenTiles>0 and #chosenTiles<=maxTilePick else maxTilePick == 0 or #chosenTiles == maxTilePick)
 		and (not needsRef or refTile ~= nil)
 
 	btn(v, 22, h - 76, 150, 60, "뒤로", "quiet", function() Audio.play("click"); show("skills") end, 16)
-	btn(v, 186, h - 76, w - 208, 60, if readyCast and price then price.."G 사용 확정" elseif readyCast and partial then #chosenTiles.."장 반납" elseif readyCast then "능력 사용" else "먼저 골라 주세요", "go", if readyCast then function()
+	btn(v, 186, h - 76, w - 208, 60, if readyCast and partial then #chosenTiles.."장 반납" elseif readyCast then "능력 사용" else "먼저 골라 주세요", "go", if readyCast then function()
 		local payload = {}
-		if price then
-			payload.mode=castMode
-			payload.tile=chosenTiles[1]
-			if castMode=="polish" then payload.number,payload.color=number,color end
-			show(nil)
-			send("vault",payload)
-		elseif returning then
+		if returning then
 			send("returnChosen",{tiles=chosenTiles})
 			show(nil)
 			Audio.play("tilePlace")
@@ -2571,12 +2577,18 @@ show = function(which)
 		h = math.min(H - 16, if which == "mobileMenu" and s.phase == "lobby" then 330 elseif which == "settings" then 440 elseif which == "emotes" then 430 else 660)
 		x, y = (W - w) / 2, (H - h) / 2
 	end
+	if which == "exitBots" then
+		local short = math.min(h, 242)
+		y, h = y + (h - short) / 2, short
+	end
 	local v = K.panel(popup, x, y, w, h, nil, nil, 18)
 	v.Active = true
 	if which ~= shownModal and not reduceMotion then K.arrive(v, 22) end
 	shownModal = which
 	local title = ({
 		mobileMenu = "메뉴",
+		exitBots = "봇전 종료",
+		orders = "콜라보 재료 주문",
 		closet = "꾸미기",
 		settings = "환경 설정",
 		lab = if activation.preview then "연습실" else "관리자 연습실",
@@ -2606,7 +2618,12 @@ show = function(which)
 		stroke.ZIndex = 3
 	end
 	box(v, 22, 65, w - 44, 2, c.white, 1).BackgroundTransparency = 0.8
-	if which=="mobileMenu" then
+	if which == "exitBots" then
+		K.fit(text(v, 22, 76, w - 44, h - 166, "진행 중인 봇전을 끝내고 방 목록으로 돌아갈까요?", 21, c.white, "center", "bold"), 12)
+		local bw = (w - 56) / 2
+		btn(v, 22, h - 78, bw, 56, "계속하기", "secondary", function() show(nil) end, 20)
+		btn(v, w - bw - 22, h - 78, bw, 56, "종료하기", "red", function() show(nil) send("roomLeave") end, 20)
+	elseif which=="mobileMenu" then
 		Mobile.menu(v,w,h,s,show,lounge.open,openRecipes,function() show(nil) send("roomLeave") end)
 	elseif which == "closet" then
 		lounge.closet(v,w,h,s)
@@ -2621,14 +2638,15 @@ show = function(which)
 		local rows={
 			{66,"배경 음악",Audio.isBgmEnabled(),function() Audio.setBgmEnabled(not Audio.isBgmEnabled()) end},
 			{67,"효과음",Audio.isSfxEnabled(),function() Audio.setSfxEnabled(not Audio.isSfxEnabled()) end},
+			{67,"스킬 음성",activation.voice.enabled,function() activation.voice:setEnabled(not activation.voice.enabled) end, next(activation.voice.clips) == nil},
 			{31,"모션 줄이기",reduceMotion,function() reduceMotion=not reduceMotion end},
 		}
 		for i,row in ipairs(rows) do
-			local y=84+(i-1)*84
-			K.well(v,22,y,w-44,74)
-			local pic=Art.icon(v,row[1],32,y+9,56)
-			K.outline(text(v,if pic then 98 else 40,y+4,w-300,64,row[2],21,c.white,"left","display"),c.deep,1.8)
-			btn(v,w-176,y+11,142,52,if row[3] then "켜짐" else "꺼짐",if row[3] then "go" else "secondary",function()
+			local y=76+(i-1)*68
+			K.well(v,22,y,w-44,61)
+			local pic=Art.icon(v,row[1],32,y+6,48)
+			K.outline(K.fit(text(v,if pic then 92 else 40,y+2,w-278,56,row[2],20,c.white,"left","display"),12),c.deep,1.8)
+			btn(v,w-176,y+5,142,50,if row[5] then "미등록" elseif row[3] then "켜짐" else "꺼짐",if row[5] then "quiet" elseif row[3] then "go" else "secondary",if row[5] then nil else function()
 				row[4]();render()
 			end,18)
 		end
@@ -2651,6 +2669,8 @@ show = function(which)
 		recipes(v, w, h)
 	elseif which == "cast" then
 		castView(v, w, h)
+	elseif which == "orders" then
+		orderView(v, w, h)
 	elseif which == "replace" then
 		replaceView(v, w, h)
 	else
@@ -2663,11 +2683,12 @@ clock = function()
 	if not timer or not s or not s.deadline then return end
 	local nowT = workspace:GetServerTimeNow()
 	local remaining = math.max(0, s.deadline - nowT)
-	local secInt = math.ceil(remaining)
 	local duration = if s.phase == "shop" then C.shopSeconds
 		elseif s.phase == "draft1" or s.phase == "draft2" or s.phase == "round_draft" then C.draftSeconds
-		elseif s.isExtraTurn then C.extraTurnSeconds
-		else C.turnSeconds
+		else s.turnDuration or C.turnSeconds
+	-- A freshly synced client clock can trail the server by a fraction.
+	remaining = math.min(duration, remaining)
+	local secInt = math.ceil(remaining)
 	local caption = secInt .. "초"
 	local tint = if remaining <= 5 then c.danger elseif remaining <= 10 then c.gold else c.accent
 	timer.Text = caption

@@ -78,7 +78,7 @@ local function reverse(m, p, q)
 		State.emitAugment(m, "theft", source, ev)
 	end
 	first.credits = State.grantReturn(m, p, 2, "A161")
-	if landed then Midnight.heist(m, p) end
+	if landed then Midnight.heist(m, p, "A161") end
 	return nil
 end
 
@@ -147,7 +147,7 @@ function Awakened.cast(m, p, a, target)
 			Attack.resolve(m, p.seat, q.seat, 2, { sourceId = id, isSingleTarget = true })
 		else
 			say(m, p, id, "이어진 패 " .. cuts .. "곳 절단!", "theft", q.seat)
-			Midnight.heist(m, p)
+			Midnight.heist(m, p, "A165")
 		end
 		return nil
 	elseif id == "A166" then
@@ -172,7 +172,7 @@ local function grow(m, p, used)
 	end
 end
 
-function Awakened.commit(m, p, stats, extra)
+function Awakened.commit(m, p, stats)
 	local ranks, colors = {}, { 0, 0, 0, 0 }
 	for id in pairs(stats.placedIds or stats.usedIds) do
 		local t = m.tiles[id]
@@ -181,7 +181,7 @@ function Awakened.commit(m, p, stats, extra)
 			colors[t.c] += 1
 		end
 	end
-	-- Rivals' notes spring on every submission, extra turns included.
+	-- Rivals' notes spring on every submission.
 	for _, q in ipairs(m.players) do
 		if q.noteTarget == p.seat and ranks[q.noteNumber] then
 			local n = q.noteNumber
@@ -193,7 +193,6 @@ function Awakened.commit(m, p, stats, extra)
 		end
 	end
 	grow(m, p, stats.usedCount)
-	if extra then return end
 
 	if colors[1] >= 2 and colors[2] >= 2 and claim(m, p, "A163") then
 		local strongest = p.combos.C051
