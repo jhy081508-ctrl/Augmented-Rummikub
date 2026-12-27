@@ -3,6 +3,7 @@
 local K = require(script.Parent:WaitForChild("Kit"))
 local Art = require(script.Parent:WaitForChild("Art"))
 local Wardrobe = require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"):WaitForChild("Wardrobe"))
+local C = require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"):WaitForChild("Catalog"))
 local Mobile = {}
 local c, box, text, btn = K.c, K.box, K.text, K.button
 local function point(input)
@@ -136,9 +137,13 @@ function Mobile.seat(page, s, i, x, y, w, h, target, selectSeat, inspect)
 	K.outline(K.fit(text(v, tx, if slim then 2 else 3, w - tx - 6, if slim then 19 else 24, p.name, if slim then 15 else 16, c.white, "left", "bold"), 10), c.deep, 1.5)
 	local low = s.phase == "turn" and p.count <= 3
 	local line = if slim then 19 else 25
+	local marked = p.clockMark ~= nil
+	local short = playing and (s.turnDuration or C.turnSeconds) < C.turnSeconds
+	local info = if marked then (if p.clockMark == 0 then "봉인" else p.clockMark .. "초")
+		elseif short then "단축" elseif p.clockGuard then "보호" else p.gold .. "G"
 	local half = math.floor((w - tx - 9) * 0.57)
 	K.outline(K.fit(text(v, tx, line, half, 22, p.count .. "장", 18, if low then hex("F2CF82") else c.white, "left", "display"), 12), c.deep, 1.5)
-	K.outline(K.fit(text(v, tx + half, line, w - tx - half - 8, 22, p.gold .. "G", if w < 132 then 13 else 15, c.accent, "right", "bold"), 9), c.deep, 1.5)
+	K.outline(K.fit(text(v, tx + half, line, w - tx - half - 8, 22, info, if w < 132 then 13 else 15, if marked or short then c.danger else c.accent, "right", "bold"), 9), c.deep, 1.5)
 	local gain
 	if s.phase ~= "turn" then
 		for _, r in ipairs(s.results or {}) do
@@ -247,7 +252,9 @@ function Mobile.menu(panel, w, h, s, open, closet, recipes, leave)
 	cell(1, 3, 68, "플레이 방법", "secondary", function()
 		open("help")
 	end)
-	if s.roomId and s.seat==0 then
+	if s.soloBots then
+		cell(2, 3, 30, "봇전 종료", "red", function() open("exitBots") end)
+	elseif s.roomId and s.seat==0 then
 		cell(2,3,30,"관전 종료","red",leave)
 	elseif s.lab or (s.phase == "lobby" and s.profile and s.profile.admin) then
 		cell(2, 3, 35, "관리자 연습실", "secondary", function()

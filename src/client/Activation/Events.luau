@@ -124,6 +124,18 @@ function Events.collect(batch, previous, s, tiles, specs)
 			end
 		end
 	end
+	-- Transformation and full charge share one scene and one spoken cue.
+	-- Keep the joker count on the scene and leave standalone transformations alone.
+	for i = #rest, 1, -1 do
+		local ev = rest[i]
+		if ev.kind == "joker" and ev.source == "A171" and ev.seat then
+			local charge = indexed["C053/" .. ev.seat .. "/charge"]
+			if charge then
+				charge.jokers = ev.count
+				table.remove(rest, i)
+			end
+		end
+	end
 	-- Acquisition is local. Do not replay an entire build on reconnect or
 	-- when a spectator starts observing a different seat.
 	local old = previous and previous.seat == s.seat and previous.session == s.session and previous.players[s.seat]

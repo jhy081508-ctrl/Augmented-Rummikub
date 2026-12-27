@@ -8,7 +8,7 @@ for (const name of ["Sprites", "Art", "Kit", "Vfx", "Layout", "Lounge", "Mobile"
   content +=
     "\nmodules." + name + "=(function(script)\n" + read("src/client/" + name + ".luau") + "\nend)(child)\n";
 }
-for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Controller", "Preview"]) {
+for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Recordings", "Voice", "Cues", "Controller", "Preview"]) {
   content +=
     "\nmodules." + name + "=(function(script)\n" + read("src/client/Activation/" + name + ".luau") + "\nend)(child)\n";
 }

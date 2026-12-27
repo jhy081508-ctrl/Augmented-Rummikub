@@ -119,6 +119,7 @@ function Home.new(send, refresh)
 		K.outline(K.fit(text(row, x, h / 2 - 29, rest, 30, room.host .. "의 방", 21, c.white, "left", "bold"), 12), c.deep, 1.6)
 		local facts = { if open then (C.seats - room.count) .. "자리 남음" elseif state == 2 then "게임 중" else "꽉 찬 방" }
 		table.insert(facts, if room.testMode then "2점 내기" else "3점 내기")
+		if (room.botCount or 0) > 0 then table.insert(facts, "봇 " .. room.botCount) end
 		if room.hints then table.insert(facts, "추천 조합") end
 		K.fit(text(row, x, h / 2 + 2, rest, 23, table.concat(facts, "  ·  "), 15, if open then c.accent else c.dim, "left", "bold"), 10)
 		btn(row, w - bw - 11, (h - 52) / 2, bw, 54, if state == 3 then "꽉 찼어요" elseif state == 2 then "관전" else "입장", if open then "go" else "secondary", if state == 3 then nil else function()
@@ -188,7 +189,32 @@ function Home.new(send, refresh)
 			end
 			o.rects[i] = { x = x + cx, y = y + cy, w = cw, h = ch }
 			local role = if i == 1 then "방장" elseif i == s.seat then "나" else "참가 완료"
-			if not taken then
+			if not taken and host and i == s.count + 1 then
+				local bh = math.min(60, ch - 10)
+				btn(card, 8, (ch - bh) / 2, cw - 16, bh, "＋ 봇 추가", "rune", function()
+					send("addBot", { size = s.count })
+				end, 19)
+			elseif taken and p.bot then
+				local d = math.min(ch - 12, 66)
+				local tall = ch >= 126
+				local left = if tall then 8 elseif cw >= 212 then d + 12 else 6
+				local rw = if host and not tall then 74 else 6
+				if tall or left > 6 then
+					K.sticker(card, p.botIcon or 9, if tall then (cw - 52) / 2 else 6, if tall then 4 else (ch - d) / 2, if tall then 52 else d)
+				end
+				if not tall and p.botName then
+					K.fit(text(card, left, ch/2-24, cw-left-rw, 26, p.botName, 19, c.white, "center", "bold"), 10)
+					K.fit(text(card, left, ch/2+2, cw-left-rw, 20, "봇", 14, c.accent, "center", "bold"), 10)
+				else
+					K.fit(text(card, left, if tall then 54 else 0, cw - left - rw, if tall then 25 else ch, p.name, 19, c.accent, "center", "bold"), 10)
+				end
+				if host then
+					local bw, bh = if tall then math.min(124, cw - 12) else 64, math.min(44, ch - 8)
+					btn(card, if tall then (cw - bw) / 2 else cw - bw - 6, if tall then ch - bh - 4 else (ch - bh) / 2, bw, bh, "빼기", "secondary", function()
+						send("removeBot", { botId = p.botId })
+					end, 16)
+				end
+			elseif not taken then
 				K.fit(text(card, 10, 0, cw - 20, ch, "빈자리", 17, c.dim, "center", "bold"), 11)
 			elseif ch >= 124 then
 				-- Room for a portrait: the badge stands above the name.
@@ -212,7 +238,7 @@ function Home.new(send, refresh)
 			send("setMode", { testMode = not s.testMode })
 		end else nil, 18)
 		local able = host and s.count >= 2
-		local start = btn(dock, 20, by + 56, w - 40, 74, if s.count < 2 then "친구를 기다리는 중" elseif able then s.count .. "명이서 시작" else "방장이 곧 시작해요", "go", if able then function()
+		local start = btn(dock, 20, by + 56, w - 40, 74, if s.count < 2 then (if host then "친구 또는 봇을 기다리는 중" else "친구를 기다리는 중") elseif able then s.count .. "명이서 시작" else "방장이 곧 시작해요", "go", if able then function()
 			send("start", { size = s.count })
 		end else nil, 28)
 		if able then K.pulse(start, 1.012, 1.3) end

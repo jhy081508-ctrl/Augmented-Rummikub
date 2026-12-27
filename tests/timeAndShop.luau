@@ -1,0 +1,312 @@
+-- Server-side integration: a clock mark is not an extra move or a timeout.
+local C = require("../src/shared/Catalog")
+local Rules = require("../src/shared/Rules")
+local Engine = require("../src/server/Engine")(C, Rules)
+local Shop, Pool = Engine.ShopService, Engine.TilePool
+local Voice = require("../src/client/Activation/Voice")
+local Cues = require("../src/client/Activation/Cues")
+
+local function grant(m, p, ids)
+	for _, id in ipairs(ids or {}) do
+		assert(Shop.grantAugment(m, p, id))
+	end
+end
+local function fresh(ids, n, seed)
+	local m = Engine.new(seed or 97, 0, n or 2)
+	local p, q = m.players[1], m.players[2]
+	grant(m, p, ids)
+	m:startRound(0)
+	assert(m.active == 1)
+	return m, p, q
+end
+local function send(m, seat, action, t)
+	local err = m:command(seat, action, t or 1)
+	assert(not err, action.op .. " " .. tostring(err))
+end
+local function meld(m, p, n, colors)
+	local board, ids = Rules.copyBoard(m.board), {}
+	for i = 1, n do
+		local id = p.hand[i]
+		assert(Pool.convertTile(m.tiles, id, if colors then 6 else i, if colors then i else 3, false))
+		table.insert(ids, id)
+	end
+	table.insert(board, { ids = ids })
+	send(m, p.seat, { op = "play", board = board })
+end
+
+for _, spec in ipairs({ { "A053", 3, 25 }, { "A053", 4, 25 }, { "A054", 3, 30 }, { "A059", 4, 20 } }) do
+	local id, count, duration = table.unpack(spec)
+	local m, p, q = fresh({ id })
+	meld(m, p, count, id == "A053")
+	assert(m.active == 2 and m.turnDuration == duration and m.deadline == 1 + duration)
+	assert(p.roundUses[id] == 1 and q.clockGuard and not q.timeMark)
+	assert(m:view(0).turnDuration == duration and m:view(0).players[2].clockGuard)
+	send(m, 2, { op = "draw" }, 2)
+	assert(m.active == 1 and m.deadline == 2 + C.turnSeconds)
+	send(m, 1, { op = "draw" }, 3)
+	assert(m.active == 2 and m.deadline == 3 + C.turnSeconds and not q.clockGuard)
+end
+
+for _, id in ipairs({ "A053", "A054" }) do
+	local m, p = fresh({ id })
+	meld(m, p, 3, id == "A054")
+	assert(m.active == 2 and m.turnDuration == C.turnSeconds and not p.roundUses[id])
+	local n, a = fresh({ id })
+	local ids = { a.hand[1], a.hand[2], a.hand[3] }
+	for i = 1, 2 do
+		assert(
+			Pool.convertTile(n.tiles, ids[i], if id == "A053" then 6 else i, if id == "A053" then i else 3, false)
+		)
+	end
+	assert(Pool.convertTile(n.tiles, ids[3], 0, 0, true))
+	local joker = { n = if id == "A053" then 6 else 3, c = 3 }
+	send(n, 1, { op = "play", board = { { ids = ids, jokers = { [ids[3]] = joker } } } })
+	assert(n.turnDuration == C.turnSeconds and not a.roundUses[id])
+end
+
+do
+	local m, p, q = fresh({ "A060" }, 3)
+	grant(m, q, { "A129", "A033" })
+	local before = table.clone(q.hand)
+	send(m, 1, { op = "target", target = 2 })
+	meld(m, p, 5)
+	assert(m.active == 3 and q.skippedOnce and q.clockGuard and p.roundUses.A060 == 1)
+	assert(q.gold == 0 and q.vaultStage == 0 and q.stats.draws == 0 and #q.hand == #before and m.emptyPasses == 0)
+	for i, id in ipairs(before) do
+		assert(q.hand[i] == id)
+	end
+	assert(m.turnId == 2 and m.turn == 2 and m.baseTurnsInCycle == 2)
+	assert(m:command(2, { op = "play", board = m.board }, 2) ~= nil)
+	local other = m.players[3]
+	grant(m, other, { "A059" })
+	send(m, 3, { op = "target", target = 2 })
+	meld(m, other, 4)
+	assert(not q.timeMark and not other.roundUses.A059)
+	send(m, 1, { op = "draw" }, 4)
+	assert(m.active == 2 and m.turnDuration == C.turnSeconds and not q.clockGuard)
+	send(m, 2, { op = "draw" }, 5)
+	grant(m, other, { "A060" })
+	meld(m, other, 5)
+	assert(not q.timeMark or q.timeMark.seconds > 0, "cannot skip the same player twice")
+	m:startRound(9)
+	assert(not q.clockGuard and not q.skippedOnce and not q.timeMark)
+end
+do
+	local m, p, q = fresh(C.comboById.C038.requiredIds, 4)
+	send(m, 1, { op = "target", target = 3 })
+	meld(m, p, 3)
+	assert(m.active == 2 and m.turnDuration == 20 and m:view(0).players[3].clockMark == 0)
+	assert(m:view(1).players[4].clockMark == 20 and p.pendingReturn == 2)
+	assert(p.roundUses.C038 == 1 and not p.roundUses.C026 and not p.roundUses.A060)
+	send(m, 2, { op = "draw" }, 2)
+	assert(m.active == 4 and m.turnDuration == 20 and m.players[3].skippedOnce)
+	send(m, 4, { op = "draw" }, 3)
+	assert(m.active == 1 and m.turnDuration == 60)
+end
+do
+	local m, p, q = fresh(C.comboById.C026.requiredIds)
+	meld(m, p, 4)
+	assert(m.active == 1 and p.roundUses.C026 and p.pendingReturn == 2 and q.skippedOnce)
+	send(m, 1, { op = "draw" })
+	assert(m.active == 2 and m.turnDuration == 60)
+end
+do
+	local m, p = fresh({ "A059" })
+	m.roundDeadline = 10
+	meld(m, p, 4)
+	assert(m.deadline == 10)
+end
+print("PASS 4 clock techniques, 2 collabs, cycle, normal-turn protection and round boundary")
+
+local function order(m, p, id, recipe)
+	local price = Shop.quotePrice(m, p, C.byId[id])
+	local stocked
+	for index, item in ipairs(p.offer) do
+		if item and item.id == id then stocked = index end
+	end
+	return { op = "order", recipe = recipe, id = id, round = m.round, price = price, slot = stocked }
+end
+do
+	local m, p, q = fresh({ "A162" })
+	m:settle(2, 1)
+	assert(p.gold == 5 and q.gold == 5)
+	Shop.startShop(m, 3)
+	assert(
+		m:view(0).ordersLeft == 0 and #m:view(0).orders == 0 and #m:view(1).orders == 2 and #m:view(2).orders == 0
+	)
+	assert(m:command(1, order(m, p, "A161", "C051"), 4) ~= nil)
+	m:startRound(5)
+	m:settle(6, 1)
+	assert(p.gold == 12 and q.gold == 12)
+	Shop.startShop(m, 7)
+	local bad = order(m, p, "A161", "C051")
+	bad.price = 0
+	assert(m:command(1, bad, 8) ~= nil)
+	bad.price, bad.round = 12, 1
+	assert(m:command(1, bad, 8) ~= nil)
+	assert(m:command(1, order(m, p, "A060", "C051"), 8) ~= nil)
+	p.offer = { false, false, false, false }
+	p.offer[3] = { id = "A161", tier = 4 }
+	local stale = order(m, p, "A161", "C051")
+	p.offer[3] = false
+	assert(m:command(1, stale, 8) ~= nil and p.gold == 12 and p.ordersLeft == 1)
+	local req = order(m, p, "A161", "C051")
+	send(m, 1, req, 8)
+	assert(p.gold == 0 and p.ordersLeft == 0 and p.owned.A161 and p.spentGoldTotal == 12)
+	assert(m:command(1, req, 8) ~= nil)
+	p.gold = 12
+	assert(m:command(1, order(m, p, "A163", "C051"), 8) ~= nil)
+	p.offer[1] = { id = "A163", tier = 4, locked = true }
+	send(m, 1, order(m, p, "A163", "C051"), 8)
+	assert(p.gold == 0 and p.combos.C051 and not p.offer[1] and p.ordersLeft == 0)
+	m:startRound(9)
+	m:settle(10, 1)
+	assert(m.phase == "over" and p.gold == 0 and q.gold == 12 and m.results[1].gold == 0)
+end
+do
+	local m, p = fresh({ "A162", "A161", "A001", "A002", "A003", "A004", "A005" })
+	p.gold = 12
+	Shop.startShop(m, 2)
+	p.offer = { false, false, false, false }
+	local req = order(m, p, "A163", "C051")
+	assert(m:command(1, req, 3) ~= nil and p.gold == 12)
+	req.replaceId = "A161"
+	assert(m:command(1, req, 3) ~= nil and p.gold == 12 and p.ordersLeft == 1)
+	req.replaceId = "A001"
+	send(m, 1, req, 4)
+	assert(#p.build == C.limit and p.combos.C051 and not p.owned.A001 and p.gold == 0)
+end
+do
+	local m, p = fresh({ "A155", "A156", "A022", "A003" })
+	assert(p.gold == 4 and p.pendingFreeConvert == 0)
+	p.gold = 5
+	m:settle(1, 2)
+	assert(p.gold == 12 and m.results[2].allowance == 5 and m.results[2].gold == 7)
+	Shop.startShop(m, 2)
+	p.offer = { false, false, false, false }
+	local req = order(m, p, "A096", "C001")
+	assert(req.price == C.prices[2] - 2)
+	p.gold = req.price
+	send(m, 1, req, 3)
+	assert(p.gold == 3 and p.zeroRefund and p.combos.C001 and p.ordersLeft == 0)
+	p.offer[1] = { id = "A041", tier = 1 }
+	send(m, 1, { op = "buy", slot = 1 }, 4)
+	assert(p.gold == 0 and p.pendingReturn == 0 and p.pendingHalfConvert == 0)
+end
+do
+	local m, p, q = fresh({}, 2)
+	grant(m, q, { "A110" })
+	for _, wallet in ipairs({ 0, 10 }) do
+		q.gold = wallet
+		Engine.MatchState.resetCycleCounters(m)
+		assert(Engine.AttackResolver.resolve(m, 1, 2, 2, { sourceId = "A001" }) == 2)
+		assert(q.gold == wallet + 3)
+	end
+end
+print("PASS income, priced collab orders, shelf, cap swaps, refund, gold-independent damage and final settlement")
+
+local played, destroyed = {}, 0
+local voice = Voice.new(
+	{ A161 = 111, C051_attack = "rbxassetid://222", A162 = 0, A166_write = "bad" },
+	function(clip)
+		table.insert(played, clip)
+		return {
+			Destroy = function()
+				destroyed += 1
+			end,
+		}
+	end
+)
+assert(not voice:play("C051", "unlock", "A161", 0))
+assert(not voice:play("A162", "ward", "A162", 0))
+assert(voice:play("C051", "reverse", Cues.skill("C051", "reverse"), 0))
+assert(not voice:play("C051", "reverse", "A161", 1))
+assert(voice:play("C051", "attack", Cues.skill("C051", "attack"), 2))
+assert(played[1] == "rbxassetid://111" and played[2] == "rbxassetid://222" and destroyed == 1)
+voice:setEnabled(false)
+assert(not voice:play("A161", "reverse", nil, 3) and destroyed == 2)
+assert(Cues.skill("C053", "attack") == "A167" and Cues.skill("C053", "charge") == "A171")
+assert(
+	Cues.result({ mode = "attack", targets = { { amount = 0 }, { amount = 2 }, { amount = 1 } } })
+		== "2명 적중  ·  총 +3장"
+)
+assert(Cues.result({ mode = "reverse", targets = { { count = 0 } } }) == "적중 없음")
+print("PASS local audio ID selection, suppression, cleanup, private and blocked results")
+
+-- With completely ordinary income the second shop must let a saver take
+-- an X card even if the other three cards are locked. A fully pinned shelf
+-- takes precedence. No RNG-dependent reroll is required.
+for seed = 1, 192 do
+	local m, p = fresh({ "A162" }, 2 + seed % 3, seed * 17)
+	m:settle(2, 1)
+	Shop.startShop(m, 3)
+	assert(p.gold == 5)
+	m:startRound(4)
+	m:settle(5, 2)
+	Shop.startShop(m, 6)
+	assert(p.gold == 12)
+	local x = false
+	for _, offer in ipairs(p.offer) do
+		if offer and offer.tier == 4 then
+			x = true
+		end
+	end
+	assert(x, "no X in second shop")
+	local locked = {}
+	for i = 1, 4 do
+		local id = string.format("A%03d", i)
+		locked[i] = { id = id, tier = C.byId[id].tier, locked = i < 4 }
+	end
+	p.offer = locked
+	send(m, 1, { op = "reroll" }, 7)
+	for i = 1, 3 do
+		assert(p.offer[i].locked and p.offer[i].id == locked[i].id)
+	end
+	assert(p.offer[4].tier == 4 and (p.offer[4].id == "A161" or p.offer[4].id == "A163"))
+	p.offer[4].locked = true
+	local last = p.offer[4].id
+	send(m, 1, { op = "reroll" }, 8)
+	assert(p.offer[4].id == last and p.offer[4].locked)
+	grant(m, p, { last })
+	assert(p.offer[4] == false and p.gold == 10)
+end
+print("PASS 192 shop seeds: 5+7G, X reservation, three/four locks, free item stock")
+
+do
+	local shown = {}
+	local first = {
+		source = "C021",
+		isCollab = true,
+		kind = "combo",
+		seat = 1,
+		tier = 3,
+		text = "전원 공격 · 반납 +1",
+	}
+	local second = { source = "C026", kind = "combo", seat = 1, isCollab = true, tier = 3, skill = "A059" }
+	local hit = { source = "C021", isCollab = true, kind = "attack", seat = 2, from = 1, amount = 3, tier = 3 }
+	local headline, original = Cues.headline({ first, hit, second }, C, { { name = "봇" } }, shown, 1)
+	assert(original == first and #headline.trail == 1 and string.find(headline.trail[1], "빙결 결계", 1, true))
+	assert(string.find(headline.text, "총 +3장", 1, true) and string.find(headline.text, "반납 +1", 1, true))
+	assert(not first.trail and not Cues.headline({ hit }, C, {}, shown, 1))
+	assert(Cues.headline({ first }, C, {}, shown, 2).text == "반납 +1  ·  적중 없음")
+end
+print("PASS simultaneous skill labels, actual totals and per-round deduplication")
+
+-- Every recipe resolves to a real owned component or an explicit combined effect.
+for _, recipe in ipairs(C.combos) do
+	local id = recipe.id
+	local modes = if id == "C051"
+		then { "attack", "reverse" }
+		elseif id == "C052" then { "attack" }
+		elseif id == "C053" then { "charge", "attack" }
+		else {}
+	if #modes > 0 then
+		for _, mode in ipairs(modes) do
+			assert(table.find(recipe.requiredIds, Cues.skill(id, mode)), id)
+		end
+	else
+		local component, label = Cues.legacy({ source = id, kind = "combo" }, C)
+		assert(label and #label > 0 and (not component or table.find(recipe.requiredIds, component)), id)
+	end
+end
+print("PASS technique identity for all", #C.combos, "recipes")

@@ -48,7 +48,13 @@ local function take(self, kind, card)
 			v = self.art.activation(self.root)
 		elseif kind == "label" then
 			v = self.kit.text(self.root, 0, 0, 1, 1, "", 14, white, "center", "display")
+			v.TextScaled = true
 			v.TextTruncate = Enum.TextTruncate.AtEnd
+			local cap = Instance.new("UITextSizeConstraint")
+			cap.MinTextSize = 9
+			cap.Parent = v
+			bin.caps = bin.caps or {}
+			bin.caps[i] = cap
 		else
 			v = self.kit.box(self.root, 0, 0, 1, 1, dark, if kind == "pill" then 8 else nil)
 		end
@@ -145,6 +151,8 @@ function Pool:text(caption, x, y, w, size, color, alpha, z, align)
 	position(v, x, y, w, size * 1.45, 0, z)
 	v.Text = caption
 	v.TextSize = math.floor(size + 0.5)
+	local bin = self.bins.label
+	bin.caps[bin.count].MaxTextSize = math.max(9, v.TextSize)
 	v.TextXAlignment = if align then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
 	v.TextColor3, v.TextTransparency = color, 1 - math.min(alpha, 1)
 end

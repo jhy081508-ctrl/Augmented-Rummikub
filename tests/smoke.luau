@@ -112,29 +112,32 @@ local function run(seed, pick, setup)
 	return m
 end
 
--- Without gold-earning augments: never any gold, never more than the free picks.
+-- Every build has a shopping budget. With no income cards, saving the
+-- two guaranteed allowances is exactly the cost of a transcendent.
 for seed = 1, 6 do
-	local m = run(seed, function(_, p)
-		for slot, o in ipairs(p.offer) do
-			local def = C.byId[o.id]
-			if not def.gold and o.id ~= "A068" and o.id ~= "A037" and o.id ~= "A038" and o.id ~= "A039" then
-				return slot
-			end
-		end
-		return 1
-	end)
-	for _, p in ipairs(m.players) do
-		local earns = false
-		for _, id in ipairs(p.build) do
-			earns = earns or C.byId[id].gold
-		end
-		if not earns and not has(p.build, "A068") then
-			assert(p.gold == 0, "gold without a gold augment")
-			assert(#p.build <= C.freePicks, "too many augments")
+	local m = Engine.new(seed, 0, 2)
+	m:startRound(0)
+	local p = m.players[1]
+	m:settle(1, 1)
+	assert(p.gold == C.shopAllowance and p.gold == C.prices[2])
+	Engine.ShopService.startShop(m, 2)
+	assert(m.shopOpen and #p.offer == C.shopSlots)
+	m:startRound(3)
+	m:settle(4, 1)
+	assert(p.gold == C.prices[4])
+	Engine.ShopService.startShop(m, 5)
+	local bought = false
+	for slot, offer in ipairs(p.offer) do
+		if offer.tier == 4 then
+			assert(not act(m, 1, {op="buy", slot=slot}, 6))
+			assert(p.owned[offer.id] and p.spentGoldTotal == C.prices[4])
+			bought = true
+			break
 		end
 	end
+	assert(bought)
 end
-print("PASS no gold without gold augments")
+print("PASS baseline income, guaranteed transcendent at shop two")
 
 -- The first draft always has a gold-earning card, and taking it leads to purchases.
 local buys = 0

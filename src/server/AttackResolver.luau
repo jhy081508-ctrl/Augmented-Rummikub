@@ -141,7 +141,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 				local back = amount * 2 + reflectBonus
 				emitAttackTrigger()
 				if hasC013 then
-					MatchState.emitAugment(m, "effect", "C013", { seat = targetSeat, text = "역반격 +4장 추가!" })
+					MatchState.emitAugment(m, "effect", "C013", { seat = targetSeat, skill = "A050", text = "역반격 +4장 추가!" })
 				end
 				MatchState.emitAugment(m, "reflect", "A050", { seat = targetSeat, to = attackerSeat, amount = back, text = "신의 거울 반사 +" .. back })
 				rewardGoldArmor(m, target)
@@ -163,7 +163,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 					local back = (if hasC025 then amount * 2 else amount) + reflectBonus
 					emitAttackTrigger()
 					if hasC013 then
-						MatchState.emitAugment(m, "effect", "C013", { seat = targetSeat, text = "역반격 +4장 추가!" })
+						MatchState.emitAugment(m, "effect", "C013", { seat = targetSeat, skill = "A043", text = "역반격 +4장 추가!" })
 					end
 					if hasC025 then
 						MatchState.emitAugment(m, "reflect", "C025", { seat = targetSeat, to = attackerSeat, amount = back, text = "절대 반사 +" .. back })
@@ -190,16 +190,11 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 			rewardGoldArmor(m, target)
 			AttackResolver.resolve(m, targetSeat, attackerSeat, 1, { sourceId="A045", isDerived=true })
 		end
-		-- 5) A042 철벽: -1 tile; A110 황금 갑옷: -1 tile when gold >= 6.
+		-- 5) A042 철벽: -1 tile.
 		if MatchState.hasAugment(target, "A042") then
 			amount = math.max(0, amount - 1)
 			MatchState.emitAugment(m, "block", "A042", { seat = targetSeat, text = "피해 -1" })
 		end
-		if MatchState.hasAugment(target, "A110") and target.gold >= 6 then
-			amount = math.max(0, amount - 1)
-			MatchState.emitAugment(m, "block", "A110", { seat = targetSeat, text = "황금 갑옷 피해 -1" })
-		end
-
 		if amount > 0 and #target.hand >= 10 and target.owned.A134 and (target.roundUses.A134 or 0) < 2 then
 			amount -= 1
 			MatchState.recordUsed(target, "A134")
@@ -341,6 +336,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		and MatchState.grantReturn(m, target, 2, "A135") > 0 then
 		MatchState.recordUsed(target, "A135")
 	end
+	if actual > 0 and not isDerived then rewardGoldArmor(m, target) end
 	-- A048 흡수: +1G per tile taken, max 4G per round.
 	if MatchState.hasAugment(target, "A048") and target.absorbGold < 4 then
 		local gain = math.min(actual, 4 - target.absorbGold)

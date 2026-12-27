@@ -5,24 +5,16 @@ local MatchState = require("./MatchState")
 local ShopService = require("./ShopService")
 local EffectQueue = require("./EffectQueue")
 
+local TimeControl = require("./TimeControl")
 local TurnTransaction = {}
 
-local function beginTurn(m:MatchState.RoundState, seat, isExtra, now)
+local function beginTurn(m:MatchState.RoundState, seat, now)
 	m.active = seat
 	m.turn += 1
 	m.turnId += 1
 	m.revision += 1
 	m.stats.turns += 1
-	if isExtra then
-		local p = m.players[seat]
-		p.extraTurnsUsed += 1
-		p.extraQueued = nil
-		EffectQueue.onExtraTurnStart(m, seat, now)
-	else
-		local p = m.players[seat]
-		p.extraQueued = nil
-		EffectQueue.onBaseTurnStart(m, seat, now)
-	end
+	EffectQueue.onBaseTurnStart(m, seat, now)
 	if m.deadline > m.roundDeadline then
 		m.deadline = m.roundDeadline
 	end
@@ -33,7 +25,7 @@ local function startRound(m:MatchState.RoundState, now)
 	m.phase = "turn"
 	m.roundDeadline = now + m.C.roundSeconds
 	m.revision += 1
-	beginTurn(m, m.first, false, now)
+	beginTurn(m, m.first, now)
 end
 
 -- Sole VP-modification site in the entire codebase (§1).
@@ -127,11 +119,6 @@ TurnTransaction.startRound = startRound
 
 local function advanceTurn(m:MatchState.RoundState, now)
 	local p = m.players[m.active]
-	-- Extra turn queued?
-	if p.extraQueued then
-		beginTurn(m, m.active, true, now)
-		return
-	end
 	-- Promote earned conversion rights right away so the player can use them off-turn too.
 	if p.nextTurnFreeConvert > 0 then
 		p.pendingFreeConvert += p.nextTurnFreeConvert
@@ -141,13 +128,7 @@ local function advanceTurn(m:MatchState.RoundState, now)
 		p.pendingHalfConvert += p.nextTurnHalfConvert
 		p.nextTurnHalfConvert = 0
 	end
-	-- Advance base-turn cycle counter.
-	m.baseTurnsInCycle += 1
-	if m.baseTurnsInCycle >= #m.players then
-		MatchState.resetCycleCounters(m)
-	end
-	local nextSeat = (m.active % #m.players) + 1
-	beginTurn(m, nextSeat, false, now)
+	beginTurn(m, TimeControl.nextSeat(m), now)
 end
 
 local function finishZeroPlaceTurn(m:MatchState.RoundState, seat, drew, now)
@@ -156,9 +137,7 @@ local function finishZeroPlaceTurn(m:MatchState.RoundState, seat, drew, now)
 	else
 		m.emptyPasses += 1
 	end
-	if not m.isExtraTurn then
-		EffectQueue.onBaseTurnZeroPlace(m, seat)
-	end
+	EffectQueue.onBaseTurnZeroPlace(m, seat)
 	if #m.pile == 0 and m.emptyPasses >= m.C.emptyPassLimit then
 		m.stats.emptyEnds += 1
 		settleRound(m, nil, "더미 소진 4연속 패스", now)
@@ -184,7 +163,7 @@ end
 
 local function afterDraw(m:MatchState.RoundState, p, now)
 	-- A052 재시도: once per round on base turn, stay in turn to try placing in remaining time (drawn tile NOT in H0!).
-	if not m.isExtraTurn and not p.retryActive and MatchState.hasAugment(p, "A052")
+	if not p.retryActive and MatchState.hasAugment(p, "A052")
 		and (p.roundUses.A052 or 0) < 1 and now < m.deadline
 	then
 		MatchState.recordUsed(p, "A052")
@@ -207,7 +186,7 @@ local function doDraw(m:MatchState.RoundState, seat, now)
 	end
 	p.stats.draws += 1
 	-- A101 삼지선다 (and C041 완벽한 예지): peek 3 (or 5) tiles on draw and pick 1!
-	if not m.isExtraTurn and #m.pile >= 2 and not p.pendingDrawPick and MatchState.hasAugment(p, "A101") then
+	if #m.pile >= 2 and not p.pendingDrawPick and MatchState.hasAugment(p, "A101") then
 		local hasC041 = MatchState.hasCollab(p, "C041")
 		local cnt = if hasC041 then 5 else 3
 		local title = if hasC041 then "완벽한 예지: 5장 중 1장 선택" else "삼지선다: 3장 중 1장 선택"
@@ -342,6 +321,9 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 		if op == "buy" then
 			if p.ready then return "이미 준비 완료했어요." end
 			return ShopService.buy(m, p, action.slot, action.replaceId)
+		elseif op == "order" then
+			if p.ready then return "이미 준비 완료했어요." end
+			return ShopService.order(m,p,action)
 		elseif op == "reroll" then
 			if p.ready then return "이미 준비 완료했어요." end
 			return ShopService.reroll(m, p)
@@ -395,10 +377,7 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 		return nil
 	end
 
-	if op == "vault" then
-		if now >= m.deadline then return "턴이 끝났어요." end
-		return EffectQueue.openVault(m,p,action)
-	elseif op == "use" then
+	if op == "use" then
 		if p.pendingDrawPick or (seat == m.active and p.retryActive) then
 			return "지금은 능력을 쓸 수 없어요."
 		end
@@ -471,12 +450,11 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 		m.emptyPasses = 0
 		MatchState.logHistory(m, tostring(seat) .. "번 " .. tostring(res.placedCount) .. "장 배치")
 
-		-- §4.2 Pipeline: effects -> attack/defense/reflect -> gold/convert -> extra turn.
-		EffectQueue.onCommit(m, seat, res, m.isExtraTurn)
+		-- §4.2 Pipeline: effects -> attack/defense/reflect -> gold/convert -> next-seat clock marks.
+		EffectQueue.onCommit(m, seat, res)
 
 		-- §4.4 Win check MUST happen AFTER reflect/attacks (attacker hand may increase from reflect!).
 		if #p.hand == 0 then
-			p.extraQueued = nil
 			settleRound(m, seat, "손패 0장 승리", now)
 			return nil
 		end

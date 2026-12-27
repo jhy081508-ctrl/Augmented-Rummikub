@@ -6,12 +6,15 @@ local Events = require(folder:WaitForChild("Events"))
 local Queue = require(folder:WaitForChild("Queue"))
 local Pool = require(folder:WaitForChild("Pool"))
 local Scene = require(folder:WaitForChild("Scene"))
+local Cues = require(folder:WaitForChild("Cues"))
+local Voice = require(folder:WaitForChild("Voice"))
+local Recordings = require(folder:WaitForChild("Recordings"))
 local Controller = {}
 Controller.__index = Controller
 
 function Controller.new(layer, kit, art, audio, catalog, view)
 	return setmetatable({
-		pool = Pool.new(layer, kit, art), queue = Queue.new(), audio = audio,
+		pool = Pool.new(layer, kit, art), queue = Queue.new(), audio = audio, voice = Voice.new(Recordings),
 		catalog = catalog, view = view, clock = 0, deferred = {}, elapsed = 0, played = 0,
 		pieces = {}, speed = 1, low = false, reduced = false, serial = false,
 	}, Controller)
@@ -43,6 +46,7 @@ end
 
 function Controller:reset()
 	self:stop()
+	self.voice:stop()
 	self.queue:clear()
 	self.pool:destroy()
 	self.elapsed, self.clock = 0, 0
@@ -54,6 +58,7 @@ function Controller:push(job, round, preview)
 	local spec = Registry[job.id]
 	if not spec then return false end
 	job.enqueued = self.clock
+	job.skill = Cues.skill(job.id, job.mode)
 	return self.queue:push(job, spec, round or 0, preview)
 end
 
@@ -95,7 +100,9 @@ local function frame(self, j, scene)
 	local unlock = j.acquire
 	local host, stage, top, middle = vfx.finale(self.pool.layer, view.w, view.h, {
 		kind = if unlock then "collab_unlock" else "combo",
-		text = if unlock then recipe.summary else scene:caption(),
+		skill = j.skill,
+		technique = if j.skill then self.catalog.byId[j.skill].name else nil,
+		text = if unlock then recipe.summary else Cues.result(j) or scene:caption(),
 	}, recipe, if actor then actor.name else "연습실", self.reduced, self.catalog, self.sandbox)
 	if not host then return end
 	self.show = host
@@ -142,6 +149,24 @@ local function start(self, j)
 	if not simple or j.framed then sound(self, j.spec.intro) end
 end
 
+-- Unframed cards share the same recording table. Multi-target consequences
+-- and acquisition events never repeat the spoken line.
+function Controller:headline(batch, players, shown, round)
+	return Cues.headline(batch, self.catalog, players, shown, round)
+end
+
+function Controller:legacy(ev, headline, live)
+	if headline then
+		ev.skill, ev.technique = Cues.legacy(ev, self.catalog)
+	end
+	if not live or self.sandbox or self.silent or not ev.source or ev.kind == "collab_unlock"
+		or ev.kind == "free" or ev.kind == "trigger" or (ev.isCollab and not headline)
+		or (ev.source == "A067" and not ev.jackpot)
+		or ((ev.source == "A167" or ev.source == "A170") and ev.kind ~= "attack")
+	then return end
+	self.voice:play(ev.source, ev.kind, ev.skill, os.clock())
+end
+
 function Controller:step(dt)
 	if not self:busy() then return end
 	dt *= self.speed
@@ -156,6 +181,12 @@ function Controller:step(dt)
 	local t = progress(self, job)
 	-- Another finale may have taken the screen.
 	if job.framed and not self.show.Parent then t, self.hit = 1, true end
+	if not job.voiced and not job.acquire and not job.late and not self.silent and not self.sandbox
+		and t < 1 and (not job.framed or scene.simple or self.elapsed >= self.vfx.finaleBurst)
+	then
+		job.voiced = true
+		self.voice:play(job.id, job.mode, job.skill, os.clock())
+	end
 	if job.framed and t < 1 and not job.announced and t >= job.spec.hit then
 		job.announced = true
 		announce(self, scene)

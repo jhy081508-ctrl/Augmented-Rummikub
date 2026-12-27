@@ -32,11 +32,11 @@ for tier, tierName in ipairs(C.comboTierNames) do
 end
 print("\n## 증강체 " .. #C.items .. "종\n")
 print(
-	"‘골드 수급’ 증강만 골드를 벌 수 있습니다. ‘골드 필요’ 증강은 골드 수급 증강을 가진 플레이어에게만 나옵니다.\n"
+	"정규전 상점 기본 수입은 5G, 두 번째 상점은 7G입니다. 수급 증강으로 추가 골드를 모아 상점에서만 씁니다. 초월 증강은 12G입니다.\n"
 )
 print("| 번호 | 등급 | 분류 | 이름 | 사용 | 효과 | 골드 |\n| --- | --- | --- | --- | --- | --- | --- |")
 for _, item in ipairs(C.items) do
-	local gold = if item.gold then "수급" elseif item.needsGold then "필요" else ""
+	local gold = if item.gold then "수급" else ""
 	print(
 		string.format(
 			"| %s | %s | %s | %s | %s | %s | %s |",

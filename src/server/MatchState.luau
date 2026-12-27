@@ -13,7 +13,7 @@ export type RoundPlayer = {
 export type RoundState = {
 	round:number, turnId:number, active:number, players:{RoundPlayer}, pile:{number},
 	tiles:{{id:number, n:number, c:number, joker:boolean, [string]:any}},
-	isExtraTurn:boolean, roundDeadline:number, deadline:number, [string]:any,
+	turnDuration:number, roundDeadline:number, deadline:number, [string]:any,
 }
 
 
@@ -41,6 +41,9 @@ local function newPlayer(seat, startingGold)
 		domain = false,
 		limitBreak = false,
 		spentGoldTotal = 0,
+		bonusOrders = 0,
+		ordersLeft = 0,
+		zeroRefund = false,
 		futureInvestRounds = nil,
 		lateBloomerRounds = nil,
 		pendingFreePrism = 0,
@@ -83,8 +86,8 @@ local function newPlayer(seat, startingGold)
 		returnStamp = false,
 		missStreak = 0,
 		sevens = 0,
-		extraTurnsUsed = 0,
-		extraQueued = nil,
+		clockGuard = false,
+		skippedOnce = false,
 		nextTurnFreeConvert = 0,
 		nextTurnHalfConvert = 0,
 		pendingFreeConvert = 0,
@@ -146,7 +149,7 @@ function MatchState.new(C, Rules, TilePool, rngOrSeed, now, seatCount, opts)
 		active = 1,
 		turn = 0,
 		turnId = 0,
-		isExtraTurn = false,
+		turnDuration = C.turnSeconds,
 		turnStartTime = now or 0,
 		revision = 0,
 		phase = "draft1",
@@ -189,16 +192,6 @@ end
 function MatchState.hasCollab(p, cid)
 	-- Temporary augment (A068) NEVER counts toward collabs.
 	return p.combos[cid] == true
-end
-
--- Owns an augment that earns gold.
-function MatchState.earnsGold(m, p)
-	for _, id in ipairs(p.build) do
-		if m.C.byId[id].gold then
-			return true
-		end
-	end
-	return false
 end
 
 -- Uses per round of a manual augment.
@@ -468,15 +461,13 @@ function MatchState.resetPlayerRound(p)
 	p.noteNumber, p.noteTarget = nil, nil
 	p.roundUses = {}
 	p.eggNumber, p.eggGold = nil, 0
-	p.vaultUsed = false
 	p.roundUsedTotal = 0
 	p.bombFactoryAcc = 0
 	p.artisanAcc = 0
 	p.artisanGold = 0
 	p.absorbGold = 0
 	p.goldArmorGain = 0
-	p.extraTurnsUsed = 0
-	p.extraQueued = nil
+	p.timeMark, p.clockGuard, p.skippedOnce = nil, false, false
 	p.nextTurnFreeConvert = 0
 	p.nextTurnHalfConvert = 0
 	p.pendingFreeConvert = 0

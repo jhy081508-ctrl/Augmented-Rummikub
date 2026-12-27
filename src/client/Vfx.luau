@@ -220,10 +220,11 @@ end
 
 local kindTints = {
 	attack = c.mark, gold = c.gold, block = c.blue, reflect = c.blue, convert = c.emerald,
-	rulebreak = hex("CE92E2"), extra = c.accent, round_win = c.accent, match_win = c.accent, luck = c.accent,
+	rulebreak = hex("CE92E2"), time = c.accent, round_win = c.accent, match_win = c.accent, luck = c.accent,
 }
 -- The awakened collection keeps one colour through its name plate and its strike.
 local moveTints = {
+	A053 = hex("D39FFF"), A054 = hex("FFD47C"), A059 = hex("79DBFF"), A060 = hex("F8B259"),
 	A159 = hex("9F82DE"), A160 = hex("8875DA"), A161 = hex("D4705D"), A162 = hex("76B9DB"), A163 = hex("B479DB"),
 	A164 = hex("8C82DE"), A165 = hex("D66679"), A166 = hex("BB5762"), A167 = hex("85C4DE"), A168 = hex("61BAC3"),
 	A169 = hex("D4975E"), A170 = hex("D4B95F"), A171 = hex("D4B25C"), A172 = hex("D8A16B"),
@@ -342,50 +343,77 @@ end
 local function banner(host, W, cy, tint, o, reduced)
 	local port = W < 800
 	local h = if port then 178 else 172
+	local bandHeight = h + 22
 	local span = if port then W - 8 else math.min(W - 40, 800)
 	local left = (W - span) / 2
 	local set = box(host, W / 2, cy, W, h, nil)
 	set.AnchorPoint = Vector2.new(0.5, 0.5)
 	set.ZIndex = 6
-	local band = put(set, "band", W / 2, h / 2, W + 360, if reduced then h else 8, K.rich(tint):Lerp(c.white, 0.1), 0, 1)
+	local band = put(set, "band", W / 2, h / 2, W + 360, if reduced then bandHeight else 8, K.rich(tint):Lerp(c.white, 0.1), 0, 1)
 	if band then
-		if not reduced then swell(band, W + 360, h, 0.16) end
+		if not reduced then swell(band, W + 360, bandHeight, 0.16) end
 	else
-		local flat = box(set, -180, 0, W + 360, h, tint:Lerp(c.deep, 0.76))
+		local flat = box(set, -180, -11, W + 360, bandHeight, tint:Lerp(c.deep, 0.76))
 		K.stroke(flat, tint, 3)
 	end
-	local d = h * 1.12
-	local rx = left + d / 2
-	local shafts = put(set, "rays", rx, h / 2, h * 2.2, h * 2.2, tint:Lerp(c.white, 0.3), 0.5, 2)
-	local seal = put(set, "sigil", rx, h / 2, h * 1.5, h * 1.5, tint:Lerp(c.white, 0.5), 0.45, 2)
-	put(set, "glow", rx, h / 2, h * 1.5, h * 1.5, tint, 0.35, 2)
-	local art = box(set, rx, h / 2, d, d, nil)
+	-- Keep the owner's name under the seal, leaving a separate fitted column
+	-- for the technique and the measured outcome. The rays may bleed. Text may not.
+	local d = math.min(h * 0.79, span * 0.29)
+	local rx = left + d / 2 + 9
+	local ry = h * 0.395
+	local shafts = put(set, "rays", rx, ry, h * 2.2, h * 2.2, tint:Lerp(c.white, 0.3), 0.5, 2)
+	local seal = put(set, "sigil", rx, ry, h * 1.5, h * 1.5, tint:Lerp(c.white, 0.5), 0.45, 2)
+	put(set, "glow", rx, ry, h * 1.5, h * 1.5, tint, 0.35, 2)
+	local art = box(set, rx, ry, d, d, nil)
 	art.AnchorPoint = Vector2.new(0.5, 0.5)
 	art.ZIndex = 4
 	o.relic(art, d)
-	local tx = left + d + 6
-	local tw = left + span - tx - 6
-	local head, letters = K.words(set, o.heading, tx, -9, tw, 90, c.accent)
+	local tx = math.floor(left + d + 26)
+	local tw = math.floor(left + span - tx - 18)
+	local active = o.technique ~= nil
+	local titleY = if active then 48 else 62
+	local head, letters = K.words(set, o.heading, tx + 6, 8, tw - 12, if active then 41 else 55, c.accent)
 	head.ZIndex = 6
-	local title = text(set, tx, 77, tw, 40, o.title, if port then 27 else 33, c.white, "center", "display")
-	title.ZIndex = 6
-	K.outline(K.fit(title, 16), c.deep, 2.6)
-	if o.foot then
-		o.foot(set, tx, 117, tw)
-	else
-		local sub = text(set, tx, 116, tw, h - 128, o.sub or "", 17, tint:Lerp(c.white, 0.78), "center", "bold", true)
-		sub.ZIndex = 6
-		K.outline(K.fit(sub, 11), c.deep, 1.6)
+	local title = text(set, tx, titleY, tw, if active then 28 else 39, o.title, if active then 21 elseif port then 26 else 31, c.white, "center", "display")
+	title.Name, title.ZIndex = "HeadlineTitle", 6
+	K.outline(K.fit(title, 11), c.deep, 2.1)
+	if active then
+		local bw = math.min(tw, 348)
+		local ribbon = box(set, tx + (tw - bw) / 2, 79, bw, 43, tint:Lerp(c.deep, 0.8), 10)
+		ribbon.ZIndex, ribbon.Name = 7, "Technique"
+		K.stroke(ribbon, tint:Lerp(c.white, 0.28), 1.4, 0.16)
+		local inset = if o.ingredient then 50 else 10
+		if o.ingredient then
+			K.emblem(ribbon, 6, 2, 39, o.ingredient, tint).ZIndex = 8
+		end
+		local label = text(ribbon, inset, 2, bw - inset - 12, 39, o.technique, if port then 23 else 26, tint:Lerp(c.white, 0.66), "center", "display")
+		label.Name, label.ZIndex = "ActiveSkill", 8
+		K.outline(K.fit(label, 12), c.deep, 1.7)
+		if not reduced then
+			ribbon.Position = UDim2.fromOffset(tx + (tw - bw) / 2, 84)
+			tween(ribbon, { Position = UDim2.fromOffset(tx + (tw - bw) / 2, 79) }, 0.21, Ease.Quart)
+		end
 	end
-	if o.who and o.who ~= "" then K.tag(set, tx + tw - 132, h - 13, 128, 27, o.who, tint:Lerp(c.deep, 0.3), 14).ZIndex = 7 end
+	if o.foot then
+		o.foot(set, tx, 106, tw)
+	else
+		local y = if active then 125 else 102
+		local sub = text(set, tx, y, tw, h - y - 7, o.sub or "", if active then 17 else 19, tint:Lerp(c.white, 0.82), "center", "bold", true)
+		sub.Name, sub.ZIndex = "HeadlineResult", 6
+		K.outline(K.fit(sub, 10), c.deep, 1.5)
+	end
+	if o.who and o.who ~= "" then
+		local who = K.tag(set, rx - d / 2, h - 35, d, 25, o.who, tint:Lerp(c.deep, 0.3), 14)
+		who.Name, who.ZIndex = "HeadlineOwner", 7
+	end
 	for i = 1, o.stars or 0 do
-		local star = put(set, "grade", rx + (i - (o.stars + 1) / 2) * 30, h - 2, 36, 36, nil, 0, 7)
+		local star = put(set, "grade", rx + (i - (o.stars + 1) / 2) * 26, h - 52, 30, 30, nil, 0, 7)
 		if star and not reduced then
 			star.ImageTransparency = 1
 			later(star, 0.2 + i * 0.055, function()
 				star.ImageTransparency = 0
-				star.Size = UDim2.fromOffset(56, 56)
-				swell(star, 36, 36, 0.2)
+				star.Size = UDim2.fromOffset(42, 42)
+				swell(star, 30, 30, 0.2)
 			end)
 		end
 	end
@@ -395,17 +423,17 @@ local function banner(host, W, cy, tint, o, reduced)
 		fit.Scale = 1.5
 		fit.Parent = art
 		tween(fit, { Scale = 1 }, 0.2, Ease.Quad, Dir.In)
-		art.Position = UDim2.fromOffset(rx - 60, h / 2 - 20)
-		tween(art, { Position = UDim2.fromOffset(rx, h / 2) }, 0.2, Ease.Quad, Dir.In)
+		art.Position = UDim2.fromOffset(rx - 25, ry - 10)
+		tween(art, { Position = UDim2.fromOffset(rx, ry) }, 0.2, Ease.Quad, Dir.In)
 		tween(shafts, { Rotation = 95 }, 2.1, Ease.Linear)
 		tween(seal, { Rotation = -80 }, 2.1, Ease.Linear)
 		later(set, 0.19, function()
-			ring(set, rx, h / 2, d * 0.6, d * 1.9, tint, 0.42, 5)
-			spray(set, "shard", rx, h / 2, 6, d * 0.95, tint, 26, 0.5, 5)
+			ring(set, rx, ry, d * 0.6, d * 1.9, tint, 0.42, 5)
+			spray(set, "shard", rx, ry, 6, d * 0.95, tint, 26, 0.5, 5)
 		end)
 		press(letters, 0.035)
-		title.Position = UDim2.fromOffset(tx + 60, 77)
-		tween(title, { Position = UDim2.fromOffset(tx, 77) }, 0.28, Ease.Quart)
+		title.Position = UDim2.fromOffset(tx, titleY + 5)
+		tween(title, { Position = UDim2.fromOffset(tx, titleY) }, 0.28, Ease.Quart)
 		for i = 0, 1 do
 			local glint = put(set, "streak", W * (0.1 + i * 0.8), 6 + i * (h - 12), W * 0.7, 20, c.white, 0.1, 6)
 			tween(glint, { Position = UDim2.fromOffset(W * (0.95 - i * 0.9), 6 + i * (h - 12)) }, 0.75, Ease.Quart)
@@ -452,7 +480,7 @@ function Vfx.showCutIn(layer, W, H, ev, card, who, reduced)
 	local leave = banner(host, W, H * (if W < 800 then 0.36 else 0.43), tint, {
 		heading = if ev.jackpot then "잭팟"
 			elseif ev.kind == "collab_unlock" then "콜라보 완성" elseif ev.isCollab then "콜라보 발동" else "초월 발동",
-		title = title,
+		title = if ev.jackpot then sub else title,
 		sub = if sub ~= title then sub else "",
 		who = who,
 		stars = math.clamp(ev.tier or 0, 0, 4),
@@ -669,14 +697,50 @@ local function charm(f)
 end
 kinds.joker, kinds.convert = charm, charm
 
-function kinds.extra(f)
-	for i = 1, 6 do
-		local y = f.H * (0.2 + i * 0.1)
-		local v = put(f.layer, "streak", -160, y, 330, 12 + i % 3 * 7, if i % 2 == 0 then c.white else f.tint, 0.1, 35)
-		tween(v, { Position = UDim2.fromOffset(f.W + 220, y) }, 0.34 + i % 3 * 0.07, Ease.Quad, Dir.In)
-		melt(v, 0.36, 0.14)
+-- A twelve-mark dial runs backwards and snaps shut on the targeted seat.
+-- The same face appears behind the combination band, at a larger scale.
+local function clockSeal(layer, x, y, radius, tint, z, lock)
+	local d = radius * 2
+	local face = box(layer, x, y, d, d, nil)
+	face.Name, face.ZIndex = "ClockSeal", z
+	face.AnchorPoint = Vector2.new(0.5, 0.5)
+	put(face, "glow", radius, radius, d * 1.5, d * 1.5, tint, 0.24, 1)
+	local seal = put(face, "sigil", radius, radius, d * 1.14, d * 1.14, tint, 0.18, 2)
+	tween(seal, { Rotation = -75 }, 0.45, Ease.Quart)
+	local unit = radius / 90
+	for i = 0, 11 do
+		local angle = i * math.pi / 6
+		local major = i % 3 == 0
+		local tick = box(face, radius * (1 + 0.82 * math.sin(angle)), radius * (1 - 0.82 * math.cos(angle)),
+			unit * (if major then 5 else 3), unit * (if major then 17 else 10), if major then c.gold else tint:Lerp(c.white,0.75), 2)
+		tick.AnchorPoint, tick.Rotation, tick.ZIndex = Vector2.new(0.5,0.5), i*30, 3
 	end
-	bolt(f.layer, f.ax, f.ay, 60, 130, f.tint, 14, 37)
+	for i = 1, 2 do
+		local pivot = box(face, 0, 0, d, d, nil)
+		pivot.Rotation, pivot.ZIndex = if i == 1 then 295 else 139, 4
+		local length = radius * (if i == 1 then 0.7 else 0.5)
+		box(pivot, radius - 2.5*unit, radius - length, 5*unit, length + 8*unit, if i == 1 then c.white else c.gold, 3)
+		tween(pivot, {Rotation = if lock then 0 elseif i == 1 then 120 else 0}, 0.34, Ease.Quart)
+	end
+	put(face, "grade", radius, radius, 22*unit, 22*unit, nil, 0, 6)
+	untouchable(face)
+	later(face, 0.34, function()
+		ring(face, radius, radius, d*0.7, d*1.28, c.white, 0.32, 7)
+		if lock then
+			for _, a in ipairs({ -38, 38 }) do
+				local bar = put(face, "streak", radius, radius, 0, 12*unit, c.gold, 0, 6, a)
+				swell(bar, d*1.2, 12*unit, 0.14)
+			end
+		end
+	end)
+	later(face, 0.79, function() dissolve(face, 0.23) end)
+	later(face, 1.04, function() face:Destroy() end)
+end
+
+function kinds.time(f)
+	local r = math.min(70, f.H * 0.13)
+	local x, y = math.clamp(f.tx, r + 4, f.W - r - 4), math.clamp(f.ty, r + 4, f.H - r - 4)
+	clockSeal(f.layer, x, y, r, f.tint, 35, f.seconds == 0)
 end
 
 function kinds.rulebreak(f)
@@ -715,7 +779,7 @@ function Vfx.playCategoryFx(layer, W, H, ev, seats, felt, reduced)
 	local ax, ay = centre(if hit then ev.from or ev.seat else ev.seat)
 	local tx, ty = centre(if hit then ev.seat else ev.to or ev.seat)
 	play({
-		layer = layer, W = W, H = H, hit = hit, amount = ev.amount or 1, felt = felt,
+		layer = layer, W = W, H = H, hit = hit, amount = ev.amount or 1, felt = felt, seconds = ev.seconds,
 		ax = ax, ay = ay, tx = tx, ty = ty,
 		cx = felt.x + felt.w / 2, cy = felt.y + felt.h / 2,
 		tint = moveTints[ev.source] or kindTints[ev.kind] or c.purple,
@@ -725,18 +789,19 @@ end
 -- "+5장" and friends rising from a player's plate.
 function Vfx.playerBurst(layer, W, rect, label, tint, reduced)
 	if not layer or not layer.Parent or not rect then return end
-	local w, h = 200, 58
-	local x, y = math.clamp(rect.x + rect.w / 2, w / 2 - 12, W - w / 2 + 12), rect.y + rect.h * 0.6
+	local w, h = math.clamp(rect.w - 5, 96, 200), 54
+	local x = math.clamp(rect.x + rect.w / 2, w / 2 + 4, W - w / 2 - 4)
+	local y = math.max(h / 2 + 6, rect.y + rect.h * 0.6)
 	local host = box(layer, x, y, w, h, nil)
 	host.AnchorPoint = Vector2.new(0.5, 0.5)
 	host.ZIndex = 41
 	local words, letters = Art.words(host, label, 0, 0, w, h, tint)
-	if not words then K.tag(host, 26, 13, w - 52, 32, label, tint:Lerp(c.deep, 0.25), 17) end
+	if not words then K.tag(host, 4, 11, w - 8, 32, label, tint:Lerp(c.deep, 0.25), 17) end
 	untouchable(host)
 	if not reduced then
 		if words then press(letters, 0.03) end
 		-- Seats in landscape touch the top edge, so the word may only climb a little there.
-		local climb = math.clamp(y - h / 2, 4, 26)
+		local climb = math.clamp(y - h / 2 - 5, 0, 26)
 		later(host, 0.24, function()
 			tween(host, { Position = UDim2.fromOffset(x, y - climb) }, 0.6)
 		end)
@@ -807,7 +872,12 @@ local function coins(host, W, H, cx, cy, n)
 end
 
 -- Extra spectacle behind the band for the show-stoppers.
+local function clockFinale(host, W, H, cx, cy, tint, ev)
+	clockSeal(host, cx, cy, math.min(H * 0.39, W * 0.37, 260), tint, 4, not ev.seconds or ev.seconds == 0)
+end
 local shows = {
+	C026 = clockFinale,
+	C038 = clockFinale,
 	C047 = function(host, W, _H, cx, cy, tint)
 		for i = -1, 1 do
 			later(host, (i + 1) * 0.12, function() boom(host, cx + i * math.min(W * 0.31, 320), cy + 130, 150, if i == 0 then c.gold else tint, 7) end)
@@ -850,7 +920,9 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 	local o = {
 		heading = if ev.kind == "collab_unlock" then "콜라보 완성" else "콜라보 발동",
 		title = recipe.name,
-		sub = (if ev.kind == "combo" then summary(ev) else recipe.summary) or "",
+		sub = if ev.kind ~= "collab_unlock" and ev.text and summary(ev) ~= "" then summary(ev) else recipe.summary,
+		technique = ev.technique,
+		ingredient = ev.skill and C.byId[ev.skill],
 		who = who,
 		stars = math.clamp(recipe.tier + 1, 1, 4),
 		relic = function(p, d) K.emblem(p, 0, 0, d, recipe, tint) end,
@@ -859,8 +931,21 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 	local stage = box(host, 0, 0, W, H, nil)
 	stage.Name, stage.ZIndex, stage.Active = "Stage", 5, false
 	local leave
+	local function showBanner(at)
+		leave = banner(host,W,at,tint,o,reduced)
+		local trail = ev.trail
+		if not trail or #trail == 0 then return end
+		local w = math.min(W - 44, 566)
+		local rows = math.max(1,math.min(3,math.floor((H - at - 108)/36)))
+		for i=1,math.min(rows,#trail) do
+			local label = trail[i]
+			if i == rows and #trail > rows then label ..= "  +" .. (#trail - rows) end
+			local plate = K.tag(host,(W-w)/2,at+106+(i-1)*36,w,31,label,tint:Lerp(c.deep,0.52),16)
+			plate.ZIndex,plate.Name,plate.Active = 8,"CompanionSkill",false
+		end
+	end
 	if reduced then
-		leave = banner(host, W, math.min(190, H * 0.36), tint, o, true)
+		showBanner(math.min(190, H * 0.36))
 	else
 		local orbit = box(host, 0, 0, W, H, nil)
 		orbit.ZIndex = 3
@@ -872,12 +957,15 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 			local a = (i - 1) * math.pi * 2 / count - 1.1
 			local x = cx + math.cos(a) * math.min(250, W * 0.36)
 			local y = cy + math.sin(a) * math.min(190, H * 0.3)
+			local focus = id == ev.skill
 			local medal = box(orbit, x, y, 104, 104, nil)
 			medal.AnchorPoint = Vector2.new(0.5, 0.5)
-			medal.ZIndex = 3
+			medal.ZIndex = if focus then 5 else 3
+			if focus then ring(orbit, x, y, 80, 145, c.gold, 0.28, 3) end
 			put(medal, "glow", 52, 52, 190, 190, tint, 0.2, 0)
 			put(medal, "medal", 52, 52, 108, 108, nil, 0, 1)
-			K.emblem(medal, 13, 13, 78, C.byId[id], tint).ZIndex = 2
+			local pad = if focus then 3 else 13
+			K.emblem(medal, pad, pad, 104 - pad * 2, C.byId[id], if focus then c.gold else tint).ZIndex = 2
 			medal.Rotation = math.cos(a) * 32
 			tween(medal, { Rotation = 0, Position = UDim2.fromOffset(cx, cy) }, 0.32 + i * 0.026, Ease.Quart, Dir.In)
 		end
@@ -905,8 +993,8 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 					melt(token, 0.42, 0.4)
 				end
 			end
-			if shows[recipe.id] then shows[recipe.id](host, W, H, cx, cy, tint) end
-			leave = banner(host, W, cy, tint, o, false)
+			if shows[recipe.id] then shows[recipe.id](host, W, H, cx, cy, tint, ev) end
+			showBanner(cy)
 		end)
 	end
 	task.delay((if reduced then Vfx.finaleStill else Vfx.finaleLength - 0.23) / Vfx.pace, function()

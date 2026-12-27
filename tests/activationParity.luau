@@ -1,9 +1,12 @@
 -- Optional differential test. See docs/activation-vfx.md for the baseline export.
 -- Both engines consume the same catalog, rules and deterministic commands.
--- Omit only the presentation log, its sequence, and the C053 badge in views.
+-- Ignore presentation activity. Retired fields and 4.1 additions must be idle in these combat cases.
 local C = require("../src/shared/Catalog")
 local Rules = require("../src/shared/Rules")
-local oldEngine = require("../tools/vfx-baseline/src/server/Engine")(C, Rules)
+-- The 4.0 engine reads these even with no extra-turn cards equipped.
+local oldConfig = table.clone(C)
+oldConfig.maxExtraPerRound, oldConfig.maxExtraSingularity, oldConfig.extraTurnSeconds = 3, 6, 30
+local oldEngine = require("../tools/vfx-baseline/src/server/Engine")(oldConfig, Rules)
 local newEngine = require("../src/server/Engine")(C, Rules)
 local fields, snapshots, views, scenarios = 0, 0, 0, 0
 local function same(a, b, name)
@@ -22,14 +25,34 @@ local function same(a, b, name)
 		assert(a[k] ~= nil, name .. " unexpected " .. tostring(k))
 	end
 end
+local function neutralClock(copy)
+	assert(not copy.isExtraTurn and (copy.turnDuration or C.turnSeconds) == C.turnSeconds)
+	copy.isExtraTurn, copy.turnDuration = nil, nil
+	local players = {}
+	for i, player in ipairs(copy.players) do
+		local p = table.clone(player)
+		assert((p.extraTurnsUsed or 0) == 0 and not p.vaultUsed and not p.timeMark and not p.clockGuard and not p.skippedOnce)
+		assert((p.bonusOrders or 0) == 0 and (p.ordersLeft or 0) == 0 and not p.zeroRefund)
+		p.extraTurnsUsed, p.vaultUsed, p.clockGuard, p.skippedOnce = nil, nil, nil, nil
+		p.bonusOrders, p.ordersLeft, p.zeroRefund = nil, nil, nil
+		players[i] = p
+	end
+	copy.players = players
+end
 local function normalized(m)
 	local copy = table.clone(m)
 	copy.C, copy.Rules, copy.TilePool, copy.rng, copy.events, copy.eventSeq = nil, nil, nil, nil, nil, nil
+	neutralClock(copy)
 	return copy
 end
 local function display(m, i)
 	local v = m:view(i)
 	v.events, v.eventSeq = nil, nil
+	if v.vaultUsed ~= nil then assert(v.vaultUsed == (i == 0)) end
+	v.vaultUsed = nil
+	neutralClock(v)
+	assert((v.ordersLeft or 0) == 0 and (not v.orders or not next(v.orders)))
+	v.orders, v.ordersLeft = nil, nil
 	for _, p in ipairs(v.players) do
 		if p.notes then
 			p.notes.C053 = nil

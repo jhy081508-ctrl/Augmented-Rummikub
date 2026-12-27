@@ -150,7 +150,7 @@ local function update(snapshot, session)
 	snapshot.session = session or 1
 	snapshot.profile = profile
 	for i, p in ipairs(snapshot.players) do
-		p.name = if i == 1 then "루나" elseif i == 2 then "밤의 경비원" else "PLAYER " .. i
+		p.name = if p.bot then p.name elseif i == 1 then "루나" elseif i == 2 then "밤의 경비원" else "PLAYER " .. i
 		p.wear = if i == 1 then profile.wear else { aura = Wardrobe.styles[i * 4].id, tile = "ivory" }
 	end
 	remote.OnClientEvent.fn(snapshot)
@@ -242,6 +242,14 @@ click(page,"바로 플레이")
 assert(requests[#requests].op=="roomCreate" and requests[#requests].hints)
 update(lobbyState)
 capture("room")
+click(page, "＋ 봇 추가")
+assert(requests[#requests].op == "addBot" and requests[#requests].size == 1)
+local botLobby = {phase="lobby", seat=1, count=2, botCount=1, players={{},{name="봇 · 단추", botName="단추", botIcon=8, bot=true, botId=9}}}
+update(botLobby)
+capture("roomBots")
+click(page, "빼기")
+assert(requests[#requests].op == "removeBot" and requests[#requests].botId == 9)
+update(lobbyState)
 if folded then
 	click(page, "메뉴")
 	capture("homemenu")
@@ -449,7 +457,7 @@ end
 do
 	-- Somebody else's turn, then the same table as a visitor sees it.
 	local other = match:view(1)
-	other.active, other.isExtraTurn = 2, false
+	other.active = 2
 	update(other, 2)
 	capture("offturn")
 	assert(not myTurn() and tableRect.h > 0)
@@ -469,20 +477,10 @@ show("settings")
 capture("settings")
 show("skills")
 capture("skills")
-do
-	local balance=me.gold
-	me.gold=7
-	show("skills")
-	click(popup,"조커 변환 · 7G")
-	assert(castMode=="wild")
-	local id
-	for _,tid in ipairs(s.hand) do if not tiles[tid].joker then id=tid break end end
-	togglePickTile(id,1)
-	click(popup,"7G 사용 확정")
-	local req=requests[#requests]
-	assert(req.op=="vault" and req.mode=="wild" and req.tile==id)
-	me.gold=balance
+for _, el in ipairs(popup:GetDescendants()) do
+	assert(not string.find(el.Name, "조커 변환 · 7G", 1, true))
 end
+show(nil)
 for _, item in ipairs(C.items) do
 	if item.kind ~= "passive" then
 		startCast(item.id)
@@ -690,7 +688,10 @@ do
 			{ "A043", "reflect", { seat = 1, to = 2, amount = 3 } },
 			{ "A024", "gold", { seat = 1, amount = 12 } },
 			{ "A013", "joker", { seat = 1, count = 1 } },
-			{ "A053", "extra", { seat = 1 } },
+			{ "A053", "time", { seat = 1, to = 2, seconds = 25, text = "2번 다음 턴 25초" } },
+			{ "A054", "time", { seat = 1, to = 2, seconds = 30, text = "2번 다음 턴 30초" } },
+			{ "A059", "time", { seat = 1, to = 2, seconds = 20, text = "2번 다음 턴 20초" } },
+			{ "A060", "time", { seat = 1, to = 2, seconds = 0, text = "2번 다음 턴 봉인" } },
 			{ "A083", "rulebreak", { seat = 1 } },
 			{ "A063", "luck", { seat = 1 } },
 			{ "A159", "attack", { from = 1, seat = 2, amount = 3, text = "Lv.5 · 전원 3장 공격!" } },
@@ -705,10 +706,21 @@ do
 		}) do
 			still(item[1], { 0.12, 0.3, 0.5 }, function() dispatchEvent(event(item[1], item[2], item[3])) end)
 		end
+		still("companion", { 0.75, 1.5 }, function()
+			local batch = {
+				event("C038", "combo", {skill = "A060", text = "2번 다음 턴 봉인 · 다른 2명 20초 · 반납 +2"}),
+				event("C021", "combo", {text = "모든 상대 4장 공격"}),
+				event("C021", "attack", {from=1,seat=2,amount=4}),
+				event("C021", "attack", {from=1,seat=3,amount=2}),
+			}
+			local top = activation:headline(batch, state.players, {}, state.round)
+			assert(top.skill=="A060" and #top.trail==1 and string.find(top.trail[1],"총 +6장",1,true))
+			dispatchEvent(top,true)
+		end)
 		still("round", { 0.1, 0.3, 0.9 }, function() dispatchEvent(event(nil, "round_win", { name = "루나", text = "루나 · 1점 획득", tier = 0 })) end)
 		still("match", { 0.3, 0.9 }, function() dispatchEvent(event(nil, "match_win", { name = "루나", text = "루나 · 최종 우승", tier = 0 })) end)
 		still("jackpot", { 0.3, 0.9 }, function() dispatchEvent(event("A139", "luck", { jackpot = true, text = "777 골드 획득" })) end)
-		for _, id in ipairs({ "C001", "C047", "C049", "C050" }) do
+		for _, id in ipairs({ "C001", "C026", "C038", "C047", "C049", "C050" }) do
 			still(id, { 0.2, 0.5, 0.75, 1.5 }, function() dispatchEvent(event(id, "combo", { text = C.comboById[id].summary }), true) end)
 		end
 		events = original
@@ -740,6 +752,31 @@ vfxLayer:ClearAllChildren()
 capture("shop")
 if audit then
 	checkCards(false)
+end
+do
+	local r = TestEngine.new(24, 0, 2)
+	local user = r.players[1]
+	for _, id in ipairs({"A161","A162","A167","A160"}) do
+		assert(TestEngine.ShopService.grantAugment(r,user,id))
+	end
+	r:startRound(0)
+	r:settle(2,1)
+	user.gold=12
+	TestEngine.ShopService.startShop(r, workspace:GetServerTimeNow())
+	user.offer={{id="A171",tier=3},false,false,false}
+	update(r:view(1),99)
+	vfxLayer:ClearAllChildren()
+	click(page, "콜라보 재료 주문  ·  1회")
+	assert(modal=="orders")
+	capture("orders")
+	click(popup,"주문  12G")
+	local order = requests[#requests]
+	assert(order.op=="order" and order.id=="A163" and order.price==12 and order.recipe=="C051" and order.round==1)
+	assert(not r:command(1,order,6))
+	assert(user.gold==0 and user.combos.C051 and user.ordersLeft==0)
+	update(r:view(1),99)
+	vfxLayer:ClearAllChildren()
+	snapshot()
 end
 if clip then
 	-- Feed the actual unlock event and a real four-player turn to the client.
