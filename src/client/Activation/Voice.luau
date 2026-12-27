@@ -21,7 +21,7 @@ local function assetId(value)
 	return nil
 end
 
-function Voice.new(ids, play)
+function Voice.new(ids, play, audio)
 	local clips = {}
 	for key, value in pairs(ids) do
 		local id = assetId(value)
@@ -29,13 +29,29 @@ function Voice.new(ids, play)
 			clips[key] = "rbxassetid://" .. id
 		end
 	end
-	return setmetatable({ clips = clips, enabled = true, playClip = play, last = -math.huge }, Voice)
+	return setmetatable({ clips = clips, audio = audio, enabled = true, playClip = play, last = -math.huge }, Voice)
+end
+
+local accents = {
+	A160 = { 2.08, "reroll", 0.27 },
+	C052_unlock = { 1.52, "joker", 0.24 },
+	C051_unlock = { 1.48, "convert", 0.22 },
+	A166_verdict = { 3.22, "tilePlace", 0.32 },
+	A165 = { 2.83, "attack", 0.19 },
+	A162 = { 2.14, "block", 0.18 },
+}
+
+local function release(self)
+	if self.audio and self.audio.setVoiceActive then
+		self.audio.setVoiceActive(false)
+	end
 end
 
 function Voice:stop()
 	if self.current then
 		local sound = self.current
 		self.current = nil
+		release(self)
 		sound:Destroy()
 	end
 	self.last, self.lastClip = -math.huge, nil
@@ -49,17 +65,31 @@ function Voice:setEnabled(value)
 end
 
 function Voice:play(id, mode, skill, now)
-	if not self.enabled or not id or mode == "acquire" or mode == "unlock" then
+	if not self.enabled or not id or mode == "acquire" then
 		return false
 	end
 	local suffix = "_" .. (mode or "effect")
 	local clips = self.clips
-	local clip = clips[id .. suffix] or clips[id] or (skill and (clips[skill .. suffix] or clips[skill]))
+	local key = id .. suffix
+	if not clips[key] and mode ~= "unlock" then
+		if clips[id] then
+			key = id
+		elseif skill and clips[skill .. suffix] then
+			key = skill .. suffix
+		elseif skill then
+			key = skill
+		end
+	end
+	local clip = clips[key]
 	if not clip then
 		return false
 	end
 	local elapsed = now - self.last
-	if elapsed < 0.55 or (clip == self.lastClip and elapsed < 1.6) then
+	if
+		elapsed < 0.55
+		or (clip == self.lastClip and elapsed < 4)
+		or (self.current and not self.playClip and elapsed < 2.5 and mode ~= "unlock" and not skill)
+	then
 		return false
 	end
 	self:stop()
@@ -80,15 +110,38 @@ function Voice:play(id, mode, skill, now)
 			return
 		end
 		self.current = nil
+		release(self)
 		sound:Destroy()
 	end
+	local started = false
+	local function begin()
+		if started or self.current ~= sound then
+			return
+		end
+		started = true
+		if self.audio and self.audio.setVoiceActive then
+			self.audio.setVoiceActive(true)
+		end
+		local cue = accents[key]
+		if cue and self.audio then
+			task.delay(cue[1], function()
+				if self.current == sound and sound.IsPlaying then
+					self.audio.play(cue[2], nil, cue[3])
+				end
+			end)
+		end
+		task.delay(6, clear)
+	end
+	sound.Loaded:Connect(begin)
 	sound.Ended:Connect(clear)
 	task.delay(1.25, function()
 		if self.current == sound and not sound.IsLoaded then
 			clear()
 		end
 	end)
-	task.delay(6, clear)
+	if sound.IsLoaded then
+		begin()
+	end
 	sound:Play()
 	return true
 end

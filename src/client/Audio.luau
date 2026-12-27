@@ -134,11 +134,12 @@ function Audio.init()
 	end)
 end
 
+local voiceActive = false
 local function updateBgmVolumes(fadeDur)
 	fadeDur = fadeDur or 0.65
 	for key, snd in pairs(bgmSounds) do
 		local cfg = Audio.CONFIG.bgm[key]
-		local want = if bgmEnabled and currentTrack == key then cfg.vol * Audio.CONFIG.bgmVolumeScale else 0
+		local want = if bgmEnabled and currentTrack == key then cfg.vol * Audio.CONFIG.bgmVolumeScale * (if voiceActive then 0.24 else 1) else 0
 		if want > 0 then
 			pcall(function()
 				if not snd.IsPlaying then
@@ -182,7 +183,14 @@ function Audio.setPhase(phase, isMatchPoint)
 	updateBgmVolumes(0.75)
 end
 
-function Audio.play(name, tierOrPitch)
+function Audio.setVoiceActive(active)
+	if voiceActive == active then return end
+	voiceActive = active
+	updateBgmVolumes(if active then 0.10 else 0.42)
+end
+
+local skillSounds = {attack=true,block=true,reflect=true,joker=true,convert=true,extra=true,combo=true,transcendent=true,reroll=true}
+function Audio.play(name, tierOrPitch, mixGain)
 	if not sfxEnabled then
 		return
 	end
@@ -197,7 +205,8 @@ function Audio.play(name, tierOrPitch)
 		pcall(function()
 			local snd = Instance.new("Sound")
 			snd.SoundId = spec.id
-			snd.Volume = spec.vol * Audio.CONFIG.sfxVolumeScale
+			local gain = mixGain or (if voiceActive and skillSounds[name] then 0.14 else 1)
+			snd.Volume = spec.vol * Audio.CONFIG.sfxVolumeScale * gain
 			local speed = spec.speed or 1.0
 			if spec.tierScale and type(tierOrPitch) == "number" then
 				local idx = math.clamp(math.floor(tierOrPitch), 1, 4)
