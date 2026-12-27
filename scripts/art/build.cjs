@@ -1,40 +1,40 @@
 // Paints the interface sheets into assets/original and writes src/client/Sprites.luau.
 // node scripts/art/build.cjs, then node scripts/atlas.cjs. Requires @napi-rs/canvas.
-// LETTERING=folder with LilitaOne-Regular.ttf and BlackHanSans-Regular.ttf, both under the
-// SIL Open Font License at github.com/google/fonts (ofl/lilitaone, ofl/blackhansans).
+// LETTERING=folder with AbrilFatface-Regular.ttf and NanumMyeongjo-ExtraBold.ttf, both under the
+// SIL Open Font License at github.com/google/fonts (ofl/abrilfatface, ofl/nanummyeongjo).
 const fs = require("node:fs");
 const { GlobalFonts, createCanvas, loadImage } = require("@napi-rs/canvas");
 const { glow, hexa } = require("./relief.cjs");
 const root = "assets/original";
-for (const [file, name] of [["LilitaOne", "Lilita"], ["BlackHanSans", "Hero"]])
-  if (!process.env.LETTERING || !GlobalFonts.registerFromPath(process.env.LETTERING + "/" + file + "-Regular.ttf", name)) throw Error("Set LETTERING to the folder with " + file + "-Regular.ttf");
+for (const [file, name] of [["AbrilFatface-Regular", "Mark"], ["NanumMyeongjo-ExtraBold", "Hero"]])
+  if (!process.env.LETTERING || !GlobalFonts.registerFromPath(process.env.LETTERING + "/" + file + ".ttf", name)) throw Error("Set LETTERING to the folder with " + file + ".ttf");
 
 // The table scene: our own rooftop painting, out of focus and under a night grade.
 async function lounge() {
   const im = await loadImage(root + "/rooftop.png");
   const w = 640, h = 640, out = createCanvas(w, h), c = out.getContext("2d");
-  c.filter = "blur(7px) saturate(1.25)";
+  c.filter = "blur(7px) saturate(.8)";
   const s = (h * 1.12) / im.height;
   c.drawImage(im, w * 0.5 - im.width * s * 0.66, -h * 0.03, im.width * s, im.height * s);
   c.filter = "none";
   c.globalCompositeOperation = "multiply";
   let g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, "#8fa6ff"); g.addColorStop(0.55, "#5a63c4"); g.addColorStop(1, "#2a2a78");
+  g.addColorStop(0, "#a3b1c4"); g.addColorStop(0.55, "#66738c"); g.addColorStop(1, "#2c3345");
   c.fillStyle = g; c.fillRect(0, 0, w, h);
   c.globalCompositeOperation = "source-over";
   // City lights out of focus.
-  const tints = ["ffc65a", "ff8a5a", "6fe8d8", "8fb0ff", "ffdf9a"];
+  const tints = ["e8b96a", "cf8a5a", "d8c9a0", "9fb0c4", "f0d9a4"];
   for (let i = 0; i < 46; i++) {
     const x = (i * 137.5) % w, y = h * (0.3 + ((i * 0.381) % 0.68)), r = 5 + ((i * 7) % 17);
     c.globalCompositeOperation = "lighter";
-    c.fillStyle = hexa(tints[i % 5], 0.09 + (i % 4) * 0.03);
+    c.fillStyle = hexa(tints[i % 5], 0.06 + (i % 4) * 0.022);
     c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
-    c.strokeStyle = hexa(tints[i % 5], 0.12); c.lineWidth = 1.2; c.stroke();
+    c.strokeStyle = hexa(tints[i % 5], 0.08); c.lineWidth = 1.2; c.stroke();
   }
-  glow(c, w * 0.5, -40, 420, "4f7dff", 0.34);
+  glow(c, w * 0.5, -40, 420, "c9a878", 0.16);
   c.globalCompositeOperation = "source-over";
   g = c.createRadialGradient(w / 2, h * 0.46, h * 0.2, w / 2, h * 0.5, h * 0.78);
-  g.addColorStop(0, "rgba(4,6,22,.10)"); g.addColorStop(1, "rgba(3,4,16,.80)");
+  g.addColorStop(0, "rgba(6,8,13,.16)"); g.addColorStop(1, "rgba(4,5,9,.82)");
   c.fillStyle = g; c.fillRect(0, 0, w, h);
   return out;
 }

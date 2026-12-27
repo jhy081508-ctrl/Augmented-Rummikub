@@ -10,18 +10,20 @@ const poly = (...p) => (c) => { c.beginPath(); p.forEach((q) => c.lineTo(...q));
 
 // ---- Lettering. One cell per syllable; words are set at run time and pop in letter by letter.
 // Turn calls, praise, wins, collabs and the counters above a seat.
-const LETTERS = "내차례한번더나이스좋았어대박미쳤다전설콜라보완성발동초월판승리최종우잭팟방반사장!+0123456789G";
-const EM = 104, PAD = 13;
+const LETTERS = "내차례한번더좋은수멋진대단놀라운전설의콜보완성발동초월판승리최종우잭팟방어반사추가턴변환특규칙손기술중복패조커장+0123456789G";
+const EM = 98, PAD = 8;
 const letters = list();
 for (const ch of new Set(LETTERS)) {
   const probe = R.createCanvas(8, 8).getContext("2d");
   probe.font = EM + "px Hero";
   const adv = probe.measureText(ch).width;
   const w = Math.ceil(adv + 2 * PAD);
-  const write = (dy) => (q) => { q.font = EM + "px Hero"; q.textAlign = "center"; q.textBaseline = "alphabetic"; q.fillText(ch, w / 2, 96 + dy); };
-  letters.add(ch, w, 130, null, (c) => {
-    for (let k = 9; k > 0; k -= 1.8) relief(c, write(k), { fill: () => rgb(k > 6.5 ? "0b0816" : "2a1c30"), bevel: 1, ink: k > 6.5 ? 9 : 6.5, inkColor: "0b0816" });
-    relief(c, write(0), { fill: (p) => { const lit = p.nx * -0.45 + p.ny * -0.85; const v = 0.93 + (lit > 0 ? lit * 0.2 : lit * 0.42); return [255 * v, 255 * v, 255 * v]; }, bevel: 5.5, chisel: true, ink: 5.2, inkColor: "170d1c" });
+  // The serif is thickened a little so that its hairlines survive on a phone.
+  const write = (dy) => (q) => { q.font = EM + "px Hero"; q.textAlign = "center"; q.textBaseline = "alphabetic"; q.lineWidth = 3.2; q.lineJoin = "round"; q.fillText(ch, w / 2, 90 + dy); q.strokeText(ch, w / 2, 90 + dy); };
+  letters.add(ch, w, 116, null, (c) => {
+    c.save(); c.shadowColor = "rgba(5,6,10,.8)"; c.shadowBlur = 5 * 3; c.shadowOffsetY = 3 * 3; c.fillStyle = c.strokeStyle = "#0b0a0c"; write(1)(c); c.restore();
+    for (let k = 3; k > 0; k -= 1) relief(c, write(k), { fill: () => rgb("1d1712"), bevel: 1, ink: 2.6, inkColor: "0e0b0a" });
+    relief(c, write(0), { fill: (p) => { const lit = p.nx * -0.45 + p.ny * -0.85; const v = 0.94 - p.v * 0.1 + (lit > 0 ? lit * 0.16 : lit * 0.4); return [255 * v, 255 * v, 255 * v]; }, bevel: 4.5, chisel: true, ink: 2.4, inkColor: "16110e" });
   }, Math.round(adv));
 }
 
@@ -32,12 +34,13 @@ add("slash", 340, 132, null, (c) => {
   blade(0.4, "rgba(255,255,255,.75)"); blade(0.05, "#fff");
   for (let i = 0; i < 9; i++) { c.fillStyle = "rgba(255,255,255," + (0.35 + (i % 3) * 0.2) + ")"; c.beginPath(); c.ellipse(70 + i * 30, 84 - Math.sin(i * 0.5) * 40 + (i % 4) * 9, 12 + (i % 3) * 7, 1.4, -0.22 + i * 0.05, 0, TAU); c.fill(); }
 });
+// Engraved sunburst: fine needles of uneven length rather than a comic star.
 add("impact", 230, 230, null, (c) => {
   c.translate(115, 115);
-  const burst = (r, q, n, o, col) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < n * 2; i++) { const a = (i / n) * Math.PI + o, m = i % 2 ? q : r * (0.78 + 0.22 * Math.sin(i * 2.7)); c.lineTo(Math.cos(a) * m, Math.sin(a) * m); } c.closePath(); c.fill(); };
-  c.save(); c.shadowColor = "#fff"; c.shadowBlur = 30; burst(110, 50, 15, 0.1, "rgba(255,255,255,.5)"); c.restore();
-  burst(112, 44, 15, 0, "rgba(255,255,255,.62)"); burst(92, 36, 13, 0.2, "#fff");
-  glow(c, 0, 0, 70, "ffffff", 1);
+  const needles = (r, n, wide, o, col) => { c.fillStyle = col; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + o, l = r * (0.62 + 0.38 * Math.abs(Math.sin(i * 2.7))); c.beginPath(); c.moveTo(Math.cos(a - wide) * 20, Math.sin(a - wide) * 20); c.lineTo(Math.cos(a) * l, Math.sin(a) * l); c.lineTo(Math.cos(a + wide) * 20, Math.sin(a + wide) * 20); c.closePath(); c.fill(); } };
+  c.save(); c.shadowColor = "#fff"; c.shadowBlur = 24; needles(110, 22, 0.14, 0.1, "rgba(255,255,255,.5)"); c.restore();
+  needles(113, 30, 0.1, 0, "rgba(255,255,255,.7)"); needles(84, 24, 0.13, 0.13, "#fff");
+  glow(c, 0, 0, 78, "ffffff", 1); glow(c, 0, 0, 40, "ffffff", 1);
 });
 add("smoke", 132, 132, null, (c) => {
   for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU, r = i ? 30 : 0, x = 66 + Math.cos(a) * r, y = 66 + Math.sin(a) * r, d = 25 + (i * 7) % 9; const g = c.createRadialGradient(x - 6, y - 8, 1, x, y, d); g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(0.55, "rgba(226,228,240,.75)"); g.addColorStop(1, "rgba(170,174,196,0)"); c.fillStyle = g; c.beginPath(); c.arc(x, y, d, 0, TAU); c.fill(); }
@@ -85,18 +88,19 @@ add("flame", 150, 190, null, (c) => {
   c.fillStyle = grad(c, 0, 0, 0, 190, [0, "#000"], [0.84, "#000"], [1, "rgba(0,0,0,0)"]);
   c.fillRect(0, 0, 150, 190);
 });
-// Cut-in band: dark core, racing highlights and two bright edges. Multiplied by the theme colour.
+// Title card behind a headline: satin ground between double rules. Multiplied by the theme colour.
 add("band", 512, 150, null, (c) => {
-  c.fillStyle = grad(c, 0, 12, 0, 138, [0, "rgb(120,120,128)"], [0.18, "rgb(66,66,78)"], [0.5, "rgb(40,40,50)"], [0.82, "rgb(60,60,72)"], [1, "rgb(120,120,128)"]); c.fillRect(0, 14, 512, 122);
-  for (let i = 0; i < 44; i++) { const y = 18 + ((i * 47) % 112), l = 60 + ((i * 83) % 210), x = (i * 131) % 512 - 60; const g = c.createLinearGradient(x, 0, x + l, 0); g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.8, "rgba(255,255,255," + (0.12 + (i % 5) * 0.08) + ")"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(x, y, l, 1 + (i % 3)); }
-  for (const [y, h] of [[8, 5], [15, 1.6], [137, 5], [133.4, 1.6]]) { c.fillStyle = "#fff"; c.fillRect(0, y, 512, h); }
+  c.fillStyle = grad(c, 0, 12, 0, 138, [0, "rgb(84,84,90)"], [0.2, "rgb(50,50,57)"], [0.5, "rgb(36,36,42)"], [0.8, "rgb(46,46,53)"], [1, "rgb(84,84,90)"]); c.fillRect(0, 12, 512, 126);
+  for (let i = 0; i < 26; i++) { const y = 26 + ((i * 47) % 98), l = 160 + ((i * 83) % 230), x = (i * 131) % 512 - 100; const g = c.createLinearGradient(x, 0, x + l, 0); g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.5, "rgba(255,255,255," + (0.03 + (i % 4) * 0.018) + ")"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(x, y, l, 1); }
+  for (const [y, h] of [[8, 3.4], [15, 1.4], [138.6, 3.4], [133.6, 1.4]]) { c.fillStyle = "rgb(236,236,238)"; c.fillRect(0, y, 512, h); }
   c.globalCompositeOperation = "destination-in";
-  c.fillStyle = grad(c, 0, 0, 512, 0, [0, "rgba(0,0,0,0)"], [0.07, "rgba(0,0,0,.85)"], [0.14, "#000"], [0.86, "#000"], [0.93, "rgba(0,0,0,.85)"], [1, "rgba(0,0,0,0)"]); c.fillRect(0, 0, 512, 150);
+  c.fillStyle = grad(c, 0, 0, 512, 0, [0, "rgba(0,0,0,0)"], [0.08, "rgba(0,0,0,.85)"], [0.16, "#000"], [0.84, "#000"], [0.92, "rgba(0,0,0,.85)"], [1, "rgba(0,0,0,0)"]); c.fillRect(0, 0, 512, 150);
 });
 add("vignette", 128, 128, null, (c) => { const g = c.createRadialGradient(64, 64, 18, 64, 64, 90); g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.45, "rgba(255,255,255,.35)"); g.addColorStop(1, "rgba(255,255,255,1)"); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
+// Rank mark: a cut brass lozenge, as inlaid on old card boxes.
 add("grade", 52, 52, null, (c) => {
-  const s = (r, q) => (m) => { m.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5, d = i % 2 ? q : r; m.lineTo(26 + Math.sin(a) * d, 27 - Math.cos(a) * d); } m.closePath(); m.fill(); };
-  relief(c, s(23, 10.5), { fill: metal("gold", 0.62), bevel: 9, chisel: true, ink: 2.4 });
+  relief(c, poly([26, 3], [43, 26], [26, 49], [9, 26]), { fill: metal("gold", 0.56), bevel: 9, chisel: true, ink: 2 });
+  relief(c, poly([26, 16], [33.5, 26], [26, 36], [18.5, 26]), { fill: metal("gold", 0.74), bevel: 5, chisel: true, ink: 0.9 });
 });
 
 // ---- Trophy for the winner
@@ -106,24 +110,24 @@ add("trophy", 400, 388, null, (c) => {
   // Laurel
   for (const s of [-1, 1]) for (let i = 0; i < 9; i++) {
     const a = 0.42 + i * 0.27, x = 170 + s * Math.sin(a) * 126, y = 164 + Math.cos(a) * 132;
-    for (const side of [0, 1]) relief(c, (m) => { m.save(); m.translate(x, y); m.rotate(s * (-a + (side ? 1.15 : -0.25)) + (s < 0 ? 0 : 0)); m.beginPath(); m.moveTo(0, 0); m.quadraticCurveTo(s * 17, -13, s * 40, 0); m.quadraticCurveTo(s * 17, 13, 0, 0); m.fill(); m.restore(); }, { fill: metal("gold", side ? 0.5 : 0.42), bevel: 7, chisel: true, ink: 2.6 });
+    for (const side of [0, 1]) relief(c, (m) => { m.save(); m.translate(x, y); m.rotate(s * (-a + (side ? 1.15 : -0.25)) + (s < 0 ? 0 : 0)); m.beginPath(); m.moveTo(0, 0); m.quadraticCurveTo(s * 17, -13, s * 40, 0); m.quadraticCurveTo(s * 17, 13, 0, 0); m.fill(); m.restore(); }, { fill: metal("gold", side ? 0.5 : 0.42), bevel: 7, chisel: true, ink: 1.4 });
   }
   // Handles
-  for (const s of [-1, 1]) relief(c, (m) => { m.lineWidth = 15; m.lineCap = "round"; m.beginPath(); m.moveTo(170 + s * 62, 88); m.bezierCurveTo(170 + s * 136, 70, 170 + s * 122, 168, 170 + s * 42, 172); m.stroke(); }, { fill: g, bevel: 6, ink: 4 });
+  for (const s of [-1, 1]) relief(c, (m) => { m.lineWidth = 15; m.lineCap = "round"; m.beginPath(); m.moveTo(170 + s * 62, 88); m.bezierCurveTo(170 + s * 136, 70, 170 + s * 122, 168, 170 + s * 42, 172); m.stroke(); }, { fill: g, bevel: 6, ink: 2 });
   // Foot
-  relief(c, poly([112, 306], [120, 268], [220, 268], [228, 306]), { fill: enamel("2f7f6a", "0f4b41", "04211f"), bevel: 8, chisel: true, ink: 4 });
-  relief(c, rr(104, 300, 132, 18, 6), { fill: g, bevel: 6, chisel: true, ink: 4 });
-  relief(c, poly([150, 212], [190, 212], [198, 252], [216, 270], [124, 270], [142, 252]), { fill: g, bevel: 9, chisel: true, ink: 4 });
+  relief(c, poly([112, 306], [120, 268], [220, 268], [228, 306]), { fill: enamel("4f7d69", "1d4a39", "0a2219"), bevel: 8, chisel: true, ink: 2 });
+  relief(c, rr(104, 300, 132, 18, 6), { fill: g, bevel: 6, chisel: true, ink: 2 });
+  relief(c, poly([150, 212], [190, 212], [198, 252], [216, 270], [124, 270], [142, 252]), { fill: g, bevel: 9, chisel: true, ink: 2 });
   // Bowl with deco fan
-  relief(c, (m) => { m.beginPath(); m.moveTo(92, 58); m.lineTo(248, 58); m.bezierCurveTo(248, 150, 226, 196, 184, 218); m.lineTo(156, 218); m.bezierCurveTo(114, 196, 92, 150, 92, 58); m.fill(); }, { fill: g, bevel: 16, ink: 4.5 });
+  relief(c, (m) => { m.beginPath(); m.moveTo(92, 58); m.lineTo(248, 58); m.bezierCurveTo(248, 150, 226, 196, 184, 218); m.lineTo(156, 218); m.bezierCurveTo(114, 196, 92, 150, 92, 58); m.fill(); }, { fill: g, bevel: 16, ink: 2.2 });
   c.save(); c.beginPath(); c.moveTo(106, 76); c.lineTo(234, 76); c.bezierCurveTo(232, 146, 214, 186, 180, 204); c.lineTo(160, 204); c.bezierCurveTo(126, 186, 108, 146, 106, 76); c.clip();
-  for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.25; c.fillStyle = i % 2 ? "rgba(12,96,82,.96)" : "rgba(255,226,130,.30)"; c.beginPath(); c.moveTo(170, 212); c.lineTo(170 + Math.cos(a - 0.115) * 190, 212 + Math.sin(a - 0.115) * 190); c.lineTo(170 + Math.cos(a + 0.115) * 190, 212 + Math.sin(a + 0.115) * 190); c.fill(); }
+  for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.25; c.fillStyle = i % 2 ? "rgba(24,78,60,.96)" : "rgba(240,216,156,.26)"; c.beginPath(); c.moveTo(170, 212); c.lineTo(170 + Math.cos(a - 0.115) * 190, 212 + Math.sin(a - 0.115) * 190); c.lineTo(170 + Math.cos(a + 0.115) * 190, 212 + Math.sin(a + 0.115) * 190); c.fill(); }
   c.fillStyle = grad(c, 100, 0, 240, 0, [0, "rgba(255,255,255,.42)"], [0.22, "rgba(255,255,255,0)"], [0.7, "rgba(0,0,0,0)"], [1, "rgba(20,4,0,.55)"]); c.fillRect(80, 60, 180, 160); c.restore();
-  relief(c, rr(82, 44, 176, 24, 10), { fill: metal("gold", 0.6), bevel: 8, ink: 4 });
-  gem(c, [[170, 92], [200, 126], [170, 166], [140, 126]], "ffd0c8", "f0304a", "6a0620", { ink: 5 });
+  relief(c, rr(82, 44, 176, 24, 10), { fill: metal("gold", 0.6), bevel: 8, ink: 2 });
+  gem(c, [[170, 92], [200, 126], [170, 166], [140, 126]], "e9c0b4", "9c2f34", "470f14", { ink: 2 });
   // Crowning star
-  relief(c, (m) => { m.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5, d = i % 2 ? 13 : 30; m.lineTo(170 + Math.sin(a) * d, 32 - Math.cos(a) * d); } m.closePath(); m.fill(); }, { fill: metal("gold", 0.66), bevel: 12, chisel: true, ink: 4 });
-  star(c, 118, 66, 26); star(c, 226, 104, 18); star(c, 192, 18, 15);
+  relief(c, (m) => { m.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5, d = i % 2 ? 13 : 30; m.lineTo(170 + Math.sin(a) * d, 32 - Math.cos(a) * d); } m.closePath(); m.fill(); }, { fill: metal("gold", 0.66), bevel: 12, chisel: true, ink: 2 });
+  star(c, 118, 66, 20);
 });
 
 module.exports = { items, letters: letters.items };

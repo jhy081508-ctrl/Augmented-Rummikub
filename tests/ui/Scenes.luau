@@ -209,6 +209,9 @@ for _, label in ipairs({ "프로필", "테이블", "타일", "이모티콘" }) d
 	end
 end
 show(nil)
+-- The match is shown in the clothes every player starts with.
+profile.wear.tile, profile.wear.felt, profile.wear.aura = "ivory", "ivory", "ivory"
+update(lobbyState)
 click(page, "감정 표현")
 capture("stickers")
 reactions.OnClientEvent.fn(s.session, 1, 3)
@@ -250,7 +253,7 @@ assert(practice and practice.match.players[1].combos.C001)
 do
 	-- One tap play joins the fullest open room and never a running match.
 	update({phase="lobby",players={},seat=0,count=0,rooms={{id=3,host="A",count=4,playing=false},{id=5,host="B",count=2,playing=true},{id=8,host="C",count=1,playing=false},{id=9,host="D",count=3,playing=false}}})
-	click(page,"바로 플레이!")
+	click(page,"바로 플레이")
 	assert(requests[#requests].op=="roomJoin" and requests[#requests].id==9)
 end
 local match = TestEngine.new(16, 0, 4)
@@ -589,21 +592,21 @@ do
 		still("round", { 0.1, 0.3, 0.9 }, function() dispatchEvent(event(nil, "round_win", { name = "루나", text = "루나 · 1점 획득", tier = 0 })) end)
 		still("match", { 0.3, 0.9 }, function() dispatchEvent(event(nil, "match_win", { name = "루나", text = "루나 · 최종 우승", tier = 0 })) end)
 		still("jackpot", { 0.3, 0.9 }, function() dispatchEvent(event("A139", "luck", { jackpot = true, text = "777 골드 획득" })) end)
-		still("shout", { 0.08, 0.2, 0.5 }, function() Vfx.shout(vfxLayer, W, H, "내 차례!", nil, c.accent, false) end)
+		still("shout", { 0.08, 0.2, 0.5 }, function() Vfx.shout(vfxLayer, W, H, "내 차례", nil, c.accent, false) end)
 		-- A real play praises the player while its augments hang their plates.
 		still("praise", { 0.2, 0.6 }, function()
 			local plays = { event("A003", "attack", { from = 1, seat = 3, amount = 4 }), event("A024", "gold", { seat = 1, amount = 12 }) }
 			for i, ev in ipairs(plays) do ev.seq = lastEventSeq + i end
 			local staged, below = processEvents(plays)
 			assert(not staged and below > 170)
-			Vfx.shout(vfxLayer, W, H, "전설이다!!", "9장 내기 성공", c.accent, false, below)
+			Vfx.shout(vfxLayer, W, H, "전설의 한 수", "한 번에 9장", c.accent, false, below)
 		end)
 		for _, id in ipairs({ "C001", "C047", "C049", "C050", "C051", "C052", "C053" }) do
 			still(id, { 0.2, 0.5, 0.75, 1.5 }, function() dispatchEvent(event(id, "combo", { text = C.comboById[id].summary }), true) end)
 		end
 		events = original
 	end
-	Vfx.shout(vfxLayer, W, H, "미쳤다!!", "7장 내기 성공", c.accent, false)
+	Vfx.shout(vfxLayer, W, H, "놀라운 수", "한 번에 7장", c.accent, false)
 	Vfx.confetti(vfxLayer, W, H, 30, false)
 	capture("shout")
 	advance(2)

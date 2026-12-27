@@ -4,33 +4,41 @@ local Art=require(script.Parent:WaitForChild("Art"))
 local Wardrobe=require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"):WaitForChild("Wardrobe"))
 local K = {wear={},players={}}
 local hex = Color3.fromHex
+-- Card club after dark: ink lacquer, aged brass, ivory, felt and oxblood.
 local c = {
-	bg = hex("0D1430"),
-	deep = hex("060919"),
-	base = hex("18244E"),
-	tile = hex("223062"),
-	raised = hex("3A54B4"),
-	edge = hex("6E86D6"),
-	dim = hex("A3B2DE"),
-	sub = hex("DDE6FF"),
-	white = hex("FFFFFF"),
-	accent = hex("FFD45C"),
-	bronze = hex("A8620F"),
-	active = hex("27519E"),
-	night = hex("2A1503"),
-	gold = hex("FFC746"),
-	purple = hex("D9A0FF"),
-	blue = hex("79D3FF"),
-	danger = hex("FF6E7F"),
-	felt = hex("12604F"),
-	feltDark = hex("07302F"),
-	red = hex("6E1230"),
-	emerald = hex("63F0AE"),
+	bg = hex("0D1118"),
+	deep = hex("07090E"),
+	base = hex("191F2B"),
+	tile = hex("242C3B"),
+	raised = hex("3A465C"),
+	edge = hex("7F899B"),
+	dim = hex("ABAFB8"),
+	sub = hex("DFD8C8"),
+	white = hex("FBF5E7"),
+	accent = hex("E8C67E"),
+	bronze = hex("8A622A"),
+	active = hex("34506C"),
+	night = hex("2A1A09"),
+	gold = hex("D9AC55"),
+	purple = hex("C3A9D6"),
+	blue = hex("A3C1D8"),
+	danger = hex("E08478"),
+	felt = hex("1D4B3B"),
+	feltDark = hex("0E2C23"),
+	red = hex("5C1D25"),
+	emerald = hex("9ACDB0"),
+	-- Enamels of tags and markers.
+	leaf = hex("3F7F5D"),
+	flag = hex("A83F3E"),
+	mark = hex("CF5C54"),
+	amber = hex("B27A30"),
+	ink = hex("41628A"),
+	plum = hex("70518A"),
 }
 K.c = c
-K.grades = { hex("C4E1FF"), hex("FFD36B"), hex("E3AEFF"), hex("FF9A82") }
-K.seats = { c.accent, hex("FF8B9D"), hex("BC99FF"), hex("8AE0FF") }
-K.inks = { hex("DA3154"), hex("2461CE"), hex("232030"), hex("B45806"), hex("8733C8") }
+K.grades = { hex("CFD7DF"), hex("E6BF6F"), hex("CBB0DF"), hex("E5A184") }
+K.seats = { c.accent, hex("DB9189"), hex("B6A2D2"), hex("9DC0CE") }
+K.inks = { hex("B22B32"), hex("21508F"), hex("26231F"), hex("B86F17"), hex("774A92") }
 
 local function make(class, p, x, y, w, h, color, r)
 	local v = Instance.new(class)
@@ -140,12 +148,13 @@ function K.hover(v, face, offset)
 	v.MouseButton1Up:Connect(function() lift(0) end)
 end
 
--- Outline around the glyphs. Bright candy surfaces stay readable behind it.
+-- Hairline of shade around the glyphs: enough to lift them off a painting, never a cartoon rim.
 function K.outline(label, color, weight)
 	local line = Instance.new("UIStroke")
 	line.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	line.Color = color or c.deep
-	line.Thickness = weight or 2
+	line.Thickness = math.clamp((weight or 2) * 0.45, 0.6, 1.4)
+	line.Transparency = 0.3
 	line.LineJoinMode = Enum.LineJoinMode.Round
 	line.Parent = label
 	return label
@@ -178,15 +187,15 @@ end
 
 -- top, bottom, side, ink, optional glyph outline
 local styles = {
-	primary = { hex("FFE58A"), hex("F0A81E"), hex("7A3C04"), hex("3B1C02") },
-	go = { hex("6BE58A"), hex("0F8A47"), hex("043C22"), c.white, hex("04401F") },
-	rune = { hex("5FE8D6"), hex("0B7F80"), hex("04343C"), c.white, hex("043A40") },
-	ability = { hex("6CB6FF"), hex("1A55D0"), hex("071C5C"), c.white, hex("08246E") },
-	secondary = { hex("5D70B8"), hex("26346E"), hex("0C1230"), c.white, hex("0D1538") },
-	quiet = { hex("3A4778"), hex("1C254A"), hex("090C1E"), c.sub, hex("0A0E24") },
-	off = { hex("2A3150"), hex("1D2238"), hex("0B0D1A"), hex("8490B8") },
-	red = { hex("FF7F86"), hex("B01A3E"), hex("48041C"), c.white, hex("55061F") },
-	split = { hex("DB7DFF"), hex("7B22BE"), hex("2C0754"), c.white, hex("3A0A66") },
+	primary = { hex("E0BC76"), hex("A67B37"), hex("35230C"), hex("2B1B08") },
+	go = { hex("3B7657"), hex("16432E"), hex("0A1F15"), c.white, hex("0A2217") },
+	rune = { hex("3A6E76"), hex("15383F"), hex("091B20"), c.white, hex("0A2025") },
+	ability = { hex("456589"), hex("1A2F4B"), hex("0A1626"), c.white, hex("0D1A2B") },
+	secondary = { hex("454F61"), hex("1F2634"), hex("0B0E15"), c.white, hex("0D1119") },
+	quiet = { hex("343C4B"), hex("181D27"), hex("090B11"), c.sub, hex("0B0E14") },
+	off = { hex("2B303C"), hex("1B1F28"), hex("0A0C12"), hex("878C97") },
+	red = { hex("93383A"), hex("4B151A"), hex("210709"), c.white, hex("2A090C") },
+	split = { hex("694A78"), hex("321F3D"), hex("170C1E"), c.white, hex("1D1026") },
 }
 K.styles = styles
 
@@ -194,7 +203,7 @@ K.styles = styles
 function K.cap(p, x, y, w, h, style, fn, name)
 	local key = if fn then (if styles[style] then style else "secondary") else "off"
 	local palette = styles[key]
-	local r = math.min(12, math.floor(h * 0.26))
+	local r = math.min(8, math.floor(h * 0.18))
 	local v = K.hit(p, x, y, w, h, fn, r)
 	v.Name = name or "Action"
 	local depth = if h >= 60 then 6 elseif h >= 40 then 4 else 3
@@ -214,7 +223,7 @@ function K.cap(p, x, y, w, h, style, fn, name)
 			K.tween(face, { Position = UDim2.fromOffset(origin.X.Offset, origin.Y.Offset + d) }, 0.07)
 			if skin then K.tween(skin, { ImageColor3 = shade }, 0.09) end
 		end
-		local lit, rest, down = c.white, hex("F1F1F1"), hex("B4B4BE")
+		local lit, rest, down = Color3.new(1, 1, 1), hex("EDECEA"), hex("B2AEAA")
 		if skin then skin.ImageColor3 = rest end
 		v.MouseEnter:Connect(function() sink(-1, lit) end)
 		v.MouseLeave:Connect(function() sink(0, rest) end)
@@ -226,7 +235,7 @@ end
 
 local function ink(label, palette, size)
 	if palette[5] and size >= 13 then
-		K.outline(label, palette[5], if size >= 22 then 2 else 1.3)
+		K.outline(label, palette[5], if size >= 22 then 2 else 1.4)
 	end
 	return K.fit(label, 9)
 end
@@ -345,7 +354,7 @@ function K.dot(p, x, y, caption, orb)
 	local v = box(p, x - d / 2, y - d / 2, d, d, nil, d / 2)
 	v.ZIndex = 9
 	if not Art.part(v, "orb_" .. (orb or "red"), 0, 0, d, d) then
-		v.BackgroundColor3 = if orb == "blue" then hex("2F56C8") elseif orb == "gold" then c.bronze else hex("D8203F")
+		v.BackgroundColor3 = if orb == "blue" then hex("34557D") elseif orb == "gold" then c.bronze else hex("8C2C31")
 		v.BackgroundTransparency = 0
 		K.stroke(v, c.accent, 2)
 	end
@@ -411,9 +420,9 @@ function K.sky(p, still)
 	v.Size = UDim2.fromScale(1, 1)
 	v.ClipsDescendants = true
 	K.gradSeq(v, ColorSequence.new({
-		ColorSequenceKeypoint.new(0, hex("1B2C6B")),
-		ColorSequenceKeypoint.new(0.55, hex("131B45")),
-		ColorSequenceKeypoint.new(1, hex("070A1C")),
+		ColorSequenceKeypoint.new(0, hex("232C3D")),
+		ColorSequenceKeypoint.new(0.55, hex("161C28")),
+		ColorSequenceKeypoint.new(1, hex("080A10")),
 	}), 90)
 	if not Art.lounge(v) then return v end
 	local function put(name, sx, sy, d, tint, fade)
@@ -424,11 +433,11 @@ function K.sky(p, still)
 		end
 		return f
 	end
-	local shafts = put("rays", 0.5, 0.02, 1500, hex("9DB8FF"), 0.9)
-	if not still then K.spin(shafts, 160) end
-	for i = 1, 16 do
+	local shafts = put("rays", 0.5, 0.02, 1500, hex("D8C7A2"), 0.94)
+	if not still then K.spin(shafts, 220) end
+	for i = 1, 10 do
 		local sx, sy = (i * 0.381 + 0.07) % 1, (i * 0.618 + 0.11) % 1
-		local mote = put(if i % 4 == 0 then "flare" else "glow", sx, sy, 9 + i % 4 * 6, if i % 3 == 0 then hex("8FE8FF") else hex("FFD98A"), 0.42)
+		local mote = put("glow", sx, sy, 8 + i % 4 * 5, hex("EBCF97"), 0.55)
 		if mote and not still then
 			local info = TweenInfo.new(5 + i % 5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 			Tween:Create(mote, info, { Position = UDim2.new(sx, i % 2 * 40 - 20, sy, -70), ImageTransparency = 0.85 }):Play()
@@ -553,10 +562,10 @@ end
 
 -- High-craft rarity card frame for S/G/P/X augment cards (metallic bevel + holographic sheen on P/X).
 local surfaces={
-	{"5E8FD6","3A5FB0","263C86","E8F6FF","8FC4FF"},
-	{"F08A24","C25A1B","7A2B2E","FFF6B0","FFC63D"},
-	{"B04DF0","6A35D8","3A1D9C","A6FFF6","FF8BF0"},
-	{"FF4D6D","C4257A","5E1470","FFE9A6","FF7A4D"},
+	{"465162","2B3340","161B24","EEF2F6","AAB8CA"},
+	{"6B4A25","45301A","1F1309","FAECC6","DCB468"},
+	{"5A4574","3A2B4E","1A1126","EFE4F6","B49CCE"},
+	{"7A2B2C","4F1A1D","220A0B","F8DCC4","D98A66"},
 }
 local function spectrum(colors)
 	local stops = {}
@@ -750,7 +759,7 @@ end
 
 function K.logo(p, x, y)
 	local v = box(p, x, y, 258, 46, nil)
-	if Art.wordmark(v, 0, -9, 132) then return end
+	if Art.wordmark(v, 0, -3, 106) then return end
 	local back = box(v, 3, 7, 24, 32, c.purple, 6)
 	back.Rotation = -17
 	local front = box(v, 16, 6, 24, 33, c.accent, 6)
@@ -804,9 +813,9 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 	local style=Wardrobe.style(t.skin or placedSkin)
 	local isJ = t.joker == true or t.n == 0
 	local faceColor = if blocked
-		then hex("E2C6CC")
-		elseif isJ then hex("F4E8FF")
-		elseif chosen then hex("FFF1BD")
+		then hex("D9C7C2")
+		elseif isJ then hex("EDE4F1")
+		elseif chosen then hex("FBEBC0")
 		else hex(style.face)
 	local suit = if isJ then 5 else t.c
 	local tint = K.inks[suit]
@@ -815,7 +824,7 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 	v.Name = "Tile " .. tostring(t.id or t.n)
 	local r = math.round(w * 0.16)
 	local movable = box(v, 0, if chosen then -5 else 0, w, h, nil)
-	local wall = if chosen then c.gold elseif fresh then hex("E8962A") elseif isJ then hex("9E77D9") else hex(style.rim)
+	local wall = if chosen then c.gold elseif fresh then hex("B98838") elseif isJ then hex("8A6FA8") else hex(style.rim)
 	local kx, ky = w / 102, h / 133
 	local face
 	if Art.part(movable, "tile_side", -5 * kx, -4 * ky, 112 * kx, 144 * ky, wall:Lerp(c.white, 0.12)) then
@@ -828,14 +837,14 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 		elseif fresh then
 			K.stroke(face, c.gold, 1.8)
 		elseif isJ then
-			K.stroke(face, hex("B070FF"), 1.6, 0.15)
+			K.stroke(face, hex("8E6BB0"), 1.4, 0.2)
 		end
 	else
 		box(movable, 0, depth + 1, w, h - depth, c.deep, r).BackgroundTransparency = 0.42
 		box(movable, 0, depth - 1, w, h - depth, wall, r)
 		face = box(movable, 0, 0, w, h - depth, faceColor, r)
 		K.grad(face, faceColor, faceColor:Lerp(hex(style.rim), 0.14))
-		K.stroke(face, if chosen then c.accent elseif fresh then c.gold elseif isJ then hex("9D5AFF") else hex("8A7059"), if chosen then 2.8 elseif fresh or isJ then 1.7 else 1, if chosen or fresh then 0 else 0.5)
+		K.stroke(face, if chosen then c.accent elseif fresh then c.gold elseif isJ then hex("8E6BB0") else hex("8A7059"), if chosen then 2.8 elseif fresh or isJ then 1.7 else 1, if chosen or fresh then 0 else 0.5)
 	end
 
 	local decorated = w>=31 and Art.inlay(face,style,0,0,w,h-depth,if blocked then 0.72 elseif w>=48 then 0.03 else 0.17)
@@ -846,9 +855,12 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 	end
 	local font = math.floor(math.min(w * (if decorated and t.n>=10 then 0.52 else 0.62), h * 0.50))
 	local value = if isJ then "J" else t.n
+	local mid, tall, wide = h * 0.33, h * 0.385, w * (if decorated and t.n >= 10 then 0.64 else 0.78)
 	-- A light lower lip makes the numeral look engraved.
-	if w >= 34 then text(face, 0, h * 0.06 + 1.4, w, h * 0.56, value, font, c.white, "center", "display") end
-	text(face, 0, h * 0.06, w, h * 0.56, value, font, tint, "center", "display")
+	if w >= 34 then Art.numeral(face, value, w / 2, mid + 1.2, tall, wide, Color3.new(1, 1, 1), 0.25) end
+	if not Art.numeral(face, value, w / 2, mid, tall, wide, tint) then
+		text(face, 0, h * 0.06, w, h * 0.56, value, font, tint, "center", "display")
+	end
 	if subLabel and subLabel ~= "" then
 		text(face, 1, h * 0.65, w - 2, h * 0.25, subLabel, math.max(9, math.floor(w * 0.21)), tint, "center", "display")
 	else
@@ -863,7 +875,7 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 	end
 
 	if blocked then
-		local slash = box(face, w * 0.1, h * 0.44, w * 0.8, 3, hex("A31433"), 2)
+		local slash = box(face, w * 0.1, h * 0.44, w * 0.8, 3, hex("8C2C31"), 2)
 		slash.Rotation = -36
 	elseif chosen then
 		local badge = box(face, w - 15, -3, 16, 16, c.accent, 8)

@@ -58,11 +58,12 @@ function distances(mask, w, h, inside) {
 }
 
 const ramps = {
-  gold: ramp([[0, "2a1204"], [0.2, "6b3509"], [0.42, "b87518"], [0.6, "eab340"], [0.78, "ffe48f"], [0.92, "fffbe6"], [1, "ffffff"]]),
-  silver: ramp([[0, "10182b"], [0.22, "3b4d70"], [0.45, "7f97bd"], [0.65, "bcd0ea"], [0.82, "eef7ff"], [1, "ffffff"]]),
-  prism: ramp([[0, "200a4a"], [0.2, "5a1fb0"], [0.4, "b45cff"], [0.55, "ff9cf0"], [0.68, "a8f4ff"], [0.84, "f2fdff"], [1, "ffffff"]]),
-  molten: ramp([[0, "22020a"], [0.2, "7a0a1e"], [0.42, "e0302a"], [0.6, "ff8a35"], [0.78, "ffd977"], [1, "fffdf0"]]),
-  steel: ramp([[0, "070b16"], [0.25, "222f49"], [0.5, "56698c"], [0.72, "a5bbd8"], [0.88, "eaf5ff"], [1, "ffffff"]]),
+  // Aged brass, pewter, violet gilt and red gold: worn metals rather than polished toys.
+  gold: ramp([[0, "1d1207"], [0.2, "553916"], [0.42, "94702f"], [0.6, "c8a255"], [0.78, "ead296"], [0.92, "faf0d4"], [1, "ffffff"]]),
+  silver: ramp([[0, "12161d"], [0.22, "3b434f"], [0.45, "77818e"], [0.65, "acb4bd"], [0.82, "dfe3e6"], [1, "ffffff"]]),
+  prism: ramp([[0, "170f22"], [0.2, "453158"], [0.42, "7f6397"], [0.6, "b69cc6"], [0.78, "e2d3ea"], [1, "ffffff"]]),
+  molten: ramp([[0, "1c0808"], [0.2, "5a2018"], [0.42, "a05336"], [0.6, "d39a62"], [0.78, "f0d29c"], [1, "fffaf0"]]),
+  steel: ramp([[0, "090b10"], [0.25, "262c37"], [0.5, "545d6b"], [0.72, "98a1ac"], [0.88, "e2e6ea"], [1, "ffffff"]]),
   ink: ramp([[0, "05060e"], [0.4, "14182c"], [0.65, "2d3557"], [0.85, "6f7fb4"], [1, "d6e2ff"]]),
 };
 

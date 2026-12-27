@@ -146,7 +146,7 @@ local function flames(p, x, y, w, h, tint, n, z)
 		later(p, i * 5 % 4 * 0.05, function()
 			for heart = 0, 1 do
 				local s = tall * (1 - heart * 0.46)
-				local v = put(p, "flame", fx, y - s * 0.28, s * 0.8, s * 0.56, if heart == 1 then tint:Lerp(c.white, 0.7) else K.rich(tint), heart * 0.1, z + heart, (i % 3 - 1) * 7)
+				local v = put(p, "flame", fx, y - s * 0.28, s * 0.8, s * 0.56, if heart == 1 then K.rich(tint):Lerp(c.white, 0.5) else K.rich(tint), heart * 0.1, z + heart, (i % 3 - 1) * 7)
 				tween(v, { Position = UDim2.fromOffset(fx, y - s * 0.56), Size = UDim2.fromOffset(s * 0.72, s * 1.12) }, 0.5)
 				melt(v, 0.24, 0.3)
 			end
@@ -177,15 +177,14 @@ local function lance(p, x1, y1, x2, y2, thick, tint, z)
 	later(p, 0.09, function() boom(p, x2, y2, thick * 1.8, tint, z + 3) end)
 end
 
--- Letters slam in from large to their place, one after another.
-local function slam(letters, gap)
+-- Letters are pressed into place one after another, like type on a card.
+local function press(letters, gap)
 	for i, item in ipairs(letters) do
 		local v = item.view
 		v.ImageTransparency = 1
-		v.Size = UDim2.fromOffset(item.w * 2.2, item.h * 2.2)
+		v.Size = UDim2.fromOffset(item.w * 1.45, item.h * 1.45)
 		later(v, (i - 1) * gap, function()
-			v.ImageTransparency = 0
-			tween(v, { Size = UDim2.fromOffset(item.w, item.h) }, 0.22, Ease.Back)
+			tween(v, { Size = UDim2.fromOffset(item.w, item.h), ImageTransparency = 0 }, 0.2, Ease.Quart)
 		end)
 	end
 end
@@ -219,15 +218,15 @@ local function summary(ev)
 end
 
 local kindTints = {
-	attack = c.danger, gold = c.gold, block = c.blue, reflect = c.blue, convert = c.emerald,
-	rulebreak = hex("DF80FF"), extra = c.accent, round_win = c.accent, match_win = c.accent, luck = c.accent,
+	attack = c.mark, gold = c.gold, block = c.blue, reflect = c.blue, convert = c.emerald,
+	rulebreak = hex("CE92E2"), extra = c.accent, round_win = c.accent, match_win = c.accent, luck = c.accent,
 }
 -- The awakened collection keeps one colour through its name plate and its strike.
 local moveTints = {
-	A159 = hex("9A6BFF"), A160 = hex("7A5BFF"), A161 = hex("FF5A3C"), A162 = hex("5CC8FF"), A163 = hex("C060FF"),
-	A164 = hex("7C6BFF"), A165 = hex("FF4766"), A166 = hex("E03A4C"), A167 = hex("6FD4FF"), A168 = hex("46D8E8"),
-	A169 = hex("FF9A3D"), A170 = hex("FFD23E"), A171 = hex("FFC83A"), A172 = hex("FFA64D"),
-	C051 = hex("B07CFF"), C052 = hex("7A6BFF"), C053 = hex("FFD84A"),
+	A159 = hex("9F82DE"), A160 = hex("8875DA"), A161 = hex("D4705D"), A162 = hex("76B9DB"), A163 = hex("B479DB"),
+	A164 = hex("8C82DE"), A165 = hex("D66679"), A166 = hex("BB5762"), A167 = hex("85C4DE"), A168 = hex("61BAC3"),
+	A169 = hex("D4975E"), A170 = hex("D4B95F"), A171 = hex("D4B25C"), A172 = hex("D8A16B"),
+	C051 = hex("AF8FE1"), C052 = hex("8B82DE"), C053 = hex("D7BF68"),
 }
 
 local function tintOf(ev, card)
@@ -279,8 +278,8 @@ function Vfx.showActivation(layer, W, _H, ev, card, who, reduced, tableRect)
 		K.stroke(plate, tint, 2.2, 0.04)
 	end
 	local d = h + 20
-	local shafts = put(plate, "rays", d / 2 - 12, h / 2, d * 1.9, d * 1.9, tint, 0.35, 1)
-	put(plate, "glow", d / 2 - 12, h / 2, d * 1.6, d * 1.6, tint, 0.3, 1)
+	local shafts = put(plate, "rays", d / 2 - 12, h / 2, d * 1.9, d * 1.9, tint, 0.6, 1)
+	put(plate, "glow", d / 2 - 12, h / 2, d * 1.5, d * 1.5, tint, 0.5, 1)
 	local relic = K.emblem(plate, -12, (h - d) / 2, d, card, tint)
 	relic.ZIndex = 4
 	local tx = d - 6
@@ -299,11 +298,11 @@ function Vfx.showActivation(layer, W, _H, ev, card, who, reduced, tableRect)
 	table.insert(activeCards, entry)
 	if not reduced then
 		local fit = Instance.new("UIScale")
-		fit.Scale = 0.7
+		fit.Scale = 0.92
 		fit.Parent = plate
-		tween(fit, { Scale = 1 }, 0.24, Ease.Back)
-		plate.Position = UDim2.fromOffset(x - 90, y)
-		tween(plate, { Position = UDim2.fromOffset(x, y) }, 0.24, Ease.Back)
+		tween(fit, { Scale = 1 }, 0.26, Ease.Quart)
+		plate.Position = UDim2.fromOffset(x - 60, y)
+		tween(plate, { Position = UDim2.fromOffset(x, y) }, 0.26, Ease.Quart)
 		tween(shafts, { Rotation = 60 }, 1.9, Ease.Linear)
 		sheen(plate, w, h, 10, 0.6)
 		local dash = put(layer, "streak", x + w * 0.2, y + h, w * 0.5, 14, tint:Lerp(c.white, 0.4), 0, 33)
@@ -342,7 +341,7 @@ local function shade(host, W, H, tint, depth)
 	end
 end
 
--- Tilted band across the glass with a relic on one side and its name on the other.
+-- Title card across the glass with a relic on one side and its name on the other.
 -- o: heading, title, sub, who, stars, relic(parent, d), foot(parent, x, y, w)
 local function banner(host, W, cy, tint, o, reduced)
 	local port = W < 800
@@ -351,7 +350,6 @@ local function banner(host, W, cy, tint, o, reduced)
 	local left = (W - span) / 2
 	local set = box(host, W / 2, cy, W, h, nil)
 	set.AnchorPoint = Vector2.new(0.5, 0.5)
-	set.Rotation = if reduced then 0 else -4
 	set.ZIndex = 6
 	local band = put(set, "band", W / 2, h / 2, W + 360, if reduced then h else 8, K.rich(tint):Lerp(c.white, 0.1), 0, 1)
 	if band then
@@ -362,9 +360,9 @@ local function banner(host, W, cy, tint, o, reduced)
 	end
 	local d = h * 1.12
 	local rx = left + d / 2
-	local shafts = put(set, "rays", rx, h / 2, h * 2.2, h * 2.2, tint:Lerp(c.white, 0.3), 0.15, 2)
-	local seal = put(set, "sigil", rx, h / 2, h * 1.5, h * 1.5, tint:Lerp(c.white, 0.5), 0.35, 2)
-	put(set, "glow", rx, h / 2, h * 1.7, h * 1.7, tint, 0.1, 2)
+	local shafts = put(set, "rays", rx, h / 2, h * 2.2, h * 2.2, tint:Lerp(c.white, 0.3), 0.5, 2)
+	local seal = put(set, "sigil", rx, h / 2, h * 1.5, h * 1.5, tint:Lerp(c.white, 0.5), 0.45, 2)
+	put(set, "glow", rx, h / 2, h * 1.5, h * 1.5, tint, 0.35, 2)
 	local art = box(set, rx, h / 2, d, d, nil)
 	art.AnchorPoint = Vector2.new(0.5, 0.5)
 	art.ZIndex = 4
@@ -390,15 +388,15 @@ local function banner(host, W, cy, tint, o, reduced)
 			star.ImageTransparency = 1
 			later(star, 0.2 + i * 0.055, function()
 				star.ImageTransparency = 0
-				star.Size = UDim2.fromOffset(84, 84)
-				swell(star, 36, 36, 0.2, Ease.Back)
+				star.Size = UDim2.fromOffset(56, 56)
+				swell(star, 36, 36, 0.2)
 			end)
 		end
 	end
 	untouchable(set)
 	if not reduced then
 		local fit = Instance.new("UIScale")
-		fit.Scale = 2.3
+		fit.Scale = 1.5
 		fit.Parent = art
 		tween(fit, { Scale = 1 }, 0.2, Ease.Quad, Dir.In)
 		art.Position = UDim2.fromOffset(rx - 60, h / 2 - 20)
@@ -407,11 +405,11 @@ local function banner(host, W, cy, tint, o, reduced)
 		tween(seal, { Rotation = -80 }, 2.1, Ease.Linear)
 		later(set, 0.19, function()
 			ring(set, rx, h / 2, d * 0.6, d * 1.9, tint, 0.42, 5)
-			spray(set, "shard", rx, h / 2, 10, d * 1.05, tint, 34, 0.5, 5)
+			spray(set, "shard", rx, h / 2, 6, d * 0.95, tint, 26, 0.5, 5)
 		end)
-		slam(letters, 0.035)
-		title.Position = UDim2.fromOffset(tx + 120, 77)
-		tween(title, { Position = UDim2.fromOffset(tx, 77) }, 0.26, Ease.Back)
+		press(letters, 0.035)
+		title.Position = UDim2.fromOffset(tx + 60, 77)
+		tween(title, { Position = UDim2.fromOffset(tx, 77) }, 0.28, Ease.Quart)
 		for i = 0, 1 do
 			local glint = put(set, "streak", W * (0.1 + i * 0.8), 6 + i * (h - 12), W * 0.7, 20, c.white, 0.1, 6)
 			tween(glint, { Position = UDim2.fromOffset(W * (0.95 - i * 0.9), 6 + i * (h - 12)) }, 0.75, Ease.Quart)
@@ -447,8 +445,8 @@ function Vfx.showCutIn(layer, W, H, ev, card, who, reduced)
 	local sub = summary(ev)
 	local lift = shade(host, W, H, tint, if reduced then 0.75 else 0.42)
 	local leave = banner(host, W, H * (if W < 800 then 0.36 else 0.43), tint, {
-		heading = if ev.jackpot then "잭팟!" elseif ev.kind == "match_win" then "최종 우승!" elseif won then "판 승리!"
-			elseif ev.kind == "collab_unlock" then "콜라보 완성!" elseif ev.isCollab then "콜라보 발동!" else "초월 발동!",
+		heading = if ev.jackpot then "잭팟" elseif ev.kind == "match_win" then "최종 우승" elseif won then "판 승리"
+			elseif ev.kind == "collab_unlock" then "콜라보 완성" elseif ev.isCollab then "콜라보 발동" else "초월 발동",
 		title = title,
 		sub = if sub ~= title then sub else "",
 		who = who,
@@ -493,17 +491,17 @@ local moves = {}
 function moves.A159(f)
 	-- The hunter's aura: violet fire around the seat, twin daggers on a hit.
 	flames(f.layer, f.ax, f.ay + 42, 150, 130, f.tint, 8, 35)
-	flames(f.layer, f.ax, f.ay + 42, 100, 84, hex("4FB0FF"), 5, 36)
+	flames(f.layer, f.ax, f.ay + 42, 100, 84, hex("6CA8D8"), 5, 36)
 	ring(f.layer, f.ax, f.ay, 40, 230, f.tint, 0.5, 35)
 	if f.hit then
 		cut(f.layer, f.tx, f.ty, 190, 34, f.tint, 0.22)
-		cut(f.layer, f.tx, f.ty, 190, -40, hex("4FB0FF"), 0.32)
+		cut(f.layer, f.tx, f.ty, 190, -40, hex("6CA8D8"), 0.32)
 	end
 end
 
 function moves.A160(f)
 	-- Soldiers rise from the shadow and charge together.
-	puffs(f.layer, f.ax, f.ay + 20, 6, 74, hex("35246E"), 90, 35)
+	puffs(f.layer, f.ax, f.ay + 20, 6, 74, hex("3C325C"), 90, 35)
 	for i = -1, 1 do
 		local x, y = f.ax + i * 46, f.ay + 8
 		local soldier = Art.icon(f.layer, 50, x, y + 26, 54)
@@ -547,7 +545,7 @@ function moves.A162(f)
 	end
 	for i = 1, 8 do
 		local a = i * math.pi / 4 + 0.3
-		local v = put(f.layer, "shard", f.ax + math.cos(a) * 230, f.ay + math.sin(a) * 180, 20, 34, c.danger, 0, 37, math.deg(a) - 90)
+		local v = put(f.layer, "shard", f.ax + math.cos(a) * 230, f.ay + math.sin(a) * 180, 20, 34, c.mark, 0, 37, math.deg(a) - 90)
 		tween(v, { Position = UDim2.fromOffset(f.ax + math.cos(a) * 88, f.ay + math.sin(a) * 74) }, 0.6, Ease.Quart)
 		melt(v, 0.44, 0.24)
 	end
@@ -557,7 +555,7 @@ end
 function moves.A163(f)
 	-- Red and blue orbs spiral together and leave as one violet ray.
 	for side = -1, 1, 2 do
-		local tint = if side < 0 then hex("FF3B4E") else hex("3B8BFF")
+		local tint = if side < 0 then hex("D45D68") else hex("5D8DD4")
 		for i, d in ipairs({ 150, 62 }) do
 			local orb = put(f.layer, "glow", f.cx + side * 170, f.cy - side * 56, d, d, if i == 2 then c.white else tint, 0, 37 + i)
 			tween(orb, { Position = UDim2.fromOffset(f.cx + side * 60, f.cy + side * 60) }, 0.17, Ease.Sine)
@@ -644,7 +642,7 @@ end
 function moves.A168(f)
 	-- One more stroke for every step of the dance.
 	for i = 1, math.clamp(f.amount, 1, 3) do
-		cut(f.layer, f.tx, f.ty, 170 + i * 30, 50 - i * 46, ({ f.tint, hex("7FF0C8"), hex("FF8FC0") })[i], (i - 1) * 0.12)
+		cut(f.layer, f.tx, f.ty, 170 + i * 30, 50 - i * 46, ({ f.tint, hex("8FD5BC"), hex("E59DBD") })[i], (i - 1) * 0.12)
 	end
 	ring(f.layer, f.tx, f.ty, 40, 210, f.tint, 0.55, 35)
 end
@@ -677,7 +675,7 @@ function moves.A170(f)
 		for i = 1, 3 do
 			later(f.layer, i * 0.05, function() ring(f.layer, f.tx, f.ty, 60, 340 + i * 190, if i == 2 then c.white else f.tint, 0.55, 36) end)
 		end
-		puffs(f.layer, f.tx, f.ty, 8, 170, hex("E9DCC8"), 120, 35)
+		puffs(f.layer, f.tx, f.ty, 8, 170, hex("DDD4C7"), 120, 35)
 	end)
 end
 
@@ -723,13 +721,13 @@ end
 
 function kinds.block(f)
 	-- A crystal ward springs up, flashes and holds for a beat.
-	local shield = put(f.layer, "sigil", f.ax, f.ay, 40, 40, hex("A8F5FF"), 0, 37)
+	local shield = put(f.layer, "sigil", f.ax, f.ay, 40, 40, hex("B0E3EA"), 0, 37)
 	swell(shield, 170, 170, 0.22, Ease.Back)
 	tween(shield, { Rotation = 45 }, 0.7, Ease.Linear)
 	melt(shield, 0.4, 0.26)
 	light(f.layer, f.ax, f.ay, 60, 210, c.blue, 0.6, 35)
 	ring(f.layer, f.ax, f.ay, 60, 200, c.blue, 0.5, 36)
-	spray(f.layer, "shard", f.ax, f.ay, 8, 92, hex("A8F5FF"), 28, 0.46, 38)
+	spray(f.layer, "shard", f.ax, f.ay, 8, 92, hex("B0E3EA"), 28, 0.46, 38)
 end
 
 function kinds.reflect(f)
@@ -787,7 +785,7 @@ function kinds.rulebreak(f)
 	melt(rim, 0.24, 0.36)
 	for i = 0, 3 do
 		later(f.layer, i * 0.06, function()
-			bolt(f.layer, r.x + r.w * (0.14 + i * 0.24), r.y + r.h * (0.3 + i % 2 * 0.36), 54, 138, if i % 2 == 0 then f.tint else hex("9CF4FF"), i * 17 - 24, 36)
+			bolt(f.layer, r.x + r.w * (0.14 + i * 0.24), r.y + r.h * (0.3 + i % 2 * 0.36), 54, 138, if i % 2 == 0 then f.tint else hex("A7E0E8"), i * 17 - 24, 36)
 		end)
 	end
 end
@@ -823,7 +821,7 @@ function Vfx.playCategoryFx(layer, W, H, ev, seats, felt, reduced)
 	})
 end
 
--- "+5장!" and friends jumping out of a player's plate.
+-- "+5장" and friends rising from a player's plate.
 function Vfx.playerBurst(layer, W, rect, label, tint, reduced)
 	if not layer or not layer.Parent or not rect then return end
 	local w, h = 200, 58
@@ -835,7 +833,7 @@ function Vfx.playerBurst(layer, W, rect, label, tint, reduced)
 	if not words then K.tag(host, 26, 13, w - 52, 32, label, tint:Lerp(c.deep, 0.25), 17) end
 	untouchable(host)
 	if not reduced then
-		if words then slam(letters, 0.03) end
+		if words then press(letters, 0.03) end
 		-- Seats in landscape touch the top edge, so the word may only climb a little there.
 		local climb = math.clamp(y - h / 2, 4, 26)
 		later(host, 0.24, function()
@@ -873,8 +871,8 @@ function Vfx.pulseChip(chip, tint, reduced)
 	if not reduced then
 		local fit = chip:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
 		fit.Parent = chip
-		fit.Scale = 1.24
-		tween(fit, { Scale = 1 }, 0.3, Ease.Back)
+		fit.Scale = 1.12
+		tween(fit, { Scale = 1 }, 0.3, Ease.Quart)
 	end
 end
 
@@ -900,13 +898,13 @@ end
 
 -- Colour and three icons that fly out of the burst.
 local themes = {
-	C045 = { hex("78F3CA"), { 41, 43, 11 } }, C046 = { hex("FFC260"), { 19, 36, 6 } }, C047 = { hex("FF8045"), { 17, 1, 20 } },
-	C048 = { hex("7DFADA"), { 42, 14, 41 } }, C049 = { hex("FFCD58"), { 7, 14, 7 } }, C050 = { hex("8CDAFF"), { 24, 14, 24 } },
+	C045 = { hex("8AD6BD"), { 41, 43, 11 } }, C046 = { hex("DBB679"), { 19, 36, 6 } }, C047 = { hex("D68864"), { 17, 1, 20 } },
+	C048 = { hex("8FDDC9"), { 42, 14, 41 } }, C049 = { hex("DABB73"), { 7, 14, 7 } }, C050 = { hex("9BCDE4"), { 24, 14, 24 } },
 	C051 = { moveTints.C051, { 51, 52, 53 } }, C052 = { moveTints.C052, { 50, 49, 50 } }, C053 = { moveTints.C053, { 57, 61, 57 } },
 	C035 = { c.gold, { 14, 32, 4 } }, C039 = { c.accent, { 3, 27, 28 } },
 }
 for ids, theme in pairs({
-	["C036 C021 C001 C002"] = { c.danger, { 1, 17, 20 } },
+	["C036 C021 C001 C002"] = { c.mark, { 1, 17, 20 } },
 	["C004 C022 C037 C015 C027"] = { c.purple, { 33, 34, 7 } },
 	["C012 C013 C025 C034"] = { c.blue, { 22, 5, 23 } },
 	["C026 C038"] = { c.emerald, { 31, 29, 30 } },
@@ -945,7 +943,7 @@ local shows = {
 		bolt(host, cx + W * 0.28, cy + 110, 90, 220, c.gold, -14, 7)
 	end,
 	C051 = function(host, W, H, cx, cy, tint)
-		for i, shadeOf in ipairs({ hex("FF3B4E"), hex("3B8BFF") }) do
+		for i, shadeOf in ipairs({ hex("D45D68"), hex("5D8DD4") }) do
 			local side = i * 2 - 3
 			light(host, cx + side * W * 0.3, cy, 120, 460, shadeOf, 0.8, 3)
 			ring(host, cx + side * W * 0.24, cy, 40, 420, shadeOf, 0.6, 5)
@@ -954,7 +952,7 @@ local shows = {
 	end,
 	C052 = function(host, W, H, cx, _cy, tint)
 		flames(host, cx, H + 40, W * 1.15, math.min(H * 0.62, 520), tint, 13, 5)
-		flames(host, cx, H + 40, W, math.min(H * 0.34, 300), hex("4FB0FF"), 8, 5)
+		flames(host, cx, H + 40, W, math.min(H * 0.34, 300), hex("6CA8D8"), 8, 5)
 	end,
 	C053 = function(host, W, H, cx, cy, tint)
 		flames(host, cx, H + 40, W * 1.15, math.min(H * 0.6, 500), tint, 14, 5)
@@ -977,7 +975,7 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
 	headline = host
 	local cx, cy = W / 2, math.floor(H * (if W < 800 then 0.4 else 0.45))
 	local o = {
-		heading = if ev.kind == "collab_unlock" then "콜라보 완성!" else "콜라보 발동!",
+		heading = if ev.kind == "collab_unlock" then "콜라보 완성" else "콜라보 발동",
 		title = recipe.name,
 		sub = (if ev.kind == "combo" then summary(ev) else recipe.summary) or "",
 		who = who,
@@ -1013,22 +1011,22 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C)
 			orbit:Destroy()
 			boom(host, cx, cy, math.min(W * 0.62, 380), tint, 3)
 			for i = 1, 2 do ring(host, cx, cy, 120, H * (0.9 + i * 0.4), if i == 1 then c.white else tint, 0.5 + i * 0.1, 2) end
-			for i = 1, 16 do
-				local a = (i + 0.15) * math.pi / 8
+			for i = 1, 12 do
+				local a = (i + 0.15) * math.pi / 6
 				local dx, dy = math.cos(a), math.sin(a)
 				local far = math.min(W * 0.62, 640) * (0.8 + i % 3 * 0.12)
 				local v = put(host, "streak", cx + dx * 60, cy + dy * 60, 70, 14, if i % 2 == 0 then tint else c.white, 0, 3, math.deg(a))
 				tween(v, { Position = UDim2.fromOffset(cx + dx * far, cy + dy * far), Size = UDim2.fromOffset(260, 9) }, 0.34 + i % 3 * 0.06, Ease.Quart)
 				melt(v, 0.2, 0.22)
 			end
-			for i = 1, 12 do
-				local a = math.pi * 2 * i / 12 + 0.13
+			for i = 1, 6 do
+				local a = math.pi * 2 * i / 6 + 0.3
 				local reach = math.min(520, W * 0.55) * (0.76 + i % 3 * 0.12)
 				local token = Art.icon(host, theme[2][i % 3 + 1], cx, cy, 46 + i % 3 * 12)
 				if token then
 					token.AnchorPoint = Vector2.new(0.5, 0.5)
 					token.ZIndex = 4
-					tween(token, { Position = UDim2.fromOffset(cx + math.cos(a) * reach, cy + math.sin(a) * reach * 0.8), Rotation = math.cos(a) * 200 }, 0.7, Ease.Quart)
+					tween(token, { Position = UDim2.fromOffset(cx + math.cos(a) * reach, cy + math.sin(a) * reach * 0.8), Rotation = math.cos(a) * 40 }, 0.7, Ease.Quart)
 					melt(token, 0.42, 0.4)
 				end
 			end
@@ -1050,16 +1048,16 @@ end
 
 ---- Celebration ---------------------------------------------------------------
 
--- Cut gems and gold leaf from both sides. Only for wins and really big plays.
+-- Gold leaf and ivory slips from both sides. Only for wins and really big plays.
 function Vfx.confetti(layer, W, H, count, reduced)
 	if reduced or not layer or not layer.Parent then return end
-	local shades = { "FFD24A", "FFF1B8", "33D08A", "FFB52E", "4AA8FF", "FF5570", "C98BFF" }
+	local shades = { "E8C67E", "FBF5E7", "C2944A", "EFDCAE", "3F7F5D", "D9AC55", "A83F3E" }
 	for i = 1, count do
 		local side = if i % 2 == 0 then 1 else -1
 		local size = 12 + i % 4 * 5
 		local tint = hex(shades[i % #shades + 1])
 		local bit
-		if i % 3 ~= 0 then bit = put(layer, "shard", W / 2 + side * W * 0.5, H * 0.74, size * 0.7, size * 1.3, tint, 0, 38, i * 31) end
+		if i % 4 == 0 then bit = put(layer, "shard", W / 2 + side * W * 0.5, H * 0.74, size * 0.7, size * 1.3, tint, 0, 38, i * 31) end
 		if not bit then
 			bit = box(layer, W / 2 + side * W * 0.5, H * 0.74, size, size * (0.4 + i % 3 * 0.2), tint, 2)
 			K.grad(bit, tint:Lerp(c.white, 0.5), tint, 40)
@@ -1079,7 +1077,7 @@ end
 
 local shout
 
--- One big word that slams in, holds and leaves: turn calls and praise.
+-- One line of large type that settles, holds and leaves: turn calls and praise.
 -- below: it stays under this line, where the name plates of augments end.
 function Vfx.shout(layer, W, H, word, sub, tint, reduced, below)
 	if not layer or not layer.Parent then return end
@@ -1093,27 +1091,20 @@ function Vfx.shout(layer, W, H, word, sub, tint, reduced, below)
 	local words, letters = K.words(host, word, 0, 0, w, h, tint)
 	words.ZIndex = 4
 	if sub then K.tag(host, w / 2 - 118, h - 8, 236, 36, sub, tint:Lerp(c.deep, 0.4), 19).ZIndex = 5 end
+	-- The same title card as the cut-ins, sized to the word.
+	local card = put(host, "band", w / 2, h / 2, w * 1.3, if reduced then h * 0.92 else 8, K.rich(tint):Lerp(c.white, 0.1), 0.04, 1)
 	if not reduced then
-		host.Rotation = -4
-		local shafts = put(host, "rays", w / 2, h / 2, w * 0.4, w * 0.4, tint, 0.2, 1)
-		swell(shafts, w * 1.05, w * 1.05, 0.3)
-		tween(shafts, { Rotation = 50 }, 1.2, Ease.Linear)
-		put(host, "glow", w / 2, h / 2, w * 1.1, h * 2.3, tint:Lerp(c.deep, 0.5), 0.05, 1)
-		for i = 1, 2 do
-			local v = put(host, "streak", w / 2, if i == 1 then 6 else h - 4, 60, 22, c.white, 0.05, 3)
-			swell(v, w * 1.25, 14, 0.34)
-			melt(v, 0.3, 0.4)
-		end
-		slam(letters, 0.045)
+		swell(card, w * 1.3, h * 0.92, 0.16)
+		put(host, "glow", w / 2, h / 2, w * 0.9, h * 1.5, tint, 0.72, 2)
+		press(letters, 0.045)
 		later(host, 0.045 * #letters, function()
-			spray(host, "shard", w / 2, h / 2, 12, w * 0.56, tint, 32, 0.6, 2)
-			ring(host, w / 2, h / 2, w * 0.3, w * 1.2, tint, 0.5, 2)
+			spray(host, "flare", w / 2, h / 2, 6, w * 0.5, tint, 26, 0.6, 2)
 		end)
 		if #letters == 0 then
 			local fit = Instance.new("UIScale")
-			fit.Scale = 0.3
+			fit.Scale = 0.85
 			fit.Parent = host
-			tween(fit, { Scale = 1 }, 0.28, Ease.Back)
+			tween(fit, { Scale = 1 }, 0.28, Ease.Quart)
 		end
 	end
 	untouchable(host)

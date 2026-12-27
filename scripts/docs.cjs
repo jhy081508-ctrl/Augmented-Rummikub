@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const fonts = process.env.PREVIEW_FONTS;
 if (fonts) for (const name of ["700", "900"]) GlobalFonts.registerFromPath(fonts + "/" + name + ".ttf", "D" + name);
 const face = (weight) => (fonts ? "D" + weight : weight + " Malgun Gothic");
-const back = "#0b1130", gap = 8;
+const back = "#0d1118", gap = 8;
 const shot = (name) => loadImage(fs.readFileSync("tools/preview/" + name + ".png"));
 function save(name, canvas) {
   fs.writeFileSync("docs/" + name + ".png", canvas.toBuffer("image/png"));
@@ -29,7 +29,7 @@ async function awakened() {
   const sheet = await loadImage(fs.readFileSync("assets/original/legends.png"));
   const catalog = fs.readFileSync("CATALOG.md", "utf8");
   const ids = [...Array.from({ length: 14 }, (_, i) => "A" + (159 + i)), "C051", "C052", "C053"];
-  const tints = { 골드: "#ffc64a", 프리즘: "#d68cff", 초월: "#ff6a4a" };
+  const tints = { 골드: "#e6bf6f", 프리즘: "#cbb0df", 초월: "#e5a184" };
   const columns = 6, cell = 210, line = 226, cut = sheet.width / 4;
   const canvas = createCanvas(columns * cell + 24, Math.ceil(ids.length / columns) * line + 20), ctx = canvas.getContext("2d");
   ctx.imageSmoothingQuality = "high";

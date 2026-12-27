@@ -118,15 +118,15 @@ function Mobile.seat(page, s, i, x, y, w, h, target, selectSeat, inspect)
 	v.BackgroundTransparency = 0
 	if not K.dress(v, if playing then "seat_live" elseif mine then "seat_mine" else "seat", w, h) then
 		if playing then
-			K.grad(v, hex("F08A1C"), hex("7C2408"))
+			K.grad(v, hex("7B5726"), hex("2B1A0A"))
 		elseif mine then
-			K.grad(v, hex("2A78D8"), hex("0B2768"))
+			K.grad(v, hex("2C4459"), hex("111E2A"))
 		else
-			K.grad(v, hex("2C3B72"), hex("0F1634"))
+			K.grad(v, hex("2B323F"), hex("12151C"))
 		end
 		K.stroke(v, c.edge, 1.5, 0.4)
 	end
-	if chosen then K.halo(v, w, h, hex("FF3B5F")) end
+	if chosen then K.halo(v, w, h, c.mark) end
 	-- A landscape phone leaves one thin row: the badge takes its full height,
 	-- the tag hangs on the badge and the pips sit under the words.
 	local slim = h < 74
@@ -136,7 +136,7 @@ function Mobile.seat(page, s, i, x, y, w, h, target, selectSeat, inspect)
 	K.outline(K.fit(text(v, tx, if slim then 2 else 3, w - tx - 6, if slim then 19 else 24, p.name, if slim then 15 else 16, c.white, "left", "bold"), 10), c.deep, 1.5)
 	local low = s.phase == "turn" and p.count <= 3
 	local line = if slim then 19 else 25
-	K.outline(K.fit(text(v, tx, line, (w - tx) * 0.55, 22, p.count .. "장", 18, if low then hex("FFE04A") else c.white, "left", "display"), 12), c.deep, 1.5)
+	K.outline(K.fit(text(v, tx, line, (w - tx) * 0.55, 22, p.count .. "장", 18, if low then hex("F2CF82") else c.white, "left", "display"), 12), c.deep, 1.5)
 	K.outline(text(v, w - 60, line, 51, 22, p.gold .. "G", 15, c.accent, "right", "bold"), c.deep, 1.5)
 	local gain
 	if s.phase ~= "turn" then
@@ -151,11 +151,11 @@ function Mobile.seat(page, s, i, x, y, w, h, target, selectSeat, inspect)
 		elseif p.returnStamp then "반송"
 		elseif p.guarding or p.shield > 0 then "방어"
 		elseif p.reflect > 0 then "반사"
-		elseif low then "위험!"
+		elseif low then "위험"
 		elseif mine then "나"
 		else nil
 	if tag then
-		local tint = if chosen or low or p.disconnected then hex("FF3B5F") elseif mine then hex("1FB64A") else hex("2B86FF")
+		local tint = if chosen or low or p.disconnected then c.flag elseif mine then c.leaf else c.ink
 		if slim then
 			K.tag(v, 2, h - 21, d + 9, 18, tag, tint, 12).ZIndex = 4
 		else
@@ -208,7 +208,7 @@ function Mobile.header(page, s, layout, o)
 		Mobile.scores(page, s, left, 4, room - pw - 7, h + 1, o.target, o.rects, o.selectSeat, o.inspect)
 		left += room - pw
 	end
-	local pill = K.panel(page, left, 4, pw, h, if o.mine then hex("42DB6B") else hex("2C3B72"), if o.mine then hex("0F9A5A") else hex("0F1634"), 16, if o.mine then "seat_turn" else "seat")
+	local pill = K.panel(page, left, 4, pw, h, if o.mine then hex("2F6A4C") else hex("2B323F"), if o.mine then hex("103224") else hex("12151C"), 16, if o.mine then "seat_turn" else "seat")
 	local tw = if inline then 66 else 92
 	local label = text(pill, 13, 3, pw - tw - 18, (h - 14) * 0.52, o.title, if inline then 18 else 23, c.white, "left", "display")
 	K.outline(K.fit(label, 11), c.deep, 1.8)
@@ -225,29 +225,29 @@ function Mobile.menu(panel, w, h, s, open, closet, recipes, leave)
 	local function cell(column, row, icon, caption, style, fn)
 		K.iconButton(panel, 22 + (column - 1) * (bw + 14), 82 + (row - 1) * 78, bw, 68, icon, caption, style, fn, 19, true)
 	end
-	cell(1, 1, 45, "꾸미기", "primary", function()
+	cell(1, 1, 45, "꾸미기", "secondary", function()
 		closet(s)
 	end)
-	cell(2, 1, function(p, x, y, d) return K.sticker(p, 9, x, y, d) end, "감정 표현", "split", function()
+	cell(2, 1, function(p, x, y, d) return K.sticker(p, 9, x, y, d) end, "감정 표현", "secondary", function()
 		open("emotes")
 	end)
-	cell(1, 2, 39, "콜라보 도감", "ability", function()
+	cell(1, 2, 39, "콜라보 도감", "secondary", function()
 		recipes()
 	end)
 	cell(2, 2, 26, "환경 설정", "secondary", function()
 		open("settings")
 	end)
-	cell(1, 3, 68, "플레이 방법", "rune", function()
+	cell(1, 3, 68, "플레이 방법", "secondary", function()
 		open("help")
 	end)
 	if s.roomId and s.seat==0 then
 		cell(2,3,30,"관전 종료","red",leave)
 	elseif s.lab then
-		cell(2, 3, 35, "관리자 연습실", "primary", function()
+		cell(2, 3, 35, "관리자 연습실", "secondary", function()
 			open("lab")
 		end)
 	elseif s.seat > 0 and s.phase == "turn" then
-		cell(2, 3, 10, "내 증강체", "ability", function()
+		cell(2, 3, 10, "내 증강체", "secondary", function()
 			open("skills")
 		end)
 	end
@@ -270,9 +270,9 @@ function Mobile.tools(parent, x, y, width, h, selected, actions, info)
 	end
 	if selected > 0 then
 		add("새 묶음 " .. selected, "primary", actions.group, 1.35)
-		add("쪼개기", "split", actions.split)
-		add("손패로", "ability", actions.back)
-		add("조커 바꾸기", "rune", actions.joker, 1.15)
+		add("쪼개기", "secondary", actions.split)
+		add("손패로", "secondary", actions.back)
+		add("조커 바꾸기", "secondary", actions.joker, 1.15)
 		add("선택 해제", "quiet", actions.clear)
 	else
 		add("선택 반납 " .. actions.returns, "primary", actions.giveBack, 1.3)
@@ -301,9 +301,9 @@ function Mobile.actions(parent, x, y, width, h, portrait, s, active, check, o)
 	local drawing = active and not s.pendingDrawPick
 	local eat = if s.retryActive then "재시도 끝" elseif o.armed then "진짜 먹기?" elseif s.pile > 0 then "패 먹기" else "패스"
 	local ready = active and check.valid
-	local go = if ready then "내기!  " .. check.count .. "장"
+	local go = if ready then check.count .. "장 내기"
 		elseif active then "조합을 만들어요"
-		elseif check.valid and check.count > 0 then "준비 끝!  " .. check.count .. "장"
+		elseif check.valid and check.count > 0 then "준비 완료  " .. check.count .. "장"
 		else "상대 차례"
 	local skill, confirm, draw
 	if portrait then
@@ -319,7 +319,7 @@ function Mobile.actions(parent, x, y, width, h, portrait, s, active, check, o)
 		draw = K.iconButton(parent, x, y + small + 8, width, small, eatArt, eat, if o.armed then "red" else "secondary", if drawing then o.draw else nil, 19, true)
 		confirm = btn(parent, x, y + 2 * small + 16, width, big, go, "go", if ready then o.submit else nil, if ready then 28 else 18)
 	end
-	if ready then K.pulse(confirm, 1.035) end
+	if ready then K.pulse(confirm, 1.018, 0.9) end
 	if o.usable > 0 then
 		K.dot(skill, skill.Size.X.Offset - 12, 8, tostring(o.usable))
 	end

@@ -141,6 +141,18 @@ function Art.part(p, name, x, y, w, h, tint, fade)
 	return view
 end
 
+-- Engraved numeral of a piece, centred on a point. The caller sets the height of the digits
+-- and the widest space they may take.
+function Art.numeral(p, mark, cx, cy, tall, wide, tint, fade)
+	local key, size = "n", 56
+	if tall < 17 then key, size = "s", 29 end
+	local cut = sprites.chrome[key .. mark]
+	if not cut then return nil end
+	local unit = math.min(tall / size, wide / cut[3])
+	local w, h = cut[3] * unit, cut[4] * unit
+	return Art.part(p, key .. mark, cx - w / 2, cy - h / 2, w, h, tint, fade)
+end
+
 -- Embossed lettering, centred in its box. Returns the frame and one entry per letter,
 -- or nil when the word needs a letter that is not on the sheet.
 function Art.words(p, word, x, y, w, h, tint)
@@ -148,7 +160,7 @@ function Art.words(p, word, x, y, w, h, tint)
 	for _, code in utf8.codes(word) do
 		local mark = utf8.char(code)
 		if mark == " " then
-			total += 34
+			total += 30
 		else
 			local cut = sprites.letters[mark]
 			if not cut then return nil end
@@ -156,7 +168,7 @@ function Art.words(p, word, x, y, w, h, tint)
 			total += cut[5]
 		end
 	end
-	local unit = math.min(h / 130, w / (total + 26))
+	local unit = math.min(h / 116, w / (total + 16))
 	local host = Instance.new("Frame")
 	host.Name = "Words " .. word
 	host.BackgroundTransparency = 1
@@ -165,11 +177,10 @@ function Art.words(p, word, x, y, w, h, tint)
 	host.Parent = p
 	local left, letters = (w - total * unit) / 2, {}
 	local shine = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, tint:Lerp(Color3.new(1, 1, 1), 0.86)),
-		ColorSequenceKeypoint.new(0.34, tint:Lerp(Color3.new(1, 1, 1), 0.34)),
-		ColorSequenceKeypoint.new(0.56, tint),
-		ColorSequenceKeypoint.new(0.84, tint:Lerp(Color3.new(0.32, 0.05, 0.12), 0.42)),
-		ColorSequenceKeypoint.new(1, tint:Lerp(Color3.new(0.32, 0.05, 0.12), 0.42)),
+		ColorSequenceKeypoint.new(0, tint:Lerp(Color3.new(1, 0.98, 0.93), 0.8)),
+		ColorSequenceKeypoint.new(0.36, tint:Lerp(Color3.new(1, 0.98, 0.93), 0.4)),
+		ColorSequenceKeypoint.new(0.62, tint),
+		ColorSequenceKeypoint.new(1, tint:Lerp(Color3.new(0.14, 0.1, 0.07), 0.34)),
 	})
 	for i, item in ipairs(run) do
 		local cut = item.cut

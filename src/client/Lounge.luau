@@ -199,7 +199,7 @@ function Lounge.new(send, show, preview)
 			if not stickers then
 				K.grad(card, hex(item.felt), hex(item.shadow), 75)
 			end
-			K.rim(card, step - 8, rowH - 9, if focus then c.accent else hex(item.foil or "8FA4E8"):Lerp(c.edge, 0.4), if focus then 0 else 0.15)
+			K.rim(card, step - 8, rowH - 9, if focus then c.accent else hex(item.foil or "B7A98A"):Lerp(c.edge, 0.4), if focus then 0 else 0.15)
 			if focus then K.halo(card, step - 8, rowH - 9, c.accent) end
 			local size = math.min(step - 42, rowH - 49)
 			local cx = (step - 8) / 2
@@ -404,7 +404,7 @@ function Lounge.new(send, show, preview)
 				true
 			)
 			if combos then
-				btn(row, w - 202, rowH / 2 - 21, 70, 38, "연출", "rune", function()
+				btn(row, w - 202, rowH / 2 - 21, 70, 38, "연출", "secondary", function()
 					preview(item)
 				end, 13)
 			end
@@ -543,7 +543,7 @@ function Lounge.new(send, show, preview)
 				end,
 				12
 			)
-			if not K.dress(card, "chip", step - 8, step - 8, 1, if allowed then hex("9DB4FF") else hex("6A7090")) then
+			if not K.dress(card, "chip", step - 8, step - 8, 1, if allowed then hex("B4BAC4") else hex("6C7079")) then
 				card.BackgroundTransparency = 0
 				card.BackgroundColor3 = if allowed then c.tile else c.deep
 			end
