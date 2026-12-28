@@ -608,7 +608,7 @@ end
 -- Look up the exact same group and eye line as a cut-in, without playing it.
 -- Use ImageRect so the inventory reuses the loaded texture at every size.
 local function setPortrait(p, x, y, d, group, accent)
-	local portrait, w, h, slot = Art.portrait(p, group)
+	local portrait, w, h, slot, ox, oy = Art.portrait(p, group, true)
 	if not portrait then return nil end
 	local aim = slot.aim or { 0.5, 0.43 }
 	local side = math.max(1, math.floor(math.min(w, h) * (if d < 50 then 0.76 else 0.91)))
@@ -617,7 +617,7 @@ local function setPortrait(p, x, y, d, group, accent)
 	portrait.Active = false
 	portrait.Position = UDim2.fromOffset(x, y)
 	portrait.Size = UDim2.fromOffset(d, d)
-	portrait.ImageRectOffset = Vector2.new(sx, sy)
+	portrait.ImageRectOffset = Vector2.new(ox + sx, oy + sy)
 	portrait.ImageRectSize = Vector2.new(side, side)
 	if not Art.part(portrait, "cameo", 0, 0, d, d, accent) then
 		K.stroke(portrait, accent, 1.5)

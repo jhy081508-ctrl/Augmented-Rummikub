@@ -144,7 +144,7 @@ function Preview:step(dt)
 	if not runner:busy() then
 		if #self.list > 0 then
 			local job = table.remove(self.list, 1)
-			if examples[job.id] then self:finale(job) return end
+			if examples[job.id] and job.mode ~= "unlock" then self:finale(job) return end
 			runner:push(job, 1, true)
 		elseif self.loop then
 			self.wait += dt
@@ -231,9 +231,20 @@ function Preview:controls(w, h, port)
 	end, 14)
 	k.button(panel, w - 116, y, 104, 34, "닫기  F8", "red", function() self:toggle(self.w, self.h) end, 14)
 	y += 44
-	local function key(label, col, cols, active, fn, span)
+	local function key(label, col, cols, active, fn, span, avatar)
 		local step = (w - 16) / cols
-		return k.button(panel, x + step * col, y, step * (span or 1) - 5, stride - 6, label, if active then "primary" else "secondary", fn, 14)
+		local left, wide = x + step*col, step*(span or 1) - 5
+		local style = if active then "primary" else "secondary"
+		if avatar and avatar.recipe and not self.hideArt then
+			local def = self.catalog.comboById[avatar.recipe]
+			local _, face, palette, fh = k.cap(panel,left,y,wide,stride-6,style,fn,"Action · " .. avatar.name)
+			local d = math.clamp(fh-5,9,math.min(34,wide*.32))
+			k.cardIcon(face,4,(fh-d)/2,d,def,Color3.fromHex(avatar.light))
+			local name = if wide < 121 then label:match("[^ ]+$") else label
+			k.fit(k.text(face,d+7,fh*.5-9,wide-d-10,18,name,14,palette[4],"center"),8)
+			return
+		end
+		return k.button(panel,left,y,wide,stride-6,label,style,fn,14)
 	end
 	if self.gallery then
 		self.speedLabel = speeds[self.speed] .. "×"

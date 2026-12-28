@@ -338,7 +338,7 @@ local function setSize(spec)
 				then { 1024, 576 }
 				elseif name == "reactions" then { 640, 640 }
 				elseif name == "inlay" or name == "gilding" then { 384, 384 }
-				elseif name == "chrome" or name == "stage" or name == "letters" or name == "activation" or name == "signatures" or name == "cutins" then { 1024, 1024 }
+				elseif name == "chrome" or name == "stage" or name == "letters" or name == "activation" or name == "signatures" or name == "cutins" or name == "finale" then { 1024, 1024 }
 				elseif name == "wordmark" then { 512, 252 }
 				else { 512, 512 }
 			decodedLength = size[1] * size[2] * 4

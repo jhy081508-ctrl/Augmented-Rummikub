@@ -24,9 +24,10 @@ for (const [, type, body] of model.matchAll(
 if (args.includes("--public")) {
   assert(![...values.keys()].some(k => k.startsWith("portrait")), "bundled personal portrait in public file");
   const voice = scripts.get("Recordings") || "";
-  const portrait = scripts.get("Portraits") || "";
+  const portrait = (scripts.get("Portraits") || "").replace(/^\s*--.*$/gm, "");
   const entries = [...voice.matchAll(/^\s*\w+\s*=\s*([^,]+),/gm)];
   assert(entries.length && entries.every(m => m[1].trim() === "0"), "recording ID in public file");
+  assert(!/\bthumb\s*=/.test(portrait), "private contact sheet coordinates in public file");
   const slots = [...portrait.matchAll(/\bid\s*=\s*([^,}\n]+)/g)];
   assert(slots.length === 15 && slots.every(m => m[1].trim() === "0"), "portrait ID in public file");
   console.log("PASS public file has", entries.length, "empty voice slots and 15 empty portrait slots");
@@ -70,5 +71,5 @@ for (const key of Array.from(values.keys()).filter((key) => !key.includes("_")))
   pixels += w * h;
 }
 assert.equal(values.size, 0, "orphaned atlas fragments");
-assert.equal(sheets, 17 + packed.filter(name => /^portrait[a-z]+\.txt$/.test(name)).length);
+assert.equal(sheets, 18 + packed.filter(name => /^portrait[a-z]+\.txt$/.test(name)).length);
 console.log("PASS Rojo", total, "scripts", sheets, "atlases", parts, "values", pixels, "pixels");

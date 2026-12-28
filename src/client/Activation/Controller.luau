@@ -12,6 +12,7 @@ local Recordings = require(folder:WaitForChild("Recordings"))
 local Profiles = require(folder:WaitForChild("Profiles"))
 local Casts = require(folder:WaitForChild("Casts"))
 local Cutin = require(folder:WaitForChild("Cutin"))
+local Reveal = require(folder:WaitForChild("Reveal"))
 local Controller = {}
 Controller.__index = Controller
 
@@ -86,7 +87,10 @@ end
 
 function Controller:push(job, round, preview)
 	local spec = Registry[job.id]
-	if job.profile then
+	if job.mode == "unlock" and self.catalog.comboById[job.id] then
+		job.reveal = true
+		spec = { grade = 4, hit = Reveal.impact / Reveal.duration }
+	elseif job.profile then
 		spec = { grade = if job.profile.recipe == job.id then 3 else 2, hit = Profiles.impact/Profiles.duration }
 	end
 	if not spec then return false end
@@ -97,7 +101,7 @@ function Controller:push(job, round, preview)
 end
 
 function Controller:consume(batch, previous, state, tiles, recent, finish)
-	local jobs, rest = Events.collect(batch, previous, state, tiles, Registry)
+	local jobs, rest = Events.collect(batch, previous, state, tiles, Registry, self.catalog.comboById)
 	jobs, rest = Casts.collect(jobs, rest, previous, state, Profiles, Cues, self.catalog)
 	-- One score, one scene. Preserve the winning move's measured targets,
 	-- but never play the individual components before/after a lethal hit.
@@ -142,7 +146,7 @@ function Controller:after(fn)
 end
 
 function Controller:recipe(id, actor)
-	if not Registry[id] then return false end
+	if not self.catalog.comboById[id] or not actor then return false end
 	return self:push({ id = id, mode = "unlock", actor = actor, targets = {}, origins = {} }, 0, true)
 end
 
@@ -220,6 +224,26 @@ end
 
 -- The public source ID picks one immutable profile. All of its moves share
 -- the shot, voice slot, SFX and time curve. Descriptive text is the only input.
+function Controller:beginReveal(j)
+	local view = self.view()
+	local actor = view.players and view.players[j.actor]
+	local name = if j.preview then "미리보기" elseif actor then actor.name else ""
+	local def = self.catalog.comboById[j.id]
+	local shot = Reveal.new(self.pool.layer, self.pool.kit, self.pool.art, self.catalog, def, name)
+	-- A purchase can complete several recipes in one update. Every family
+	-- keeps a readable card, but old items do not build a long film queue.
+	if self.reduced or (not self.serial and self.clock - j.enqueued > 2.5) then
+		shot:shorten(self.reduced)
+	end
+	self.current = Scene.new(self.pool, j, false)
+	self.current.cutin = shot
+	self.show, j.duration = shot.root, shot.duration
+	self.elapsed, self.played, self.hit = 0, self.played + 1, false
+	if self.audio and not self.silent then
+		self.stopCue = shot:sound(self.audio, self.speed, self.reduced)
+	end
+end
+
 function Controller:beginCast(j)
 	local view = self.view()
 	local labels = Casts.describe(j, view, self.catalog, Profiles, Cues)
@@ -271,6 +295,7 @@ function Controller:scoreCast(ev)
 end
 
 local function start(self, j)
+	if j.reveal then self:beginReveal(j) return end
 	if j.profile then self:beginCast(j) return end
 	-- A repeat keeps its result readable and audible. Only a late backlog is rushed.
 	j.late = not self.serial and not j.spec.frame and self.clock - j.enqueued > 2.25
@@ -334,7 +359,8 @@ function Controller:step(dt)
 	if scene.cutin and self.elapsed < job.duration then
 		local view = self.view()
 		view.catalog, view.layer, view.pieces = self.catalog, self.pool.layer, view.pieces or self.pieces
-		scene:track(view,self.elapsed/job.duration,self.low)
+		if job.reveal then scene.t = self.elapsed/job.duration
+		else scene:track(view,self.elapsed/job.duration,self.low) end
 		if scene.cutin:draw(view, self.elapsed, self.low, self.reduced, scene) then return end
 	end
 	local t = if scene.cutin then 1 else progress(self, job)

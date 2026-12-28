@@ -1,10 +1,12 @@
-# RUMMY CHAOS 4.6 · 달빛 옥상
+# RUMMY CHAOS 4.7 · 달빛 옥상
 
 2~4명이 12장씩 들고 시작하는 Roblox 숫자 타일 게임입니다. 테이블에 직접 조합을 만들고, 판 사이에 모은 증강으로 다음 판의 전략을 바꿔 보세요.
 
-[**Roblox Studio용 게임 파일**](https://github.com/jhy081508-ctrl/Augmented-Rummikub/raw/refs/heads/main/play/RummyChaos.rbxl) · [증강 179종과 콜라보 26종](CATALOG.md) · [4.6 화면 비교](docs/ui-regression-report.md) · [4.5 캐릭터 컷인](docs/cutins-45.md) · [빌드 안내](docs/RELEASE.md)
+[**Roblox Studio용 게임 파일**](https://github.com/jhy081508-ctrl/Augmented-Rummikub/raw/refs/heads/main/play/RummyChaos.rbxl) · [증강 179종과 콜라보 26종](CATALOG.md) · [4.7 원화와 완성 연출](docs/reveals-47.md) · [4.6 화면 비교](docs/ui-regression-report.md) · [4.5 캐릭터 컷인](docs/cutins-45.md) · [빌드 안내](docs/RELEASE.md)
 
 ![달빛 옥상 매칭 방 목록](docs/lobby.png)
+
+**도감 → 미리보기**에서 재료를 모으기 전에도 콜라보 26종의 완성 연출을 볼 수 있습니다. 공개본은 전용 문장을 사용하며 개인용 빌드에서는 준비된 원화를 확대할 수 있습니다.
 
 4.6에서는 상아 타일과 녹색 펠트, 등급별 증강 프레임을 적용했습니다. 조합 손잡이에 점 세 개가 보이면 작업 중이고, 느낌표는 확인이 필요한 조합, 체크는 완성된 조합입니다. [가로 화면](docs/landscape.png)과 [세로 화면](docs/mobile.png)을 비교할 수 있습니다.
 
@@ -31,7 +33,7 @@
 
 ## 스킬 표시와 직접 녹음한 음성
 
-세 번째 재료를 얻으면 완성 연출이 나옵니다. 이후 해당 계열의 기술이 발동하면 1.55초 컷인에 실제 발동자와 기술명, 공개된 결과를 표시합니다. [10개 계열의 콜라보와 단독 증강 27개](docs/cutins-45.md#실전-연결표)에 연결했습니다. 공개본은 공통 실루엣을 사용합니다.
+세 번째 재료를 얻으면 완성 연출이 나옵니다. 이후 해당 계열의 기술이 발동하면 1.55초 컷인에 실제 발동자와 기술명, 공개된 결과를 표시합니다. [10개 계열의 콜라보와 단독 증강 27개](docs/cutins-45.md#실전-연결표)에 연결했습니다. 공개본의 스킬 컷인은 공통 실루엣을 사용합니다.
 
 [![시간 정지와 폭탄 배송이 한꺼번에 발동한 예시](docs/time-skills.png)](docs/time-skills.png)
 

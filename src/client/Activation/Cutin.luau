@@ -44,9 +44,10 @@ end
 -- the exact same transform, even when a device rotates halfway through a shot.
 local function portrait(self)
 	if not self.missing then
-		local image, w, h, slot = self.art.portrait(self.stage, self.profile.key)
+		local image, w, h, slot, ox, oy = self.art.portrait(self.stage, self.profile.key)
 		if image then
-			self.slot = slot
+			self.slot, self.ox, self.oy = slot, ox, oy
+			self.quality = self.art.portraitState(self.profile.key)
 			self.sourceW, self.sourceH = w, h
 			image.AnchorPoint, image.Active = center, false
 			mask(image, 14, { 0, 1 }, { 0.09, 0.90 }, { 0.232, 0 }, { 0.88, 0 }, { 1, 0.19 })
@@ -70,6 +71,21 @@ local function portrait(self)
 	k.stroke(cloak, self.light, 1.4, 0.24)
 	self.geometric = true
 	return bust
+end
+
+local function refreshPortrait(self)
+	if self.missing then return end
+	local state = self.art.portraitState(self.profile.key)
+	if state ~= "album" and state ~= "full" then return end
+	if self.quality == "full" or self.quality == state then return end
+	-- Replication can finish partway through a performance. Keep its clock,
+	-- face layer and glints in sync without replaying the cue.
+	self.photo:Destroy()
+	for _, v in pairs(self.echoes) do v:Destroy() end
+	table.clear(self.echoes)
+	self.geometric = nil
+	self.photo = portrait(self)
+	self.photo.ZIndex = 4
 end
 
 function Cutin.new(parent, kit, art, profile, data, missing)
@@ -96,6 +112,7 @@ function Cutin.new(parent, kit, art, profile, data, missing)
 	self.base = layer(self, "Ink", 1, black)
 	self.dye = layer(self, "Pigment", 2, self.main)
 	mask(self.dye, 10, { 0, 0.68 }, { 0.23, 0.91 }, { 0.60, 0.28 }, { 1, 0.05 })
+	if not missing then art.preparePortrait(profile.key) end
 	self.photo = portrait(self)
 	self.photo.ZIndex = 4
 	self.shade = layer(self, "Shade", 12, black)
@@ -256,7 +273,7 @@ local function placePortrait(s, t)
 	local top = math.clamp(math.floor(sh * aim[2] - 0.44 * rh), 0, sh - rh)
 	local x, y = w * (0.704 + drift), h * 0.494
 	frame(v, x, y, pw, ph)
-	v.ImageRectOffset, v.ImageRectSize = point(left, top), point(rw, rh)
+	v.ImageRectOffset, v.ImageRectSize = point(s.ox + left, s.oy + top), point(rw, rh)
 	v.ImageTransparency, v.ImageColor3 = 1 - arrive * s.alpha, tint or white
 	local function anchor(u, a)
 		return (x + ((u * sw - left) / rw - 0.5) * pw) / w, (y + ((a * sh - top) / rh - 0.5) * ph) / h
@@ -300,6 +317,7 @@ function Cutin:draw(view, seconds, low, reduced, scene)
 	if not self.root.Parent then
 		return false
 	end
+	refreshPortrait(self)
 	layout(self, view, scene)
 	local w, h = self.w, self.h
 	if self.low ~= (low or reduced) then
@@ -330,15 +348,8 @@ function Cutin:draw(view, seconds, low, reduced, scene)
 	self.base.BackgroundColor3 = if invert then self.light else self.ink
 	self.dye.BackgroundColor3 = if invert then black else self.main
 	placePortrait(self, t)
-	if not self.low then
-		self:plate("dots", 15, 0.23, 0.85, 2.66, 1.7, -7, 3, 0.36, self.light)
-		self:plate("lines", 16, 0.34 - 0.1 * t, 0.51, 4.1, 1.5, -6, 5, 0.45, self.main)
-		self:plate("streaks", 2, self.cx, self.cy, w / h, 2.96, 0, 7, 0.41, self.light)
-	end
+	-- The character carries the motion. Keep the eye line and the type clear.
 	Motifs[self.profile.effect](self, t)
-	self:plate("slash", 10, 0.481, 0.50, 2.06, 0.236, -73, 13, 0.6, self.main)
-	self:plate("bevel", 10, 0.496, 0.504, 1.7, 0.068, -73, 14, 0.95, self.light)
-	self:plate("paper", 10, 0.81, 0.99, w / h, 0.23, 0, 14, 0.84, self.light)
 	if not reduced then
 		self:plate(
 			"sweep",

@@ -1,6 +1,10 @@
-# RUMMY CHAOS 4.6 · 달빛 옥상
+# RUMMY CHAOS 4.7 · 달빛 옥상
 
 [플레이와 조작](../README.md) · [전체 도감](../CATALOG.md) · [Studio 장소 파일](../play/RummyChaos.rbxl)
+
+## 4.7 도감과 콜라보 완성
+
+[원화 미리보기와 26종 완성 연출 안내](reveals-47.md)에서 도감 조작법과 화면 전환, 이미지 설정을 확인할 수 있습니다. 공개 파일은 문장과 전용 효과를 사용합니다. 개인용 패키지에는 작은 초상화 시트와 개별 원화가 함께 들어갑니다.
 
 ## 4.6 홈·테이블·증강 카드
 
@@ -94,7 +98,7 @@ A145~A150은 폭탄을 심거나 상대 패를 낚아 조합을 만들 수 있�
 
 이 저장소는 빌드된 장소 파일을 제공합니다. GitHub 머지는 Roblox 경험 게시나 판매 개시를 수행하지 않습니다.
 
-1. **그림 표시**. [Art](../src/client/Art.luau)가 공개본에 들어 있는 시트 17개와 저장 값 115개를 읽습니다. [EncodingService](https://create.roblox.com/docs/reference/engine/classes/EncodingService)로 압축을 풉니다. 전체 시트를 펼친 RGBA 크기는 약 36.9 MiB입니다. 게시 환경과 기기에 따라 [EditableImage](https://create.roblox.com/docs/reference/engine/classes/EditableImage) 생성이 제한되거나 메모리가 부족할 수 있습니다. 캐릭터 원화를 직접 읽을 수 없으면 실루엣을, 실루엣 시트도 읽지 못하면 기본 도형을 사용합니다.
+1. **그림 표시**. [Art](../src/client/Art.luau)가 공개본에 들어 있는 시트 18개와 저장 값 118개를 읽습니다. [EncodingService](https://create.roblox.com/docs/reference/engine/classes/EncodingService)로 압축을 풉니다. 전체 시트를 펼친 RGBA 크기는 약 40.9 MiB입니다. 게시 환경과 기기에 따라 [EditableImage](https://create.roblox.com/docs/reference/engine/classes/EditableImage) 생성이 제한되거나 메모리가 부족할 수 있습니다. 캐릭터 원화를 직접 읽을 수 없으면 실루엣을, 실루엣 시트도 읽지 못하면 기본 도형을 사용합니다.
 2. **호스팅 이미지**. 승인된 Roblox 이미지 ID를 사용하는 경우 `node scripts/atlas.cjs --hosted`로 `tools/hosted`에 같은 크기의 업로드용 PNG를 내보냅니다. 이미지마다 [Art의 hosted](../src/client/Art.luau)에 해당 ID를 지정합니다. 내장 이미지를 만들 수 없으면 기본 도형과 텍스트로 조작을 유지합니다.
 3. **관리자**. Studio에서는 전부 체험 가능합니다. 비공개·예약 서버에서는 개인 소유 경험의 제작자 또는 [CommerceConfig](../src/server/CommerceConfig.luau)의 `admins`에 등록한 사용자 ID만 허용합니다. 그룹 소유 경험은 사용자 ID를 명시합니다. 공개 서버에서는 허용 목록과 무관하게 차단합니다. [연습실](../src/server/Lab.luau)의 경기, 이모티콘, 스킨은 본 경기와 분리하며 관리자 착용은 저장하지 않습니다.
 4. **모바일 접속**. 게시할 경험에서 휴대폰·태블릿을 지원 장치로 지정합니다. 기기별 여백, 회전 전환, 드래그와 손패 페이지 전환은 실기기에서 확인할 항목입니다.
@@ -183,6 +187,7 @@ npm install --no-save --package-lock=false pngjs@7.0.0 @napi-rs/canvas@0.1.80
 LETTERING=글꼴폴더 node scripts/art/build.cjs
 node scripts/art/signatures.cjs
 node scripts/art/cutins.cjs
+node scripts/art/finale.cjs
 node scripts/atlas.cjs --hosted
 node scripts/ui.cjs --audit
 node scripts/ui.cjs --clip

@@ -3,7 +3,7 @@
 local Art = {}
 local hosted = {
 	rooftop = 0, reactions = 0, relics = 0, arsenal = 0, arcana = 0, inlay = 0, gilding = 0,
-	chrome = 0, salon = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0, signatures = 0, cutins = 0,
+	chrome = 0, salon = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0, signatures = 0, cutins = 0, finale = 0,
 }
 local sprites = require(script.Parent:WaitForChild("Sprites"))
 local bank = {}
@@ -84,58 +84,140 @@ local function imageId(id)
 	return nil
 end
 
--- A player may open a draft or a catalogue during the initial asset pass.
--- Keep only the still-mounted symbols. No per-card preload or input listeners.
-local waiting = {}
-local function finishPortrait(key, texture)
-	bank[key] = texture or false
-	local views = waiting[key]
-	waiting[key] = nil
-	if texture and views then
+-- Cards share a small contact sheet. A presentation also asks for the
+-- large source without ever waiting inside a frame or an input handler.
+local folio = "portraitfolio"
+local waiting, loading, failed, full = {}, {}, {}, {}
+local function thumbRect(slot)
+	if slot.thumb and bank[folio] then return slot.thumb end
+	return nil
+end
+
+local function notify(group)
+	local views = waiting[group]
+	waiting[group] = nil
+	if views then
 		for symbol, show in pairs(views) do
-			if symbol.Parent then show(symbol) end
+			if symbol.Parent then
+				local ok, err = pcall(show, symbol)
+				if not ok then warn("Card portrait", group, err) end
+			end
 		end
 	end
 end
 
-function Art.onPortrait(group, symbol, show)
+-- The earlier personal place has one texture per group and no thumbnail
+-- metadata. Recognise it as soon as its old atlas replicates as well.
+local portraitAtlas
+local function bundled(group, slot)
+	if slot.thumb then return true end
+	return portraitAtlas ~= nil and portraitAtlas:FindFirstChild(portraitKey(group)) ~= nil
+end
+
+function Art.portraitState(group)
+	local slot = portraits[group]
+	if not slot then return "none" end
+	if bank[portraitKey(group)] then return "full" end
+	if thumbRect(slot) then return "album" end
+	if loading[group] then return "loading" end
+	if failed[group] then return "failed" end
+	return if bundled(group,slot) or imageId(slot.id) then "loading" else "none"
+end
+
+local function loadHosted(digits, slot)
+	local uri = "rbxassetid://" .. digits
+	local image = Instance.new("ImageLabel")
+	image.Image = uri
+	local ok = pcall(function()
+		game:GetService("ContentProvider"):PreloadAsync({image})
+	end)
+	local ready = ok and image.IsLoaded
+	image:Destroy()
+	local width, height = tonumber(slot.width) or 1024, tonumber(slot.height) or 1024
+	if ready and width >= 1 and width <= 4096 and height >= 1 and height <= 4096 then
+		return {uri = uri, width = width, height = height}
+	end
+end
+
+local function fetch(group, slot, embedded)
 	local key = portraitKey(group)
-	if bank[key] then
+	if bank[key] or loading[group] then return end
+	loading[group] = true
+	local digits = imageId(slot.id)
+	local texture, why
+	if digits and #digits <= 20 then
+		local ok,result = pcall(loadHosted,digits,slot)
+		if ok then texture = result else why = result end
+	end
+	if not texture and embedded then
+		local ok, result = pcall(load, key, not thumbRect(slot))
+		if ok then texture = result else why = result end
+	end
+	loading[group] = nil
+	if texture then
+		bank[key], failed[group] = texture, nil
+		-- Retain only two larger embedded images on memory-limited clients.
+		-- Existing labels keep their own Content until the shot is destroyed.
+		if not texture.uri and thumbRect(slot) and not game:GetService("RunService"):IsStudio() then
+			table.insert(full, key)
+			if #full > 2 then bank[table.remove(full, 1)] = nil end
+		end
+		notify(group)
+	else
+		if not failed[group] then warn("Portrait unavailable", group, why or "asset not loaded") end
+		failed[group] = os.clock()
+	end
+end
+
+function Art.preparePortrait(group, retry)
+	local slot = portraits[group]
+	if not slot or bank[portraitKey(group)] or loading[group] then return end
+	if failed[group] and not retry and os.clock() - failed[group] < 12 then return end
+	local embedded = bundled(group,slot)
+	if not embedded and not imageId(slot.id) then return end
+	task.spawn(fetch, group, slot, embedded)
+end
+
+function Art.onPortrait(group, symbol, show)
+	local state = Art.portraitState(group)
+	if state == "full" or state == "album" then
 		if symbol.Parent then show(symbol) end
-	elseif bank[key] == nil then
-		if not waiting[key] then waiting[key] = setmetatable({}, { __mode = "k" }) end
-		waiting[key][symbol] = show
+	elseif state ~= "none" then
+		if not waiting[group] then waiting[group] = setmetatable({}, { __mode = "k" }) end
+		waiting[group][symbol] = show
+		if state == "failed" then Art.preparePortrait(group) end
 	end
 end
 
 local function preloadPortraits()
-	local atlas = script:WaitForChild("Atlas", 5)
+	portraitAtlas = script:WaitForChild("Atlas", 5)
+	local hasSheet = false
+	for _, slot in pairs(portraits) do
+		if slot.thumb then hasSheet = true break end
+	end
+	if hasSheet and not bank[folio] then
+		-- Metadata is compiled into the personal copy. A not-yet-replicated
+		-- StringValue is awaited by load() instead of counted as a missing file.
+		local ok, result = pcall(load, folio, true)
+		if ok then
+			bank[folio] = result
+			for group, slot in pairs(portraits) do
+				if slot.thumb then notify(group) end
+			end
+		else
+			warn("Portrait preview sheet", result)
+		end
+	end
 	for group, slot in pairs(portraits) do
 		local key = portraitKey(group)
-		if bank[key] then continue end
-		local digits = imageId(slot.id)
-		if digits and #digits <= 20 then
-			local uri = "rbxassetid://" .. digits
-			task.spawn(function()
-				local image = Instance.new("ImageLabel")
-				image.Image = uri
-				local ok = pcall(function()
-					game:GetService("ContentProvider"):PreloadAsync({ image })
-				end)
-				local width, height = tonumber(slot.width) or 1024, tonumber(slot.height) or 1024
-				if ok and image.IsLoaded and width >= 1 and width <= 4096 and height >= 1 and height <= 4096 then
-					finishPortrait(key, { uri = uri, width = width, height = height })
-				else
-					finishPortrait(key, false)
-				end
-				image:Destroy()
-			end)
-		elseif game:GetService("RunService"):IsStudio() and atlas and atlas:FindFirstChild(key) then
-			local ok, result = pcall(load, key, true)
-			finishPortrait(key, ok and result)
-			task.wait()
-		else
-			finishPortrait(key, false)
+		if not bank[key] then
+			local embedded = bundled(group,slot)
+			if imageId(slot.id) then
+				task.spawn(fetch, group, slot, embedded)
+			elseif embedded and not thumbRect(slot) then
+				fetch(group, slot, true)
+				task.wait()
+			end
 		end
 	end
 end
@@ -143,14 +225,14 @@ end
 -- Everything on the first screen loads at once, the rest a frame at a time.
 -- A sheet that a screen could not get earlier is tried again with more patience.
 function Art.preload()
-	for i, key in ipairs({ "salon", "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation", "signatures", "cutins" }) do
+	for i, key in ipairs({ "salon", "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation", "signatures", "cutins", "finale" }) do
 		if not bank[key] then
 			local ok, result = pcall(load, key, true)
 			if ok then bank[key] = result end
 		end
+		if i == 5 then preloadPortraits() end
 		if i >= 5 then task.wait() end
 	end
-	preloadPortraits()
 end
 
 local function sprite(p, key, index, x, y, w, h)
@@ -204,13 +286,27 @@ function Art.cutin(p, index)
 	return sprite(p, "cutins", index, 0, 0, 1, 1)
 end
 
-function Art.portrait(p, group)
-	local key = portraitKey(group)
+function Art.finale(p, index)
+	if not bank.finale then return nil end
+	return sprite(p, "finale", index, 0, 0, 1, 1)
+end
+
+function Art.portrait(p, group, small)
+	local slot, key = portraits[group], portraitKey(group)
+	if not slot then return nil end
+	-- Cards must not hold references to the full scene textures.
 	local item = bank[key]
-	if not item then return nil end
-	local view = sprite(p, key, nil, 0, 0, 1, 1)
+	local rect = (small or not item) and thumbRect(slot)
+	if not item and not rect then return nil end
+	local view = sprite(p, if rect then folio else key, nil, 0, 0, 1, 1)
+	view.Active = false
 	view.ScaleType = Enum.ScaleType.Stretch
-	return view, item.width, item.height, portraits[group]
+	if rect then
+		view.ImageRectOffset = Vector2.new(rect[1], rect[2])
+		view.ImageRectSize = Vector2.new(rect[3], rect[4])
+		return view, rect[3], rect[4], slot, rect[1], rect[2]
+	end
+	return view, item.width, item.height, slot, 0, 0
 end
 
 function Art.signature(p, index, x, y, w, h, fade, z, angle)
