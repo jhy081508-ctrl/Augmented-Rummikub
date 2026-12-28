@@ -326,7 +326,7 @@ click(popup, "세트")
 click(popup, "봇과 연습 시작")
 assert(requests[#requests].op == "labStart")
 local practice = TestLab.new(TestEngine, C, requests[#requests].ids, 4242, 0)
-assert(practice and practice.match.players[1].combos.C001)
+assert(practice and practice.match.players[1].combos[C.combos[1].id])
 do
 	-- The practice table: two seats, a few augments and a longer record.
 	local lab = TestLab.new(TestEngine, C, { "A151", "A067" }, 77, 0)
@@ -648,7 +648,7 @@ clearDraft()
 do
 	vfxLayer:ClearAllChildren()
 	local dark = match:view(1)
-	dark.eclipsed, dark.board, dark.hints = true, {}, false
+	dark.eclipsed, dark.board, dark.hints, dark.prison = true, {}, false, 2
 	update(dark, 2)
 	assert(feltBox.Name == "Eclipse" and rackBox and #draft == 0)
 	capture("eclipse")
@@ -691,6 +691,7 @@ do
 	capture("busy")
 	clearDraft()
 	if effects then
+		(function()
 		-- Additional cut-ins use the real server fixtures in Activation.luau.
 		refresh()
 		local original = events
@@ -700,9 +701,16 @@ do
 			fn()
 			for _, at in ipairs(times) do
 				sample(at)
+				if name == "judgment" then
+					local revealed = false
+					for _, obj in ipairs(vfxLayer:GetDescendants()) do
+						if obj.Name == "PrismVictory" then revealed = true end
+					end
+					assert(revealed == (at >= 3.48), "wrong frame for winner reveal")
+				end
 				capture("fx-" .. name .. string.format("-%03d", at * 100))
 			end
-			sample(4)
+			sample(6.5)
 			assert(#vfxLayer:GetChildren() == 0, "stale effect " .. name)
 			recording = false
 		end
@@ -739,21 +747,39 @@ do
 		still("companion", { 0.75, 1.5 }, function()
 			local batch = {
 				event("C038", "combo", {skill = "A060", seconds=0.2, text = "상대 3명 · 다음 턴 0.2초 · 반납 +2"}),
-				event("C021", "combo", {text = "모든 상대 4장 공격"}),
-				event("C021", "attack", {from=1,seat=2,amount=4}),
-				event("C021", "attack", {from=1,seat=3,amount=2}),
+				event("C036", "combo", {text = "모든 상대 10장 관통"}),
+				event("C036", "attack", {from=1,seat=2,amount=10}),
+				event("C036", "attack", {from=1,seat=3,amount=10}),
 			}
 			local top = activation:headline(batch, state.players, {}, state.round)
-			assert(top.skill=="A060" and #top.trail==1 and string.find(top.trail[1],"총 +6장",1,true))
+			assert(top.skill=="A060" and #top.trail==1 and string.find(top.trail[1],"총 +20장",1,true))
 			dispatchEvent(top,true)
+		end)
+		still("link", { 0.7 }, function() Vfx.pair(vfxLayer, W, C.comboById.C056) end)
+		still("prism", { 0.2, 0.85, 2.35, 2.72, 3.45 }, function()
+			dispatchEvent(event("C046", "collab_unlock"), true)
+		end)
+		still("judgment", { 0.94, 2.4, 3.63, 4.47 }, function()
+			local old = lastEventSeq
+			processEvents({
+				event("A166", "trigger", {seq = old + 1, number = 7, to = 2}),
+				event("C056", "prism_win", {seq = old + 2, match = true, points = 1, text = "상대가 기록한 숫자 7을 냈습니다"}),
+				event(nil, "match_win", {seq = old + 3}),
+			}, s)
+			assert(not activation:busy() and lastEventSeq == old + 3)
+			lastEventSeq = old
 		end)
 		still("round", { 0.1, 0.3, 0.9 }, function() dispatchEvent(event(nil, "round_win", { name = "루나", text = "루나 · 1점 획득", tier = 0 })) end)
 		still("match", { 0.3, 0.9 }, function() dispatchEvent(event(nil, "match_win", { name = "루나", text = "루나 · 최종 우승", tier = 0 })) end)
 		still("jackpot", { 0.3, 0.9 }, function() dispatchEvent(event("A139", "luck", { jackpot = true, text = "777 골드 획득" })) end)
-		for _, id in ipairs({ "C001", "C026", "C038", "C047", "C049", "C050", "C054", "C055", "C056", "C057", "C058", "C059", "C060" }) do
-			still(id, { 0.2, 0.5, 0.75, 1.5 }, function() dispatchEvent(event(id, "combo", { text = C.comboById[id].summary }), true) end)
+		for _, recipe in ipairs(C.combos) do
+			local id = recipe.id
+			if id=="C051" or id=="C052" or id=="C053" then continue end
+			local duration, impact = Vfx.timing(id, false)
+			still(id, { 0.2, 0.5, 0.75, 1.5, impact + 0.23, duration - 0.45 }, function() dispatchEvent(event(id, "combo", { text = C.comboById[id].summary }), true) end)
 		end
 		events = original
+		end)()
 	end
 	advance(2)
 	vfxLayer:ClearAllChildren()
@@ -845,11 +871,11 @@ if clip then
 		nextState.events = filtered
 		events, tracks, motionTime, recording = {}, {}, 0, true
 		update(nextState, j + 10)
-		for frame = 0, 47 do
+		for frame = 0, 83 do
 			sample(frame / 20)
-			capture(string.format("clip%03d", (j - 1) * 48 + frame))
+			capture(string.format("clip%03d", (j - 1) * 84 + frame), cid)
 		end
-		sample(4)
+		sample(6)
 		assert(#vfxLayer:GetChildren() == 0, "stale finale")
 		recording = false
 	end

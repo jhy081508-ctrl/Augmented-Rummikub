@@ -104,6 +104,10 @@ local function takeCharge(m, p, q)
 end
 
 function Midnight.heist(m: State.RoundState, p: State.RoundPlayer, skill)
+	if p.links.C045 and not p.combos.C045 and not p.roundUses.linkHeist then
+		State.recordUsed(p, "linkHeist")
+		State.grantReturn(m, p, 1, "linkHeist", true)
+	end
 	if p.combos.C045 and not p.roundUses.C045 then
 		State.recordUsed(p, "C045")
 		local removed = State.grantReturn(m, p, 3, "C045")

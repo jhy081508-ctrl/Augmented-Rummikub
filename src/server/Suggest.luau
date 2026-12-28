@@ -310,7 +310,7 @@ return function(MeldValidator)
 					"A085",
 					"A087",
 					"A090",
-					"C030",
+					"C040",
 				}) do
 					if MeldValidator.ownsRule(rid, owned, activeCombos) then
 						local q = MeldValidator.SPECIAL_QUOTA[rid]

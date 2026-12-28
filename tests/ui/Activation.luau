@@ -78,6 +78,15 @@ local function checkScene(scene)
 	end
 end
 
+local function reelFrame(key, id)
+	if prismReel then
+		capture(string.format("clipvoice-%s-%04d", id, frame), key)
+	else
+		capture(string.format("clipfx%04d", frame), key)
+	end
+	frame += 1
+end
+
 local function checkCase(spec, index)
 	local key, viewer, id, mode, still = table.unpack(spec)
 	local case = cases[key]
@@ -103,7 +112,7 @@ local function checkCase(spec, index)
 	if key == "A161" then assert(last == 1 and #current.targets[1].tiles == 4) end
 	if key == "cap" then assert(current.targets[1].amount == 0) end
 	if key == "blocked" then assert(current.credits == 1 and current.targets[1].count == 0) end
-	if key == "unlock" then assert(last == 2 and activation.queue.pending[2].mode == "acquire") end
+	if key == "unlock" then assert(last == 1, "ingredient replayed after unlock") end
 	if key == "release" or key == "C053" then
 		local charged = 0
 		for _, obj in ipairs(page:GetChildren()) do
@@ -129,14 +138,13 @@ local function checkCase(spec, index)
 			-- The shared opening of a collab, before its own scene joins in.
 			assert(activation.show.Parent == vfxLayer)
 			if reel and scene.job == current then
-				capture(string.format("clipfx%04d", frame), key)
-				frame += 1
+				reelFrame(key, id)
 			end
 		elseif scene then
 			local job = scene.job
 			if job.framed then
 				framed = true
-				assert(activation.show.Name == "Collab " .. id and job.duration == Vfx.finaleLength)
+				assert(activation.show.Name == "Collab " .. id and job.duration == Vfx.timing(id, job.acquire))
 				assert(scene.p.root.Parent.Name == "Stage")
 			end
 			table.insert(samples, delta)
@@ -165,8 +173,7 @@ local function checkCase(spec, index)
 				if not reel then capture("act-" .. key) end
 			end
 			if reel and isFirst then
-				capture(string.format("clipfx%04d", frame), key)
-				frame += 1
+				reelFrame(key, id)
 			elseif not reel and dump and isFirst and first and scene.t >= 0.709 then
 				first = false
 				capture("hit-" .. key)
@@ -180,13 +187,46 @@ local function checkCase(spec, index)
 	sample(clock + 4)
 	recording = false
 	for _, obj in ipairs(vfxLayer:GetChildren()) do assert(obj == activation.pool.root and not obj.Visible, "stale " .. key .. " " .. obj.Name) end
-	if reel then
+	if reel and not prismReel then
 		for _ = 1, 3 do capture(string.format("clipfx%04d", frame), key) frame += 1 end
 	end
 end
 
 for i, spec in ipairs(replay) do
-	if not reel or i <= 13 then checkCase(spec, i) end
+	if prismReel then
+		if i == 1 or i == 2 or i == 4 then checkCase(spec, i) end
+	elseif not reel or i <= 13 then checkCase(spec, i) end
+end
+-- Capture the full take, even when the round has already scored.
+if prismReel or not reel then
+	for _, id in ipairs({"C054","C055","C056","C060"}) do
+		local case = cases[id]
+		seq += 1
+		events, tracks, motionTime, recording = {}, {}, 0, false
+		update(case.before[1], seq)
+		advance(5)
+		events, tracks, motionTime, recording = {}, {}, 0, true
+		update(case.after[1], seq)
+		local duration, strike = Vfx.timing(id, false)
+		local count = math.ceil(duration * 20)
+		for i=0,count-1 do
+			sample(i / 20)
+			if prismReel then reelFrame(id, id) end
+			if i == math.ceil((strike+0.12)*20) then
+				local winner, skill = false, false
+				for _, item in ipairs(vfxLayer:GetDescendants()) do
+					if item.Name == "PrismVictory" then winner = true end
+					if item.Name == "ActiveSkill" then skill = true end
+				end
+				assert(skill and winner == (id == "C056"), "missing technique or wrong result " .. id)
+			end
+		end
+		sample(duration+1)
+		for _, item in ipairs(vfxLayer:GetChildren()) do
+			assert(item.Name ~= "Collab " .. id, "stale " .. id)
+		end
+		recording = false
+	end
 end
 if reel then print("PASS", "reel", frame) return end
 -- Two incoming hits in the same command must retain both ward results.
@@ -277,7 +317,7 @@ assert(compressed and not preview.runner:busy())
 click(preview.panel, "폰 세로")
 click(preview.panel, "8종 연속 재생")
 local seen = {}
-for _ = 1, 560 do
+for _ = 1, 1000 do
 	preview:step(0.05)
 	local scene = preview.runner.current
 	if scene then seen[scene.job.id] = true end
@@ -307,7 +347,7 @@ do
 			table.clear(cues)
 			local job = preview:cue(id, mode)
 			assert(runner:push(job, 1, true))
-			for step = 1, 90 do
+			for step = 1, 190 do
 				runner:step(if step % 4 == 0 then 1/20 else 1/33)
 				if not runner:busy() then break end
 			end
@@ -354,7 +394,7 @@ local one = ward()
 one.seq = 44
 assert(a:push(one, 1) and not a:push(one, 1))
 local function finish()
-	for _ = 1, 160 do
+	for _ = 1, 360 do
 		if not a:busy() then return end
 		a:step(1/60)
 	end
@@ -376,7 +416,7 @@ end
 assert(#heard == 2 and heard[1] == "arise" and heard[2] == "arise")
 a:push({ id = "C052", mode = "attack", actor = 1, targets = { { seat = 2, amount = 6 } }, origins = {} }, 1)
 a:step(0.04)
-assert(a.current.simple and a.current.job.duration == 0.8)
+assert(not a.current.simple and a.current.job.duration == Vfx.timing("C052", false))
 finish()
 a.audio = audio
 local baseline = a.pool.created
@@ -430,8 +470,35 @@ finish()
 a:push(army(), 10)
 a:setReduced(false)
 a:step(0.05)
-assert(a.current.simple and not a.current.job.framed and not a.show, "a repeat stays compact")
+assert(not a.current.simple and a.current.job.framed and a.show, "a real combo reprise keeps its full impact")
 finish()
+-- The last shopper may finish a trio and start a round in successive
+-- packets. Preserve a queued unlock or scored finish, but discard old hits.
+a:push(ward(), 11)
+a:step(0.1)
+local unlock = army()
+unlock.mode = "unlock"
+unlock.targets = {}
+assert(a:push(unlock, 11))
+a:after(function() error("old-round hit played") end)
+a:nextRound()
+assert(not a.current and #a.queue.pending == 1 and a.queue.pending[1] == unlock and #a.deferred == 0)
+a:step(0.1)
+local band = a.show
+assert(band and band.Parent and a.current.job == unlock)
+a:push(ward(), 12)
+a:nextRound()
+assert(a.show == band and #a.queue.pending == 0)
+finish()
+local won = army()
+won.finish = {seat = 1, source = "C052", text = "군단 재출격", match = false, points = 1}
+a:push(won, 13)
+a:step(0.3)
+a:nextRound()
+assert(a.current.job == won and a.show and a.show.Parent and a.elapsed == 0.3)
+finish()
+assert(not a.show and not a:busy() and #a.deferred == 0)
+print("PASS", "prism handoff", viewportName, "queued unlock, visible unlock, scoring hit")
 local ran = false
 a:push(ward(), 3)
 a:after(function() ran = true end)

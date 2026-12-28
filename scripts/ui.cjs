@@ -20,12 +20,13 @@ if (process.argv.includes("--audio-check")) {
 }
 content +=
   "\nlocal function exercise(device,dump,clip,audit,effects)\n setSize(device)\n" + read("src/client/Game.client.luau");
-const reel = process.argv.includes("--reel");
+const prismReel = process.argv.includes("--prism-reel");
+const reel = prismReel || process.argv.includes("--reel");
 const activation = reel || process.argv.includes("--activation") || process.argv.includes("--fx-check");
 let scenes = read("tests/ui/Scenes.luau");
 if (activation) {
   scenes = scenes.slice(0, scenes.indexOf("assert(requests[1].op")) +
-    "\nlocal function exerciseFX(reel)\n" + read("tests/ui/Activation.luau") + "\nend\nexerciseFX(" + reel + ")\n";
+    "\nlocal function exerciseFX(reel, prismReel)\n" + read("tests/ui/Activation.luau") + "\nend\nexerciseFX(" + reel + ", " + prismReel + ")\n";
 }
 content += "\n" + scenes + "\nend\n";
 const clip = process.argv.includes("--clip"),

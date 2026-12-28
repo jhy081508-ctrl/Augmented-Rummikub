@@ -27,6 +27,7 @@ local function newPlayer(seat, startingGold)
 		build = {},
 		owned = {},
 		combos = {},
+		links = {},
 		comboNames = {},
 		vaultStage = 0,
 		wasLastPrevRound = false,
@@ -40,6 +41,11 @@ local function newPlayer(seat, startingGold)
 		rage = 0,
 		domain = false,
 		eclipsed = false,
+		prison = 0,
+		prismSevens = 0,
+		prismJokers = 0,
+		flashMisses = 0,
+		linkShields = 0,
 		limitBreak = false,
 		spentGoldTotal = 0,
 		bonusOrders = 0,
@@ -198,9 +204,6 @@ end
 -- Uses per round of a manual augment.
 function MatchState.maxUses(m, p, id)
 	if p.stolen == id then return 1 end
-	if id == "A102" and MatchState.hasCollab(p, "C042") then
-		return 4
-	end
 	return m.C.byId[id].limit.max or 1
 end
 
@@ -253,7 +256,17 @@ end
 
 function MatchState.recomputeCombos(m, p)
 	local prev = p.combos or {}
-	local activeMap, ids, names = m.C.comboList(p.owned)
+	local oldLinks = p.links
+	local activeMap, ids, names, links = m.C.comboList(p.owned)
+	p.links = links
+	for _, recipe in ipairs(m.C.combos) do
+		if links[recipe.id] and not oldLinks[recipe.id] and not activeMap[recipe.id] then
+			-- A pair is a quiet milestone. It must not enter the finale or voice queue.
+			MatchState.addEvent(m, "pair", {
+				seat = p.seat, recipe = recipe.id, text = recipe.pairName .. " · " .. recipe.pairDesc,
+			})
+		end
+	end
 	p.combos = activeMap
 	p.comboNames = names
 	p.comboIds = ids
@@ -265,7 +278,7 @@ function MatchState.recomputeCombos(m, p)
 			local cdef = m.C.comboById[cid]
 			MatchState.emitAugment(m, "collab_unlock", cid, {
 				seat = p.seat,
-				text = (if cdef then cdef.name else cid) .. " 콜라보 완성!",
+				text = (if cdef then cdef.name else cid) .. " · 3/3 완성!",
 			})
 		end
 	end
@@ -273,7 +286,8 @@ function MatchState.recomputeCombos(m, p)
 	if activeMap.C039 and not p.matchCounts.instant_C039 then
 		p.matchCounts.instant_C039 = 1
 		MatchState.addGold(m, p, 20)
-		MatchState.emitAugment(m, "gold", "C039", { seat = p.seat, amount = 20, text = "신들의 경매장 +20G" })
+		if m.phase == "shop" then p.ordersLeft += 2 else p.bonusOrders += 2 end
+		MatchState.emitAugment(m, "gold", "C039", { seat = p.seat, amount = 20, text = "신들의 경매장 +20G · 주문 +2" })
 	end
 end
 
@@ -370,6 +384,18 @@ local function enrichEvent(m, ev, sourceId)
 	if not sourceId or not m.C then
 		return
 	end
+	-- A pair can work in the absence of the third card. Keep its name but
+	-- never promote the event to a card cut-in, a full recipe or a voice cue.
+	if type(sourceId) == "string" and string.sub(sourceId, 1, 5) == "link:" then
+		local pair = m.C.comboById[string.sub(sourceId, 6)]
+		if pair then
+			ev.link, ev.name, ev.isCollab = pair.id, pair.pairName, false
+			if ev.text and not string.find(ev.text, pair.pairName, 1, true) then
+				ev.text = pair.pairName .. " · " .. ev.text
+			end
+		end
+		return
+	end
 	local aug = m.C.byId and m.C.byId[sourceId]
 	local combo = m.C.comboById and m.C.comboById[sourceId]
 	if aug then
@@ -446,6 +472,11 @@ function MatchState.logHistory(m, text)
 	end
 end
 
+function MatchState.endEclipseTurn(p)
+	p.prison = math.max(0, p.prison - 1)
+	p.eclipsed = p.prison > 0
+end
+
 function MatchState.resetPlayerRound(p)
 	p.hand = {}
 	p.tempAugment = nil
@@ -459,6 +490,7 @@ function MatchState.resetPlayerRound(p)
 	p.sevens = 0
 	p.ki, p.dance, p.boredom, p.rage = 0, 0, 0, 0
 	p.domain, p.limitBreak, p.eclipsed = false, false, false
+	p.prison, p.prismSevens, p.prismJokers = 0, 0, 0
 	p.noteNumber, p.noteTarget = nil, nil
 	p.roundUses = {}
 	p.eggNumber, p.eggGold = nil, 0
@@ -469,6 +501,7 @@ function MatchState.resetPlayerRound(p)
 	p.absorbGold = 0
 	p.goldArmorGain = 0
 	p.timeMark, p.clockGuard, p.skippedOnce = nil, false, false
+	p.flashMisses = 0
 	p.nextTurnFreeConvert = 0
 	p.nextTurnHalfConvert = 0
 	p.pendingFreeConvert = 0

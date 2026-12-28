@@ -38,7 +38,7 @@ local function specialPatterns(rule)
 					run(length, first, 1, true, "a")
 				end
 			end
-		elseif rule == "C030" then
+		elseif rule == "C040" then
 			for length = 5, 3, -1 do
 				run(length, first, 2, true, "*")
 			end

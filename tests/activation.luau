@@ -163,7 +163,7 @@ local function cases()
 		end
 	end
 	do
-		local m, p = fresh({ "A159", "A160" }, {}, 4)
+		local m, p = fresh(C.comboById.C052.requiredIds, {}, 4)
 		assert(Attack.resolve(m, 1, 2, 24, {unbound = true}) == 24 and p.soldiers == 6)
 		State.resetCycleCounters(m)
 		data.C052 = results(m, function() submit(m, 1) end)
@@ -171,7 +171,7 @@ local function cases()
 		assert(ev.power == 6 and ev.amount == 6 and p.roundUses.A160 == 1)
 	end
 	do
-		local m, p = fresh({ "A167", "A171" })
+		local m, p = fresh(C.comboById.C053.requiredIds)
 		data.C053 = results(m, function() assert(Attack.resolve(m, 2, 1, 5, {unbound = true}) == 5) end)
 		assert(p.limitBreak and p.ki == 3 and data.C053.after[0].players[1].notes.C053)
 		assert(find(data.C053, 0, "C053", "combo").fx == "charge")
@@ -187,9 +187,31 @@ local function cases()
 	do
 		local m = fresh()
 		data.plain = results(m, function() submit(m, 1, true) end)
-		m = fresh({ "A159" })
+		m = fresh({ "A159", "A136" })
 		data.unlock = results(m, function() assert(Engine.ShopService.grantAugment(m, m.players[1], "A160")) end)
 		assert(find(data.unlock, 2, "C052", "collab_unlock"))
+	end
+	-- Real, server-authoritative casts for the shared stage. The final
+	-- example spends the match point on the opponent's submission.
+	for _, id in ipairs({ "C054", "C055", "C060" }) do
+		local m, p, q = fresh(C.comboById[id].requiredIds, {}, 4)
+		for i=1,#q.hand do value(m,q,i,i,1) end
+		local request = { op = "use", id = "A164" }
+		if id == "C055" then
+			request = { op = "use", id = "A165", target = 2 }
+		elseif id == "C060" then
+			request = { op = "use", id = "A172", tiles = {value(m,p,1,2,1),value(m,p,2,4,2)} }
+		end
+		data[id] = results(m, function() command(m,1,request) end)
+		assert(find(data[id], 0, id, "combo"))
+	end
+	do
+		local m,p = fresh(C.comboById.C056.requiredIds, {}, 3)
+		p.vp = m.targetVP - 1
+		command(m,1,{op="use",id="A166",tile=value(m,p,1,5,1),target=3})
+		command(m,1,{op="draw"})
+		data.C056 = results(m, function() submit(m,2) end)
+		assert(find(data.C056, 0, "C056", "prism_win").match and m.phase == "over")
 	end
 	return data
 end

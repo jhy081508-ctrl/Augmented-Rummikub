@@ -47,6 +47,7 @@ function Controller:setReduced(value)
 end
 
 function Controller:reset()
+	self.carry = nil
 	self:stop()
 	self.voice:stop()
 	if not self.sandbox and self.audio and self.audio.cancelCues then self.audio.cancelCues() end
@@ -54,6 +55,27 @@ function Controller:reset()
 	self.pool:destroy()
 	self.elapsed, self.clock = 0, 0
 	table.clear(self.deferred)
+	self.pieces = {}
+end
+
+-- A shop can end the instant the last buyer takes a third ingredient.
+-- Keep that scene (or the last scoring blow), never stale single-card work.
+function Controller:nextRound()
+	local job = self.current and self.current.job
+	local function keep(j)
+		return j and (j.mode == "unlock" or j.finish ~= nil) and not j.preview
+	end
+	local pending = self.queue.pending
+	for i = #pending, 1, -1 do
+		if not keep(pending[i]) then table.remove(pending, i) end
+	end
+	if not keep(job) and not (self.carry and self.carry.Parent) and #pending == 0 then
+		self:reset()
+		return
+	end
+	if not keep(job) then self:stop() end
+	table.clear(self.deferred)
+	table.clear(self.queue.played)
 	self.pieces = {}
 end
 
@@ -66,9 +88,28 @@ function Controller:push(job, round, preview)
 	return self.queue:push(job, spec, round or 0, preview)
 end
 
-function Controller:consume(batch, previous, state, tiles, recent)
+function Controller:consume(batch, previous, state, tiles, recent, finish)
 	local jobs, rest = Events.collect(batch, previous, state, tiles, Registry)
+	-- One score, one scene. Preserve the winning move's measured targets,
+	-- but never play the individual components before/after a lethal hit.
+	if finish then
+		for _, job in ipairs(jobs) do
+			if job.actor == finish.seat and job.id == finish.source and job.mode == "attack" then
+				job.finish = finish
+				if self:push(job, state.round) then return {} end
+			end
+		end
+		return { finish }
+	end
+	local completions = {}
+	for _, ev in ipairs(batch) do
+		if ev.kind == "collab_unlock" and ev.seat then
+			completions[ev.seat] = self.catalog.comboById[ev.source]
+		end
+	end
 	for _, job in ipairs(jobs) do
+		local recipe = completions[job.actor]
+		if job.mode == "acquire" and recipe and table.find(recipe.requiredIds, job.id) then continue end
 		if self:push(job, state.round) and job.actor == state.seat then
 			recent[job.id] = os.clock() + 2.2
 		end
@@ -103,7 +144,12 @@ function Controller:collab(id, mode, live, secondary, compact)
 	local voiced = live and not self.sandbox and self.voice:play(id, mode)
 	if self.audio and not secondary then
 		local gain = if voiced then 0.35 elseif mode == "unlock" then 0.8 else 1
-		self.audio.play(Voice.effect(id, recipe.tier), nil, gain, self.reduced or compact)
+		local hit
+		if self.vfx and self.vfx.timing and not (self.reduced or compact) then
+			local _, strike = self.vfx.timing(id, mode == "unlock")
+			hit = strike / self.speed
+		end
+		self.audio.play(Voice.effect(id, recipe.tier), nil, gain, self.reduced or compact, hit)
 	end
 end
 
@@ -115,15 +161,20 @@ local function frame(self, j, scene)
 	local actor = view.players[j.actor]
 	local unlock = j.acquire
 	local host, stage, top, middle = vfx.finale(self.pool.layer, view.w, view.h, {
-		kind = if unlock then "collab_unlock" else "combo",
+		kind = if j.finish then "prism_win" elseif unlock then "collab_unlock" else "combo",
+		match = j.finish and j.finish.match,
+		points = j.finish and j.finish.points,
+		name = recipe.name,
 		skill = j.skill,
 		technique = if j.skill then self.catalog.byId[j.skill].name else nil,
-		text = if unlock then recipe.summary else Cues.result(j) or scene:caption(),
+		text = if j.finish then j.finish.text elseif unlock then recipe.summary else Cues.result(j) or scene:caption(),
 	}, recipe, if actor then actor.name else "연습실", self.reduced, self.catalog, self.sandbox)
 	if not host then return end
 	self.show = host
 	j.framed = { top = top, middle = middle }
-	j.duration = if self.reduced then vfx.finaleStill else vfx.finaleLength
+	local duration, impact = vfx.timing(j.id, unlock)
+	j.duration = if self.reduced then vfx.finaleStill else duration
+	j.impact = impact
 	if not self.reduced then scene.p = Pool.new(stage, self.pool.kit, self.pool.art) end
 end
 
@@ -142,14 +193,19 @@ end
 local function progress(self, job)
 	if job.framed and not self.current.simple then
 		local burst = self.vfx.finaleBurst
-		return math.clamp((self.elapsed - burst) / (job.duration - burst), 0, 1)
+		-- Keep the animation's hit frame on the spoken word, even for a long line.
+		local now = math.max(burst, self.elapsed)
+		local split = job.spec.hit
+		if now <= job.impact then return (now - burst) / (job.impact - burst) * split end
+		return math.min(1, split + (now - job.impact) / (job.duration - job.impact) * (1 - split))
 	end
 	return math.min(1, self.elapsed / job.duration)
 end
 
 local function start(self, j)
 	-- A repeat keeps its result readable and audible. Only a late backlog is rushed.
-	j.late = not self.serial and self.clock - j.enqueued > 2.25
+	j.late = not self.serial and not j.spec.frame and self.clock - j.enqueued > 2.25
+	if j.spec.frame then j.short = false end
 	local simple = j.late or j.short or self.reduced
 	j.duration = if j.late then 0.32 elseif self.reduced then 0.72
 		elseif j.short then math.min(0.8, j.spec.duration)

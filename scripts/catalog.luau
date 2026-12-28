@@ -7,9 +7,9 @@ print(
 )
 print("## 콜라보 " .. #C.combos .. "종\n")
 print(
-	"필요한 증강을 모두 보유하면 자동으로 적용됩니다. 관리자 연습실에서는 이름이나 번호로 찾을 수 있습니다.\n"
+	"영구 재료 2개는 연계 보너스, 3개는 프리즘 완성입니다. 임시·탈취 증강은 제외합니다. 관리자 연습실에서는 이름이나 번호로 찾을 수 있습니다.\n"
 )
-print("| 번호 | 등급 | 이름 | 필요 증강체 | 효과 |\n| --- | --- | --- | --- | --- |")
+print("| 번호 | 등급 | 이름 | 필요 증강체 | 2개 연계 | 3개 프리즘 |\n| --- | --- | --- | --- | --- | --- |")
 for tier, tierName in ipairs(C.comboTierNames) do
 	for _, combo in ipairs(C.combos) do
 		if combo.tier == tier then
@@ -19,11 +19,12 @@ for tier, tierName in ipairs(C.comboTierNames) do
 			end
 			print(
 				string.format(
-					"| %s | %s | %s | %s | %s |",
+					"| %s | %s | %s | %s | %s | %s |",
 					combo.id,
 					tierName,
 					combo.name,
 					table.concat(names, " + "),
+					combo.pairName .. " · " .. combo.pairDesc,
 					combo.desc
 				)
 			)

@@ -1,6 +1,7 @@
 -- Clock effects only mark a future seat. They cannot change the running
 -- player's timer, extend a round, or submit / draw on another player's behalf.
 local State = require("./MatchState")
+local Prism = require("./Prism")
 local TimeControl = {}
 
 local function mark(player, source, caster, seconds)
@@ -31,9 +32,9 @@ function TimeControl.commit(m, p, stats)
 	-- entire build can put at most one mark on any seat per submission.
 	if p.combos.C038 then
 		id, skill, seconds, special = "C038", "A060", m.C.flashTurnSeconds, true
-	elseif p.combos.C026 and count >= 4 then
-		id, skill, seconds, special = "C026", "A059", 0, true
-	elseif not p.combos.C026 then
+	elseif p.links.C038 and not p.roundUses.linkTime then
+		id, skill, seconds = "linkTime", "A053", m.C.timeSkills.A053.seconds
+	else
 		for _, candidate in ipairs({ "A060", "A059", "A053", "A054" }) do
 			local rule = m.C.timeSkills[candidate]
 			if
@@ -63,6 +64,13 @@ function TimeControl.commit(m, p, stats)
 		return
 	end
 	State.recordUsed(p, id)
+	if id == "linkTime" then
+		-- Spend the pair instead of double-marking with both ingredients.
+		for _, part in ipairs({ "A053", "A054" }) do
+			if p.owned[part] then State.recordUsed(p, part) end
+		end
+		id, skill = "link:C038", nil
+	end
 	if m.round == 1 then
 		p.stats.round1Triggers += 1
 	end
@@ -104,7 +112,7 @@ function TimeControl.nextSeat(m)
 			return seat
 		end
 		p.timeMark, p.clockGuard, p.skippedOnce = nil, true, true
-		p.eclipsed = false
+		State.endEclipseTurn(p)
 		State.logHistory(m, seat .. "번 · 이번 차례 봉인")
 	end
 	return seat
@@ -131,6 +139,12 @@ function TimeControl.timeout(m)
 	local note = "시간 회수 · 자유 변환 +1" .. (if granted > 0 then " · 반납 +1" else "")
 	State.emitAugment(m, "effect", "C038", { seat = caster.seat, to = m.active, text = note })
 	State.logHistory(m, caster.seat .. "번 " .. note)
+	-- The once-per-round mark is consumed when each victim starts their turn.
+	-- A guard, voluntary draw, disconnect, or successful play breaks unanimity.
+	caster.flashMisses += 1
+	if caster.flashMisses == #m.players - 1 then
+		Prism.claim(m, caster, "C038", "시간 정지 · 전원 0.2초 초과")
+	end
 end
 
 return TimeControl

@@ -460,7 +460,7 @@ local function playTurn(m, p, state, engine, suggest, now)
 		end
 		return send({ op = "pickDraw", pick = best })
 	end
-	if not p.retryActive and (m.turnDuration or 60) > 3 then
+	if p.prison == 0 and not p.retryActive and (m.turnDuration or 60) > 3 then
 		local worst = chooseTile(m, p)
 		if p.pendingReturn > 0 and #p.hand > 1 and worst and send({ op = "returnChosen", tiles = { worst } }) then
 			return true
@@ -532,7 +532,7 @@ local function playTurn(m, p, state, engine, suggest, now)
 	if board and send({ op = "play", board = board }) then
 		return true
 	end
-	if not p.retryActive and not state.converted then
+	if p.prison == 0 and not p.retryActive and not state.converted then
 		state.converted = true
 		local req = conversion(m, p, engine) or redraw(m, p, engine)
 		if req and send(req) then

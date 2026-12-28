@@ -69,8 +69,8 @@ async function activation() {
 }
 async function collabs() {
   await grid("time-skills", ["fx-companion-075_iphone-landscape"], 1, 1100);
-  const names = ["eclipse", "singularity", "fx-C057-075", "fx-C060-075"];
-  await grid("collabs-42", names.map((name) => name + "_iphone-landscape"), 2, 760);
+  const names = ["fx-link-070", "fx-prism-272", "fx-judgment-094", "fx-judgment-363"];
+  await grid("prism-43", names.map((name) => name + "_iphone-landscape"), 2, 760);
 }
 async function roomsAndShop() {
   await collabs();

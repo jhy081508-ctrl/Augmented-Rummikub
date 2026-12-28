@@ -97,7 +97,7 @@ do
 	meld(m, p, 3)
 	assert(m.active == 2 and m.turnDuration == 0.2 and m:view(0).players[3].clockMark == 0.2)
 	assert(m:view(1).players[4].clockMark == 0.2 and p.pendingReturn == 2)
-	assert(p.roundUses.C038 == 1 and not p.roundUses.C026 and not p.roundUses.A060)
+	assert(p.roundUses.C038 == 1 and not p.roundUses.A060)
 	assert(m:command(2, { op = "draw" }, m.deadline) ~= nil)
 	assert(m:tick(m.deadline) and q.stats.timeouts == 1)
 	assert(p.pendingReturn == 3 and p.pendingFreeConvert == 1)
@@ -109,11 +109,12 @@ do
 	assert(m.active == 1 and m.turnDuration == 60)
 end
 do
-	local m, p, q = fresh(C.comboById.C026.requiredIds)
-	meld(m, p, 4)
-	assert(m.active == 1 and p.roundUses.C026 and p.pendingReturn == 2 and q.skippedOnce)
-	send(m, 1, { op = "draw" })
-	assert(m.active == 2 and m.turnDuration == 60)
+	local m, p, q = fresh({ "A053", "A054" })
+	meld(m, p, 3)
+	assert(m.active == 2 and p.roundUses.linkTime and not p.combos.C038 and p.links.C038)
+	assert(m.turnDuration == 3 and not q.skippedOnce)
+	send(m, 2, { op = "draw" })
+	assert(m.active == 1 and m.turnDuration == 60)
 end
 do
 	local m, p = fresh({ "A059" })
@@ -143,8 +144,18 @@ do
 	for seat=2,4 do
 		assert(m.active == seat and m:tick(m.deadline))
 	end
-	assert(m.active == 1 and p.pendingReturn == 4 and p.pendingFreeConvert == 3)
-	assert(m:tick(m.deadline) and p.pendingFreeConvert == 3 and not m.flashCaster)
+	assert(m.phase ~= "turn" and p.pendingReturn == 4 and p.pendingFreeConvert == 3)
+	assert(m.prismResult.id == "C038" and m.prismResult.seat == 1 and p.vp == 1 and not m.flashCaster)
+end
+-- Even if all marked seats fail, a guarded opponent prevents the finish.
+do
+	local m, p, q = fresh(C.comboById.C038.requiredIds, 4)
+	q.clockGuard = true
+	meld(m, p, 3)
+	assert(m.turnDuration == C.turnSeconds)
+	send(m, 2, { op = "draw" }, m.deadline - 1)
+	for seat = 3, 4 do assert(m.active == seat and m:tick(m.deadline)) end
+	assert(m.active == 1 and not m.prismResult and p.flashMisses == 2)
 end
 -- An on-time request to draw is already a valid response. A choice or
 -- retry screen must not convert that response into a C038 timeout reward.
@@ -163,10 +174,10 @@ do
 	local m, p, q = fresh(C.comboById.C038.requiredIds)
 	meld(m, p, 3)
 	assert(m:command(2, { op = "play", board = {} }, m.deadline - 0.001))
-	assert(m:tick(m.deadline) and m.active == 1 and q.stats.timeouts == 1)
+	assert(m:tick(m.deadline) and m.prismResult.id == "C038" and q.stats.timeouts == 1)
 	assert(p.pendingReturn == 3 and p.pendingFreeConvert == 1)
 end
-print("PASS 4 clock techniques, 2 collabs, cycle, normal-turn protection and round boundary")
+print("PASS 4 clock techniques, pair and trio, cycle, normal-turn protection and round boundary")
 
 local function order(m, p, id, recipe)
 	local price = Shop.quotePrice(m, p, C.byId[id])
@@ -236,11 +247,11 @@ do
 	assert(p.gold == 12 and m.results[2].allowance == 5 and m.results[2].gold == 7)
 	Shop.startShop(m, 2)
 	p.offer = { false, false, false, false }
-	local req = order(m, p, "A096", "C001")
+	local req = order(m, p, "A004", "C036")
 	assert(req.price == C.prices[2] - 2)
 	p.gold = req.price
 	send(m, 1, req, 3)
-	assert(p.gold == 3 and p.zeroRefund and p.combos.C001 and p.ordersLeft == 0)
+	assert(p.gold == 3 and p.zeroRefund and p.links.C036 and not p.combos.C036 and p.ordersLeft == 0)
 	p.offer[1] = { id = "A041", tier = 1 }
 	send(m, 1, { op = "buy", slot = 1 }, 4)
 	assert(p.gold == 0 and p.pendingReturn == 0 and p.pendingHalfConvert == 0)
@@ -329,17 +340,17 @@ print("PASS 192 shop seeds: 5+7G, X reservation, three/four locks, free item sto
 do
 	local shown = {}
 	local first = {
-		source = "C021",
+		source = "C036",
 		isCollab = true,
 		kind = "combo",
 		seat = 1,
 		tier = 3,
 		text = "전원 공격 · 반납 +1",
 	}
-	local second = { source = "C026", kind = "combo", seat = 1, isCollab = true, tier = 3, skill = "A059" }
-	local hit = { source = "C021", isCollab = true, kind = "attack", seat = 2, from = 1, amount = 3, tier = 3 }
+	local second = { source = "C038", kind = "combo", seat = 1, isCollab = true, tier = 3, skill = "A060" }
+	local hit = { source = "C036", isCollab = true, kind = "attack", seat = 2, from = 1, amount = 3, tier = 3 }
 	local headline, original = Cues.headline({ first, hit, second }, C, { { name = "봇" } }, shown, 1)
-	assert(original == first and #headline.trail == 1 and string.find(headline.trail[1], "빙결 결계", 1, true))
+	assert(original == first and #headline.trail == 1 and string.find(headline.trail[1], "시간 정지", 1, true))
 	assert(string.find(headline.text, "총 +3장", 1, true) and string.find(headline.text, "반납 +1", 1, true))
 	assert(not first.trail and not Cues.headline({ hit }, C, {}, shown, 1))
 	assert(Cues.headline({ first }, C, {}, shown, 2).text == "반납 +1  ·  적중 없음")
@@ -416,7 +427,7 @@ print("PASS 3 shared rarity cues, fixed anime lines on every cast, no standalone
 -- Hold the tier constant to measure the extra roll independently from
 -- the rarity lottery and from naturally rolled recipe pieces.
 do
-	local m, p, q = fresh({ "A164", "A165" })
+	local m, p, q = fresh({ "A166", "A165" })
 	local config = table.clone(C)
 	config.odds = table.clone(C.odds)
 	for _, key in ipairs({ "draft2", "roundDraft", "shop" }) do config.odds[key] = {0, 100, 0, 0} end
@@ -430,7 +441,7 @@ do
 			assert(offer.tier == 2 or (pl == q and slots == 4 and offer == q.offer[4] and offer.tier == 1))
 			seen[offer.id] = true
 			if offer.collabHint then
-				assert(offer.id == "A173" or offer.id == "A174")
+				assert(offer.id == "A175" or offer.id == "A095" or offer.id == "A174" or offer.id == "A093")
 				count += 1
 			end
 		end
@@ -447,7 +458,7 @@ do
 		local count = hints(p,4)
 		assert(count == 1 or count == 2)
 		bonus += count - 1
-		if p.offer[4].id == "A174" then recent += 1 end
+		if p.offer[4].id == "A174" or p.offer[4].id == "A093" then recent += 1 end
 		assert(hints(q,4) == 0)
 	end
 	assert(math.abs(early / n - 0.3) < 0.035 and math.abs(later / n - 0.6) < 0.035)

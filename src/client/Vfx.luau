@@ -372,7 +372,7 @@ local function banner(host, W, cy, tint, o, reduced)
 	local tw = math.floor(left + span - tx - 18)
 	local active = o.technique ~= nil
 	local titleY = if active then 48 else 62
-	local head, letters = K.words(set, o.heading, tx + 6, 8, tw - 12, if active then 41 else 55, c.accent)
+	local head, letters = K.words(set, if o.reveal then "프리즘 발동" else o.heading, tx + 6, 8, tw - 12, if active then 41 else 55, c.accent)
 	head.ZIndex = 6
 	local title = text(set, tx, titleY, tw, if active then 28 else 39, o.title, if active then 21 elseif port then 26 else 31, c.white, "center", "display")
 	title.Name, title.ZIndex = "HeadlineTitle", 6
@@ -398,9 +398,24 @@ local function banner(host, W, cy, tint, o, reduced)
 		o.foot(set, tx, 106, tw)
 	else
 		local y = if active then 125 else 102
-		local sub = text(set, tx, y, tw, h - y - 7, o.sub or "", if active then 17 else 19, tint:Lerp(c.white, 0.82), "center", "bold", true)
+		local sub = text(set, tx, y, tw, h - y - 7, o.primer or o.sub or "", if active then 17 else 19, tint:Lerp(c.white, 0.82), "center", "bold", true)
 		sub.Name, sub.ZIndex = "HeadlineResult", 6
 		K.outline(K.fit(sub, 10), c.deep, 1.5)
+		if o.reveal then
+			later(set, o.reveal, function()
+				head:Destroy()
+				local win, chars = K.words(set, o.heading, tx + 6, 8, tw - 12, if active then 41 else 55, c.accent)
+				win.Name, win.ZIndex = "PrismVictory", 6
+				sub.Text, sub.TextColor3 = o.sub, c.white
+				press(chars, 0.025)
+				local size = Instance.new("UIScale")
+				win.AnchorPoint = Vector2.new(0.5, 0.5)
+				win.Position = UDim2.fromOffset(tx + tw / 2, 8 + (if active then 20.5 else 27.5))
+				size.Scale, size.Parent = 1.12, win
+				tween(size, { Scale = 1 }, 0.25, Ease.Quart)
+				untouchable(win)
+			end)
+		end
 	end
 	if o.who and o.who ~= "" then
 		local who = K.tag(set, rx - d / 2, h - 35, d, 25, o.who, tint:Lerp(c.deep, 0.3), 14)
@@ -425,8 +440,8 @@ local function banner(host, W, cy, tint, o, reduced)
 		tween(fit, { Scale = 1 }, 0.2, Ease.Quad, Dir.In)
 		art.Position = UDim2.fromOffset(rx - 25, ry - 10)
 		tween(art, { Position = UDim2.fromOffset(rx, ry) }, 0.2, Ease.Quad, Dir.In)
-		tween(shafts, { Rotation = 95 }, 2.1, Ease.Linear)
-		tween(seal, { Rotation = -80 }, 2.1, Ease.Linear)
+		tween(shafts, { Rotation = 135 }, o.span or 2.1, Ease.Linear)
+		tween(seal, { Rotation = -105 }, o.span or 2.1, Ease.Linear)
 		later(set, 0.19, function()
 			ring(set, rx, ry, d * 0.6, d * 1.9, tint, 0.42, 5)
 			spray(set, "shard", rx, ry, 6, d * 0.95, tint, 26, 0.5, 5)
@@ -858,16 +873,15 @@ local themes = {
 	C060 = { hex("65DCFF"), { 62, 8, 62 } },
 	C035 = { c.gold, { 14, 32, 4 } }, C039 = { c.accent, { 3, 27, 28 } },
 }
-for ids, theme in pairs({
-	["C036 C021 C001 C002"] = { c.mark, { 1, 17, 20 } },
-	["C004 C022 C037 C015 C027"] = { c.purple, { 33, 34, 7 } },
-	["C012 C013 C025 C034"] = { c.blue, { 22, 5, 23 } },
-	["C026 C038"] = { c.emerald, { 31, 29, 30 } },
-	["C041 C042 C044"] = { c.purple, { 39, 37, 44 } },
-	["C030 C040"] = { c.emerald, { 48, 40, 12 } },
-}) do
-	for _, id in ipairs(string.split(ids, " ")) do themes[id] = theme end
-end
+themes.C036 = { c.mark, { 1, 17, 20 } }
+themes.C037 = { c.purple, { 33, 34, 7 } }
+themes.C027 = { c.gold, { 7, 38, 14 } }
+themes.C029 = { hex("70D9FF"), { 8, 37, 10 } }
+themes.C025 = { c.blue, { 22, 5, 23 } }
+themes.C034 = { hex("89D9EE"), { 23, 5, 22 } }
+themes.C038 = { c.emerald, { 31, 29, 30 } }
+themes.C044 = { c.purple, { 39, 37, 44 } }
+themes.C040 = { c.emerald, { 48, 40, 12 } }
 
 local function coins(host, W, H, cx, cy, n)
 	for i = 1, n do
@@ -882,7 +896,103 @@ end
 local function clockFinale(host, W, H, cx, cy, tint, ev)
 	clockSeal(host, cx, cy, math.min(H * 0.39, W * 0.37, 260), tint, 4, not ev.seconds or ev.seconds == 0)
 end
+-- Decorative copies only. They never enter the input router or a real meld.
+local function cardFan(host, W, H, x, y, faces)
+	local d = math.clamp(math.min(H, W) * 0.106, 42, 70)
+	local gap = math.min(1.29 * d, (W - 44) / #faces)
+	for i, n in ipairs(faces) do
+		local k = i - (#faces + 1) / 2
+		later(host, (i-1) * 0.048, function()
+			local face = K.tile(host, x, y, d, d * 1.29, { n = n, c = (i-1) % 4 + 1, skin = "ivory" })
+			face.ZIndex, face.Rotation, face.AnchorPoint = 4, k * 32, Vector2.new(0.5,0.5)
+			untouchable(face)
+			local ty = y - math.min(y - d * 0.74, 126 + d * 0.6) + math.abs(k) * 6
+			tween(face, { Position = UDim2.fromOffset(x+k*gap, ty), Rotation = k * 11 }, 0.32, Ease.Back)
+			later(face, 0.72, function()
+				dissolve(face, 0.23)
+				tween(face, { Position = UDim2.fromOffset(x + k * gap * 1.2, ty - 28) }, 0.26)
+				later(face, 0.27, function() face:Destroy() end)
+			end)
+		end)
+	end
+end
+
 local shows = {
+	C025 = function(host, W, H, x, y, tint)
+		local d = math.min(W, H)
+		for _, side in ipairs({ -1, 1 }) do
+			local ox = x + side * W * 0.3
+			cut(host, ox, y, d * 1.12, 90 + 22 * side, tint, 0, 4)
+			later(host, 0.19, function()
+				cut(host, ox, y, d * 1.24, 90 - 22 * side, c.white, 0, 4)
+				spray(host, "shard", ox, y, 10, d * 0.51, tint, 48, 0.65, 4)
+			end)
+		end
+	end,
+	C027 = function(host, W, H, x, y)
+		coins(host, W, H, x, y, 10)
+		cardFan(host, W, H, x, y, {6, 6})
+	end,
+	C029 = function(host, W, H, x, y)
+		local d = math.min(W, H)
+		for i, ink in ipairs(K.inks) do
+			if i > 4 then break end
+			local px = x + (i - 2.5) * math.min(W * 0.18, 156)
+			later(host, (i-1)*0.09, function()
+				bolt(host, px, y, 100, d * 1.12, ink, 0, 4)
+				light(host, px, y - 134, 68, 185, ink:Lerp(c.white,0.25), 0.42, 4)
+			end)
+		end
+	end,
+	C034 = function(host, W, H, x, y, tint)
+		local d = math.min(W * 0.38, H * 0.47)
+		for i=1,6 do
+			local a = i * math.pi / 3
+			local px, py = x + d * math.sin(a), y + d * math.cos(a)
+			local seal = put(host, "sigil", px, py, 42, 42, tint, 0.06, 4)
+			tween(seal, {Rotation=i*60, Size=UDim2.fromOffset(d*0.93,d*0.93)}, 0.4, Ease.Quart)
+			melt(seal, 0.55, 0.44)
+		end
+	end,
+	C035 = function(host, W, H, x, y, tint)
+		for i=1,3 do
+			later(host, i*0.075, function()
+				local px = x + (i-2)*math.min(120,W*0.18)
+				local comet = put(host, "grade", px, H, 88, 88, tint, 0, 4)
+				tween(comet, {Position=UDim2.fromOffset(px,H*0.1),Rotation=360}, 0.46, Ease.Quart)
+				melt(comet, 0.42, 0.38)
+				later(host, 0.25, function() ring(host,px,H*0.1,40,248,tint,0.53,4) end)
+			end)
+		end
+	end,
+	C036 = function(host, W, H, x, y, tint)
+		local d = math.min(W, H)
+		boom(host, x, y, d * 0.69, c.gold, 3)
+		flames(host, x, y + H * 0.49, math.min(W, 1080), d * 0.48, tint, 11, 3)
+	end,
+	C037 = function(host, W, H, x, y) cardFan(host, W, H, x, y, {0, 0, 0, 0}) end,
+	C039 = function(host, W, H, x, y) coins(host, W, H, x, y, 22) end,
+	C040 = function(host, W, H, x, y) cardFan(host, W, H, x, y, {11, 13, 2}) end,
+	C044 = function(host, W, H, x, y, tint)
+		for i=1,3 do
+			local lens = put(host, "wave", x, y, W*0.91, 36, tint, 0.18, 4, 0)
+			swell(lens, math.min(W,930), math.min(H,W) * (0.46 + i * 0.14), 0.27 + i * 0.08)
+			melt(lens, 0.55, 0.3)
+		end
+		cardFan(host,W,H,x,y,{0,0})
+	end,
+	C045 = function(host,W,H,x,y,tint)
+		for i=-1,1,2 do
+			puffs(host,x+i*W*0.32,y,7,math.min(W,H)*0.38,tint,132,3)
+			cut(host,x,y,W*1.1,i*23,c.gold,0.18,4)
+		end
+	end,
+	C046 = function(host, W, H, x, y)
+		cardFan(host,W,H,x,y,{7,7,7})
+		for _, side in ipairs({-1, 1}) do
+			later(host,0.22,function() ring(host,x+side*W*0.39,y,30,H*0.92,c.gold,0.65,4) end)
+		end
+	end,
 	-- Keep every extra element below the title band. No characters or
 	-- external textures: all shapes are drawn by the existing effects kit.
 	C054 = function(host, W, H, x, y, tint)
@@ -951,7 +1061,6 @@ local shows = {
 			end)
 		end
 	end,
-	C026 = clockFinale,
 	C038 = clockFinale,
 	C047 = function(host, W, _H, cx, cy, tint)
 		for i = -1, 1 do
@@ -959,7 +1068,7 @@ local shows = {
 		end
 	end,
 	C048 = function(host, W, H, cx, cy) coins(host, W, H, cx, cy, 16) end,
-	C049 = function(host, W, H, cx, cy) coins(host, W, H, cx, cy, 22) end,
+	C049 = function(host, W, H, cx, cy) cardFan(host,W,H,cx,cy,{6,7,8}) end,
 	C050 = function(host, W, H, cx, cy, tint)
 		for i = 1, 8 do
 			local y = cy + (i - 4.5) * H * 0.09
@@ -973,7 +1082,99 @@ local shows = {
 }
 
 -- When the ingredients meet, and when the whole finale has left the screen.
-Vfx.finaleBurst, Vfx.finaleLength, Vfx.finaleStill = 0.43, 2.25, 1.75
+Vfx.finaleBurst, Vfx.finaleLength, Vfx.finaleStill = 0.43, 4.05, 2.4
+
+-- Seconds from the onset of the supplied takes. Keep a short tail for the
+-- impact without stretching the voice. Unlocks are instrumental only.
+local timing = {
+	C051 = { 5.45, 4.04 }, C054 = { 5.45, 4.04 },
+	C052 = { 4.0, 2.04 }, C053 = { 4.18, 2.91 },
+	C055 = { 4.36, 2.53 }, C056 = { 4.94, 3.48 },
+	C057 = { 4.0, 2.55 }, C058 = { 4.0, 2.42 },
+	C059 = { 4.0, 2.68 }, C060 = { 4.0, 1.58 },
+}
+function Vfx.timing(id, unlock)
+	local cue = not unlock and timing[id]
+	if cue then return cue[1], cue[2] end
+	return Vfx.finaleLength, 2.54
+end
+
+local spectrum = {
+	hex("FF817B"), hex("FFD97B"), hex("97F2B5"), hex("56DEFA"),
+	hex("91A8FF"), hex("D299FF"), hex("FF92B0"),
+}
+local stops = {}
+for i, color in ipairs(spectrum) do
+	stops[i] = ColorSequenceKeypoint.new((i - 1) / (#spectrum - 1), color)
+end
+local iridescence = ColorSequence.new(stops)
+
+-- A pair is an immediate perk, never a cut-in. It leaves the board usable.
+function Vfx.pair(layer, W, recipe)
+	for _, v in ipairs(layer:GetChildren()) do
+		if v.Name == "PairBonus" then v:Destroy() end
+	end
+	local width = math.min(W - 28, 534)
+	local p = box(layer, (W - width) / 2, 78, width, 64, c.deep, 13)
+	p.ZIndex, p.Name = 31, "PairBonus"
+	K.stroke(p, c.accent, 1.6, 0.08)
+	K.emblem(p, 9, 6, 52, recipe, c.accent)
+	K.fit(text(p, 72, 3, width - 84, 27, "2 / 3   ·   " .. recipe.pairName, 18, c.accent, "left", "display"), 12)
+	K.fit(text(p, 72, 30, width - 84, 27, recipe.pairDesc, 16, c.white, "left", "bold"), 11)
+	untouchable(p)
+	later(p, 2.4, function()
+		dissolve(p, 0.18)
+		later(p, 0.2, function() p:Destroy() end)
+	end)
+end
+
+-- The facets turn inward before the impact, then refract out through both
+-- sides of the title. All repeating work belongs to this disposable host.
+local function spectrumStage(host, W, H, x, y, tint, duration, impact, reduced)
+	local d = math.min(W, H * 1.12, 810)
+	local space = box(host, 0, 0, W, H, nil)
+	space.ZIndex, space.Name = 2, "Prism"
+	for i, side in ipairs({ -1, 1 }) do
+		local edge = box(space, 0, y + side * (if W < 800 then 93 else 90) - 2, W, 4, c.white)
+		edge.ZIndex = 5
+		local glass = Instance.new("UIGradient")
+		glass.Color, glass.Rotation, glass.Parent = iridescence, (i - 1) * 180, edge
+		if reduced then continue end
+		local sun = put(space, "glow", x + side * W * 0.35, y, d, d, spectrum[i * 3], 0.52, 1)
+		tween(sun, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(d * 0.6, d * 0.6) },
+			impact, Ease.Sine, Dir.In)
+		melt(sun, impact, 0.23)
+		local iris = put(space, if i == 1 then "sigil" else "rays", x, y, d, d, tint:Lerp(c.white, 0.28), 0.58, 1)
+		tween(iris, { Rotation = 128 * side, Size = UDim2.fromOffset(d * 0.77, d * 0.77) }, impact, Ease.Linear)
+		melt(iris, impact, 0.2)
+	end
+	untouchable(space)
+	if reduced then return end
+	for i = 1, 14 do
+		local a, color = i * math.pi / 7, spectrum[(i - 1) % 7 + 1]
+		local cX, cY = math.cos(a), math.sin(a)
+		local reach = math.min(W * 0.54, 720)
+		local shard = put(space, "shard", x + cX * reach, y + cY * H * 0.47,
+			24 + (i % 3) * 8, 72 + (i % 3) * 24, color, 0.16, 3, i * 34)
+		tween(shard, { Position = UDim2.fromOffset(x, y), Rotation = 90 + math.deg(a) }, impact, Ease.Quart, Dir.In)
+		melt(shard, impact - 0.14, 0.14)
+		later(space, impact, function()
+			local ray = put(space, "streak", x, y, 48, 32, color, 0.02, 4, math.deg(a))
+			tween(ray, { Position = UDim2.fromOffset(x + cX * reach, y + cY * H * 0.54),
+				Size = UDim2.fromOffset(reach * 0.91, 6) }, 0.6, Ease.Quart)
+			melt(ray, 0.27, 0.36)
+		end)
+	end
+	later(space, impact, function()
+		ring(space, x, y, 90, d * 1.58, c.white, 0.6, 4)
+		local corona = put(space, "rays", x, y, d * 0.37, d * 0.37, tint, 0.09, 3)
+		tween(corona, { Rotation = 76, Size = UDim2.fromOffset(d * 1.62, d * 1.62) }, duration - impact, Ease.Quart)
+		for i, color in ipairs(spectrum) do
+			spray(space, "shard", x, y, 3, d * (0.5 + 0.06 * i), color, 18 + i * 3, 0.54 + i * 0.11, 4)
+		end
+	end)
+	later(space, duration - 0.3, function() dissolve(space, 0.24) end)
+end
 
 -- The ingredients circle the seal, crash into it, and the collab takes the stage.
 -- Returns its host, plus a stage between the burst and the title band where a
@@ -992,9 +1193,15 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 	host.ZIndex = 33
 	if not sandbox then headline = host end
 	local cx, cy = W / 2, math.floor(H * (if W < 800 then 0.4 else 0.45))
+	local unlock, win = ev.kind == "collab_unlock", ev.kind == "prism_win"
+	local duration, impact = Vfx.timing(recipe.id, unlock)
 	local o = {
-		heading = if ev.kind == "collab_unlock" then "콜라보 완성" else "콜라보 발동",
+		heading = if unlock then "3 / 3   프리즘 완성" elseif win and ev.match then "매치 우승"
+			elseif win then "판 승리   +" .. (ev.points or 1) .. "점" else "프리즘 발동",
 		title = recipe.name,
+		span = duration - Vfx.finaleBurst,
+		reveal = if win and not reduced then impact - Vfx.finaleBurst else nil,
+		primer = if win and not reduced then recipe.summary else nil,
 		sub = if ev.kind ~= "collab_unlock" and ev.text and summary(ev) ~= "" then summary(ev) else recipe.summary,
 		technique = ev.technique,
 		ingredient = ev.skill and C.byId[ev.skill],
@@ -1002,7 +1209,9 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 		stars = math.clamp(recipe.tier + 1, 1, 4),
 		relic = function(p, d) K.emblem(p, 0, 0, d, recipe, tint) end,
 	}
-	local lift = shade(host, W, H, tint, if reduced then 0.72 else 0.34)
+	local lift = shade(host, W, H, tint, if reduced then 0.72 elseif win then 0.13 else 0.34)
+	if reduced then cy = math.min(190, H * 0.36) end
+	spectrumStage(host, W, H, cx, cy, tint, duration, impact, reduced)
 	local stage = box(host, 0, 0, W, H, nil)
 	stage.Name, stage.ZIndex, stage.Active = "Stage", 5, false
 	local leave
@@ -1020,7 +1229,7 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 		end
 	end
 	if reduced then
-		showBanner(math.min(190, H * 0.36))
+		showBanner(cy)
 	else
 		local orbit = box(host, 0, 0, W, H, nil)
 		orbit.ZIndex = 3
@@ -1068,11 +1277,18 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 					melt(token, 0.42, 0.4)
 				end
 			end
-			if shows[recipe.id] then shows[recipe.id](host, W, H, cx, cy, tint, ev) end
 			showBanner(cy)
 		end)
+		later(host, impact, function()
+			if shows[recipe.id] then shows[recipe.id](host, W, H, cx, cy, tint, ev) end
+			for _, side in ipairs({ -1, 1 }) do
+				local bloom = put(host, "streak", cx, cy + side * 90, 60, 28, c.white, 0.12, 7)
+				swell(bloom, W * 1.36, 6, 0.32)
+				melt(bloom, 0.1, 0.28)
+			end
+		end)
 	end
-	task.delay((if reduced then Vfx.finaleStill else Vfx.finaleLength - 0.23) / Vfx.pace, function()
+	task.delay((if reduced then Vfx.finaleStill else duration - 0.23) / Vfx.pace, function()
 		if not host.Parent then return end
 		if not reduced then
 			if leave then leave(0.2) end

@@ -17,13 +17,13 @@ local SPECIAL_QUOTA = {
 	A087 = { scope = "round", max = 1 },
 	A090 = { scope = "round", max = 1 },
 	A111 = { scope = "round", max = 2, perTurn = 1 },
-	C030 = { scope = "turn", max = 3 },
+	C040 = { scope = "turn", max = 3 },
 }
 MeldValidator.SPECIAL_QUOTA = SPECIAL_QUOTA
 
 local SPECIAL_ORDER = {
 	"A081", "A082", "A083", "A084", "A085", "A086",
-	"A087", "A088", "A089", "A090", "A018", "A111", "C030",
+	"A087", "A088", "A089", "A090", "A018", "A111", "C040",
 }
 MeldValidator.SPECIAL_ORDER = SPECIAL_ORDER
 
@@ -553,10 +553,10 @@ function MeldValidator.checkSpecial(ruleId, ids, jokers, tiles)
 			end
 		end
 		return nil, "2장 콤보는 조커 없이 같은 색 연속 2장 또는 같은 숫자 다른 색 2장이어야 해요."
-	elseif ruleId == "C030" then
+	elseif ruleId == "C040" then
 		local ok, order = isCyclicStep2AnyColor(eff, 3, 5)
 		if ok then
-			return { kind = "special", orderedIds = order, jokers = normJokers, hasJoker = #jokerIds > 0, len = #eff, ruleId = "C030" }
+			return { kind = "special", orderedIds = order, jokers = normJokers, hasJoker = #jokerIds > 0, len = #eff, ruleId = "C040" }
 		end
 		return nil, "규칙 파괴자는 색 무관·간격 2·13→1 순환 3~5개여야 해요."
 	end
@@ -564,8 +564,8 @@ function MeldValidator.checkSpecial(ruleId, ids, jokers, tiles)
 end
 
 local function ownsRule(ruleId, owned, activeCombos)
-	if ruleId == "C030" then
-		return activeCombos and activeCombos.C030 == true
+	if ruleId == "C040" then
+		return activeCombos and activeCombos.C040 == true
 	end
 	return owned and owned[ruleId] == true
 end
@@ -708,7 +708,7 @@ function MeldValidator.listBindings(ids, tiles, owned, activeCombos, preferRuleI
 	end
 	-- A normal group with one joker is either missing a color in a set or
 	-- missing a number in a single-color interval. Avoid trying all 52 bindings.
-	local onlyNormal = not (activeCombos and activeCombos.C030)
+	local onlyNormal = not (activeCombos and activeCombos.C040)
 	if onlyNormal and owned then
 		for _,rid in ipairs(SPECIAL_ORDER) do
 			if owned[rid] then onlyNormal=false;break end
@@ -824,6 +824,7 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 	local maxPureRun = 0
 	local maxNormalRun = 0
 	local newSpecialRules = {}
+	local prismRule = false
 	local specialSpent = {}
 	local preservedSpecialKeys = {}
 	local newTileGroup = {}
@@ -960,6 +961,20 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 			idSet = nil,
 		})
 
+		-- The instant match win needs all three properties, not a normal
+		-- same-colour step-two run or a relabelled group of old table tiles.
+		if res.ruleId == "C040" and not isExactOld and groupPlaced > 0 then
+			local firstColor, lastNumber, mixed, wrapped
+			for _, id in ipairs(res.orderedIds) do
+				local face = (res.jokers and res.jokers[id]) or tiles[id]
+				firstColor = firstColor or face.c
+				if face.c ~= firstColor then mixed = true end
+				if lastNumber and face.n < lastNumber then wrapped = true end
+				lastNumber = face.n
+			end
+			if mixed and wrapped then prismRule = true end
+		end
+
 		-- Count exchanged tiles placed this turn, but never reuse old table
 		-- tiles, special rules or jokers for a natural set or run.
 		if not res.ruleId and not res.hasJoker and groupPlaced == #ids then
@@ -1086,6 +1101,7 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 		newSpecialRules = newSpecialRules,
 		specialSpent = specialSpent,
 		hasRule = hasRule,
+		prismRule = prismRule,
 	}
 end
 

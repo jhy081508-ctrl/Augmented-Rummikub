@@ -1,12 +1,9 @@
 -- Optional differential test. See docs/activation-vfx.md for the baseline export.
 -- Both engines consume the same catalog, rules and deterministic commands.
--- Ignore presentation activity. Retired fields and 4.1 additions must be idle in these combat cases.
+-- The reference engine is the merged 4.2 tag/commit, with current catalog data.
 local C = require("../src/shared/Catalog")
 local Rules = require("../src/shared/Rules")
--- The 4.0 engine reads these even with no extra-turn cards equipped.
-local oldConfig = table.clone(C)
-oldConfig.maxExtraPerRound, oldConfig.maxExtraSingularity, oldConfig.extraTurnSeconds = 3, 6, 30
-local oldEngine = require("../tools/vfx-baseline/src/server/Engine")(oldConfig, Rules)
+local oldEngine = require("../tools/vfx-baseline/src/server/Engine")(C, Rules)
 local newEngine = require("../src/server/Engine")(C, Rules)
 local fields, snapshots, views, scenarios = 0, 0, 0, 0
 local function same(a, b, name)
@@ -25,70 +22,41 @@ local function same(a, b, name)
 		assert(a[k] ~= nil, name .. " unexpected " .. tostring(k))
 	end
 end
-local function neutralClock(copy)
-	assert(not copy.isExtraTurn and (copy.turnDuration or C.turnSeconds) == C.turnSeconds)
-	copy.isExtraTurn, copy.turnDuration = nil, nil
-	local players = {}
-	for i, player in ipairs(copy.players) do
-		local p = table.clone(player)
-		assert((p.extraTurnsUsed or 0) == 0 and not p.vaultUsed and not p.timeMark and not p.clockGuard and not p.skippedOnce)
-		assert((p.bonusOrders or 0) == 0 and (p.ordersLeft or 0) == 0 and not p.zeroRefund)
-		p.extraTurnsUsed, p.vaultUsed, p.clockGuard, p.skippedOnce = nil, nil, nil, nil
-		p.bonusOrders, p.ordersLeft, p.zeroRefund = nil, nil, nil
-		players[i] = p
-	end
-	copy.players = players
-end
 local function normalized(m)
 	local copy = table.clone(m)
 	copy.C, copy.Rules, copy.TilePool, copy.rng, copy.events, copy.eventSeq = nil, nil, nil, nil, nil, nil
-	neutralClock(copy)
+	copy.players = {}
+	for i, p in ipairs(m.players) do copy.players[i] = table.clone(p) end
 	return copy
 end
 local function display(m, i)
 	local v = m:view(i)
 	v.events, v.eventSeq = nil, nil
-	if v.vaultUsed ~= nil then assert(v.vaultUsed == (i == 0)) end
-	v.vaultUsed = nil
-	neutralClock(v)
-	assert((v.ordersLeft or 0) == 0 and (not v.orders or not next(v.orders)))
-	v.orders, v.ordersLeft = nil, nil
-	for _, p in ipairs(v.players) do
-		if p.notes then
-			p.notes.C053 = nil
-		end
-	end
 	return v
 end
--- Model only the intentional 4.2 changes on the *expected* side. Compare
--- everything else, including every hidden tile and the next random result.
+-- Model the 4.3 starting benefits on the expected side only. Actual
+-- finishing blows have their own independent server tests in prism.luau.
 local function check(a, b, name)
 	local expected = normalized(a)
-	local dark = string.find(name, "C051 after", 1, true) ~= nil
-	for i, p in ipairs(expected.players) do p.eclipsed = dark and i ~= 1 end
-	if name == "C052 before" then expected.players[1].soldiers = 3 end
-	if name == "C053 after 3" then
-		expected.players[1].roundUses = table.clone(expected.players[1].roundUses)
-		expected.players[1].roundUses.C053 = 1
-		for i = 2, #a.players do expected.players[i].hadTranscendentInCycle = true end
+	for i, p in ipairs(expected.players) do
+		local _, _, _, links = C.comboList(p.owned)
+		p.links, p.prison, p.flashMisses = links, 0, 0
+		p.linkShields = if links.C051 then 1 else 0
+		p.prismSevens, p.prismJokers = 0, 0
 	end
+	if name == "C052 before" then expected.players[1].soldiers = 6 end
+	if name == "C053 before" then expected.players[1].ki = 1 end
 	same(expected, normalized(b), name)
 	snapshots += 1
 	for i = 0, #a.players do
 		local view = display(a, i)
-		if name == "C052 before" then view.players[1].notes.A160 = "병사 3명" end
-		if name == "C053 after 1" or name == "C053 after 2" then
-			assert(view.players[1].notes.A167 == "기 3/3")
-			view.players[1].notes.A167 = "전원 방출 준비"
+		view.prison = 0
+		if name == "C052 before" then view.players[1].notes.A160 = "병사 6명" end
+		if i == 1 and expected.players[1].combos.C052 then
+			view.players[1].notes.C052 = "출격 " .. (expected.players[1].roundUses.A160 or 0) .. "/2"
 		end
-		if dark and i > 1 then
-			view.eclipsed, view.board = true, {}
-			local handOnly = {}
-			for _, tile in ipairs(view.visible) do
-				if table.find(view.hand, tile.id) then table.insert(handOnly, tile) end
-			end
-			view.visible = handOnly
-		end
+		if name == "C053 before" then view.players[1].notes.A167 = "전원 방출 준비" end
+		if expected.players[1].links.C051 then view.players[1].shield += 1 end
 		same(view, display(b, i), name .. "/view" .. i)
 		views += 1
 	end
@@ -200,13 +168,13 @@ for seq = 1, 32 do
 			submit(m, 2)
 		end,
 	})
-	run("C051", { "A161", "A162", "A163" }, {}, 4, { reverse, playBoth })
-	run("C052", { "A159", "A160" }, {}, 4, { attack(1, 2, 24, { unbound = true }), reset, play })
-	run("C053", { "A167", "A171" }, {}, 3, { attack(2, 1, 5, { unbound = true }), reset, play })
+	run("C051", { "A161", "A162", "A163" }, {}, 4, { reverse, play })
+	run("C052", C.comboById.C052.requiredIds, {}, 4, { attack(1, 2, 24, { unbound = true }), reset, play })
+	run("C053", C.comboById.C053.requiredIds, {}, 3, { attack(2, 1, 5, { unbound = true }), reset })
 	run("plain", {}, {}, 3, { playBoth })
-	run("unlock", { "A159" }, {}, 3, {
+	run("unlock", { "A145", "A146" }, {}, 3, {
 		function(m, E)
-			assert(E.ShopService.grantAugment(m, m.players[1], "A160"))
+			assert(E.ShopService.grantAugment(m, m.players[1], "A138"))
 		end,
 	})
 end

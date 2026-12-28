@@ -10,10 +10,10 @@ local samples = tonumber(trials) or 48
 local step = tonumber(seconds) or 12
 assert(samples > 0 and samples % 1 == 0 and step > 0 and step <= C.turnSeconds)
 print("paired deals", samples, "seconds per step", step)
-local ids = { "control", "A067", "A062", "A104", "A003", "A013", "A083", "A111", "A101", "A123", "A139", "C004", "C045", "C046",
-	"A053", "A054", "A059", "A060", "C026", "C038" }
+local ids = { "control", "A067", "A062", "A104", "A003", "A013", "A083", "A111", "A101", "A123", "A139", "P037", "C045", "C046",
+	"A053", "A054", "A059", "A060", "P038", "C038" }
 if family == "time" then
-	ids = { "control", "A053", "A054", "A059", "A060", "C026", "C038" }
+	ids = { "control", "A053", "A054", "A059", "A060", "P038", "C038" }
 end
 local function normals(m, p)
 	local list = {}
@@ -28,7 +28,9 @@ local function play(seed, seat, trial)
 	local m = Engine.new(seed, 0, 2, { target = 1 })
 	local user = m.players[seat]
 	if trial ~= "control" then
-		local ids = if C.byId[trial] then { trial } else C.comboById[trial].requiredIds
+		local ids = if trial == "P037" then { "A013", "A015" }
+			elseif trial == "P038" then { "A053", "A054" }
+			elseif C.byId[trial] then { trial } else C.comboById[trial].requiredIds
 		for _, id in ipairs(ids) do
 			assert(Engine.ShopService.grantAugment(m, user, id))
 		end
