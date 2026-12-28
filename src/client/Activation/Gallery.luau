@@ -17,7 +17,7 @@ function Gallery.clear(p, keepLine)
 	if p.stopCue then
 		p.stopCue()
 	end
-	p.shot, p.stopCue, p.held, p.frozen = nil, nil, nil, nil
+	p.shot, p.stopCue, p.held, p.frozen, p.take = nil, nil, nil, nil, nil
 end
 
 local function title(p, profile)
@@ -43,13 +43,14 @@ function Gallery.play(p, audition)
 		}, p.hideArt)
 	end
 	if audition and p.voice then
-		p.stopLine = p.voice:audition(profile.recipe)
+		p.stopLine, p.take = p.voice:audition(profile.recipe)
+		p.shot.take = p.take
 	end
-	if p.sound and p.audio and p.audio.cutin then
-		if p.shot.sound and not p.stopLine then
+	if not p.take and p.sound and p.audio and p.audio.cutin then
+		if p.shot.sound then
 			p.stopCue = p.shot:sound(p.audio, p.rate, p.still or p.kit.reduced)
 		else
-			p.stopCue = p.audio.cutin(profile.sound, if p.stopLine then 0.32 else 0.62, p.rate or 1)
+			p.stopCue = p.audio.cutin(profile.sound, 0.62, p.rate or 1)
 		end
 	end
 end
@@ -60,7 +61,15 @@ function Gallery.step(p, dt, rate)
 	end
 	local duration = p.shot.duration or Profiles.duration
 	if not p.held then
-		p.elapsed += dt * rate
+		if p.take then
+			local position, strike = p.take:step(dt, duration, p.shot.impact or Profiles.impact)
+			p.elapsed = position
+			if strike and p.sound and p.audio and p.audio.cutin then
+				p.stopCue = p.audio.cutin(p.shot.profile.sound, 0.26, 1, nil, true)
+			end
+		else
+			p.elapsed += dt * rate
+		end
 	end
 	if p.elapsed >= duration and not p.held then
 		if p.series then
@@ -104,7 +113,7 @@ function Gallery.step(p, dt, rate)
 		"%s  ·  %s  ·  %s",
 		p.shot.profile.name,
 		label,
-		if p.held then "정지 화면" else string.format("%.2f s", p.elapsed)
+		if p.held then "정지 화면" else string.format("%.2f s", if p.take then p.take.position else p.elapsed)
 	)
 end
 

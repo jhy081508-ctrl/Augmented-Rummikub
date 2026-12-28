@@ -132,6 +132,7 @@ end
 -- A fixed small set of sprite handles. No particle Instances, Tweens or
 -- RunService connections are created on a frame boundary after each plate enters.
 function Cutin:plate(key, slot, x, y, w, h, angle, z, alpha, tint)
+	alpha *= 1 - 0.90 * (self.hush or 0)
 	local v = self.plates[key]
 	if v == false then
 		return
@@ -161,6 +162,7 @@ function Cutin:echo(key, offset, lift, alpha, tint)
 	if self.geometric then
 		return
 	end
+	alpha *= 1 - (self.hush or 0)
 	local v = self.echoes[key]
 	if not v then
 		v = if self.slot then self.art.portrait(self.stage, self.profile.key) else self.art.cutin(self.stage, 1)
@@ -274,7 +276,8 @@ local function placePortrait(s, t)
 	local x, y = w * (0.704 + drift), h * 0.494
 	frame(v, x, y, pw, ph)
 	v.ImageRectOffset, v.ImageRectSize = point(s.ox + left, s.oy + top), point(rw, rh)
-	v.ImageTransparency, v.ImageColor3 = 1 - arrive * s.alpha, tint or white
+	v.ImageTransparency = 1 - arrive * s.alpha
+	v.ImageColor3 = (tint or white):Lerp(black, 0.15 * s.hush)
 	local function anchor(u, a)
 		return (x + ((u * sw - left) / rw - 0.5) * pw) / w, (y + ((a * sh - top) / rh - 0.5) * ph) / h
 	end
@@ -292,11 +295,11 @@ end
 local function caption(s, t)
 	local w, h = s.w, s.h
 	local fade = out(t, 0.31, 0.55) * s.alpha
-	local show = out(t, 0.43, 0.62)
-	local detail = ramp(t, 0.56, 0.76) * s.alpha
+	local show = out(t, 0.43, 0.62 - 0.07 * s.hush)
+	local detail = ramp(t, 0.56, 0.76) * s.alpha * (1 - s.hush)
 	local tx = s.margin - w * 0.029 * (1 - show)
 	local width = s.caption
-	local inv = s.profile.effect == "Halt" and t > 0.59 and t < 1.09
+	local inv = s.invert
 	local high, low = if inv then black else white, if inv then black else s.light
 	local d = math.max(3, h * 0.043)
 	frame(s.diamond, tx + h * 0.011, 0.215 * h, d, d)
@@ -344,13 +347,15 @@ function Cutin:draw(view, seconds, low, reduced, scene)
 	self.base.BackgroundTransparency = 1 - self.alpha * (if reduced then 0.96 else 0.88 + 0.12 * opened)
 	self.dye.BackgroundTransparency, self.shade.BackgroundTransparency = 1 - self.alpha, 1 - self.alpha
 	self.top.BackgroundTransparency, self.bottom.BackgroundTransparency = 1 - self.alpha, 1 - self.alpha
-	local invert = self.profile.effect == "Halt" and t > 0.59 and t < 1.09
+	self.hush = if self.take and not reduced then self.take.hush else 0
+	local invert = self.profile.effect == "Halt" and t > 0.59 and t < 1.09 and self.hush < 0.25
+	self.invert = invert
 	self.base.BackgroundColor3 = if invert then self.light else self.ink
-	self.dye.BackgroundColor3 = if invert then black else self.main
+	self.dye.BackgroundColor3 = if invert then black else self.main:Lerp(black, 0.58 * self.hush)
 	placePortrait(self, t)
 	-- The character carries the motion. Keep the eye line and the type clear.
 	Motifs[self.profile.effect](self, t)
-	if not reduced then
+	if not reduced and self.hush < 0.5 then
 		self:plate(
 			"sweep",
 			3,

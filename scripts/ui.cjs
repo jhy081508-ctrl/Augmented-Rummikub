@@ -18,7 +18,7 @@ let content =
   "local texturesDisabled=" + process.argv.includes("--fallback") + "\n" + read("tests/ui/Prelude.luau");
 content += "\nmodules.Portraits=(function()\n" + readClient("Activation/Portraits") + "\nend)()\n";
 content += "\nmodules.Profiles=(function()\n" + readClient("Activation/Profiles") + "\nend)()\n";
-for (const name of ["Sprites", ...(require("fs").existsSync(require("path").join(client,"TableStyle.luau")) ? ["TableStyle"] : []), "Art", "Kit", "Signature", "Vfx", "Layout", "Lounge", "Mobile", "Home"]) {
+for (const name of ["Sprites", ...(require("fs").existsSync(require("path").join(client,"TableStyle.luau")) ? ["TableStyle"] : []), "Art", "Kit", "Signature", "Vfx", "Layout", "Lounge", "Mobile", "RoundReview", "Home"]) {
   content +=
     "\nmodules." + name + "=(function(script)\n" + readClient(name) + "\nend)(child)\n";
 }

@@ -550,7 +550,7 @@ end
 -- command per tick, with a visible pause for a draw or a skill.
 function Bots.tick(room, now, engine, suggest)
 	local m = room.match
-	if m.phase == "over" then
+	if m.phase == "over" or m.phase == "review" then
 		return false
 	end
 	for i, v in ipairs(room.seats) do

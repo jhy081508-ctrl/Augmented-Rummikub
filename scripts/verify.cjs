@@ -71,5 +71,5 @@ for (const key of Array.from(values.keys()).filter((key) => !key.includes("_")))
   pixels += w * h;
 }
 assert.equal(values.size, 0, "orphaned atlas fragments");
-assert.equal(sheets, 18 + packed.filter(name => /^portrait[a-z]+\.txt$/.test(name)).length);
+assert.equal(sheets, 21 + packed.filter(name => /^portrait[a-z]+\.txt$/.test(name)).length);
 console.log("PASS Rojo", total, "scripts", sheets, "atlases", parts, "values", pixels, "pixels");

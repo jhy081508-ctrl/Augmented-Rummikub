@@ -135,6 +135,13 @@ function Controller:consume(batch, previous, state, tiles, recent, finish)
 	return rest
 end
 
+function Controller:holdResult()
+	self.queue:clear()
+	table.clear(self.deferred)
+	if self.current and self.current.job.take then return end
+	self:stop()
+end
+
 function Controller:busy()
 	return self.current ~= nil or #self.queue.pending > 0
 end
@@ -192,7 +199,7 @@ local function frame(self, j, scene)
 	if not host then return end
 	self.show = host
 	j.framed = { top = top, middle = middle }
-	local duration, impact = vfx.timing(j.id, unlock, j.mode)
+	local duration, impact = vfx.timing(j.id, unlock, if j.finish then "finish" else j.mode)
 	j.duration = if self.reduced then vfx.finaleStill else duration
 	j.impact = impact
 	if not self.reduced then scene.p = Pool.new(stage, self.pool.kit, self.pool.art) end
@@ -260,9 +267,12 @@ function Controller:beginCast(j)
 			if (target.amount or 0) > 0 then audible = true break end
 		end
 	end
-	local voiced = audible and not self.sandbox and not j.preview and self.voice:cast(j.profile.recipe)
-	if self.audio then
-		self.stopCue = self.audio.cutin(j.profile.sound,if voiced then .32 else .68,self.speed)
+	if audible and not self.sandbox and not j.preview then
+		local _, take = self.voice:cast(j.profile.recipe)
+		j.take, shot.take = take, take
+	end
+	if self.audio and not j.take then
+		self.stopCue = self.audio.cutin(j.profile.sound, .62, self.speed)
 	end
 end
 
@@ -321,7 +331,7 @@ local function start(self, j)
 				if (target.amount or 0) > 0 then live = not j.preview break end
 			end
 		end
-		self:collab(j.id, j.mode, live, false, simple)
+		self:collab(j.id, if j.finish then "finish" else j.mode, live, false, simple)
 	elseif not simple and not j.acquire then
 		sound(self, j.spec.intro)
 	end
@@ -342,11 +352,13 @@ function Controller:legacy(ev, headline, live)
 	-- Time refunds and a subsequent timeout score are consequences of one cast.
 	local speak = not (ev.source == "C038" and ev.kind ~= "combo")
 		and not (ev.source == "C055" and ev.locked == 0 and ev.cuts == 0)
-	self:collab(ev.source, if ev.kind == "collab_unlock" then "unlock" else "action", speak, false)
+	local mode = if ev.kind == "collab_unlock" then "unlock" elseif ev.kind == "prism_win" then "finish" else "action"
+	self:collab(ev.source, mode, speak, false)
 end
 
 function Controller:step(dt)
 	if not self:busy() then return end
+	local realTime = dt
 	dt *= self.speed
 	self.clock += dt
 	if not self.current then
@@ -355,7 +367,19 @@ function Controller:step(dt)
 	end
 	local scene = self.current
 	local job = scene.job
-	self.elapsed += dt
+	if job.take then
+		local position, strike = job.take:step(realTime, Profiles.duration, Profiles.impact)
+		self.elapsed = position
+		if self.audio and not self.silent and not self.stopCue then
+			if strike then
+				self.stopCue = self.audio.cutin(job.profile.sound, 0.26, 1, nil, true)
+			elseif job.take.closed and not job.take.started and not job.take.cancelled then
+				self.stopCue = self.audio.cutin(job.profile.sound, 0.54, 1)
+			end
+		end
+	else
+		self.elapsed += dt
+	end
 	if scene.cutin and self.elapsed < job.duration then
 		local view = self.view()
 		view.catalog, view.layer, view.pieces = self.catalog, self.pool.layer, view.pieces or self.pieces

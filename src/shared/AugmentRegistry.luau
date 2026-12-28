@@ -28,6 +28,13 @@ AugmentRegistry.timeSkills = {
 }
 AugmentRegistry.draftSeconds = 30
 AugmentRegistry.shopSeconds = 40
+-- The board and any winning take share this interval. A finisher does not
+-- add a second pause. All seats use one deadline regardless of mute status.
+AugmentRegistry.boardReviewSeconds = 4
+AugmentRegistry.finisherSeconds = {
+	C038 = 5.5, C051 = 6.5, C052 = 4, C053 = 6, C055 = 5,
+	C056 = 6, C058 = 5.5, C059 = 5.5, C060 = 5,
+}
 AugmentRegistry.resultSeconds = 10 -- round results when nobody can shop
 AugmentRegistry.overSeconds = 15
 AugmentRegistry.emptyPassLimit = 4

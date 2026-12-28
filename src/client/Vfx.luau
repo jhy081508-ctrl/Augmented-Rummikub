@@ -866,26 +866,14 @@ end
 
 -- Colour and three icons that fly out of the burst.
 local themes = {
-	C045 = { hex("8AD6BD"), { 41, 43, 11 } }, C046 = { hex("DBB679"), { 19, 36, 6 } }, C047 = { hex("D68864"), { 17, 1, 20 } },
-	C048 = { hex("8FDDC9"), { 42, 14, 41 } }, C049 = { hex("DABB73"), { 7, 14, 7 } }, C050 = { hex("9BCDE4"), { 24, 14, 24 } },
-	C051 = { moveTints.C051, { 53, 51, 52 } }, C052 = { moveTints.C052, { 50, 49, 50 } }, C053 = { moveTints.C053, { 57, 61, 57 } },
-	C055 = { hex("FF596C"), { 55, 41, 55 } },
-	C056 = { hex("ED6B87"), { 56, 35, 56 } },
-	C057 = { hex("FF9439"), { 58, 14, 58 } },
-	C058 = { hex("F6784A"), { 59, 24, 59 } },
-	C059 = { hex("FFD342"), { 60, 18, 60 } },
-	C060 = { hex("65DCFF"), { 62, 8, 62 } },
-	C035 = { c.gold, { 14, 32, 4 } }, C039 = { c.accent, { 3, 27, 28 } },
+	C025 = c.blue, C027 = c.gold, C029 = hex("70D9FF"), C034 = hex("89D9EE"),
+	C035 = c.gold, C036 = c.mark, C037 = c.purple, C038 = c.emerald, C039 = c.accent,
+	C040 = c.emerald, C044 = c.purple, C045 = hex("8AD6BD"), C046 = hex("DBB679"),
+	C047 = hex("D68864"), C048 = hex("8FDDC9"), C049 = hex("DABB73"), C050 = hex("9BCDE4"),
+	C051 = moveTints.C051, C052 = moveTints.C052, C053 = moveTints.C053, C055 = hex("FF596C"),
+	C056 = hex("ED6B87"), C057 = hex("FF9439"), C058 = hex("F6784A"), C059 = hex("FFD342"),
+	C060 = hex("65DCFF"),
 }
-themes.C036 = { c.mark, { 1, 17, 20 } }
-themes.C037 = { c.purple, { 33, 34, 7 } }
-themes.C027 = { c.gold, { 7, 38, 14 } }
-themes.C029 = { hex("70D9FF"), { 8, 37, 10 } }
-themes.C025 = { c.blue, { 22, 5, 23 } }
-themes.C034 = { hex("89D9EE"), { 23, 5, 22 } }
-themes.C038 = { c.emerald, { 31, 29, 30 } }
-themes.C044 = { c.purple, { 39, 37, 44 } }
-themes.C040 = { c.emerald, { 48, 40, 12 } }
 
 local function coins(host, W, H, cx, cy, n)
 	for i = 1, n do
@@ -1091,6 +1079,8 @@ function Vfx.timing(id, unlock, mode)
 	if not unlock and id == "C053" and mode == "charge" then return 2.25, 1.22 end
 	local cue = not unlock and timing[id]
 	if cue then return cue[1], cue[2] end
+	-- Reserve a clear look at the melds inside the four-second review.
+	if not unlock and mode == "finish" then return 2.18, 1.02 end
 	return Vfx.finaleLength, 2.54
 end
 
@@ -1196,15 +1186,14 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 		if headline then headline:Destroy() end
 		if cutIn and cutIn.Parent then cutIn:Destroy() end
 	end
-	local theme = themes[recipe.id] or { c.gold, { 36, 10, 15 } }
-	local tint = theme[1]
+	local tint = themes[recipe.id] or c.gold
 	local host = box(layer, 0, 0, W, H, nil)
 	host.Name = "Collab " .. recipe.id
 	host.ZIndex = 33
 	if not sandbox then headline, liveClock = host, nil end
 	local cx, cy = W / 2, math.floor(H * (if W < 800 then 0.4 else 0.45))
 	local unlock, win = ev.kind == "collab_unlock", ev.kind == "prism_win"
-	local duration, impact = Vfx.timing(recipe.id, unlock, ev.mode)
+	local duration, impact = Vfx.timing(recipe.id, unlock, if win then "finish" else ev.mode)
 	local unique = not unlock and not reduced and Art.signatureReady() and Signature[recipe.id]
 	local o = {
 		heading = if unlock then "3 / 3   프리즘 완성" elseif win and ev.match then "매치 우승"
@@ -1300,7 +1289,8 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 			for i = 1, 6 do
 				local a = math.pi * 2 * i / 6 + 0.3
 				local reach = math.min(520, W * 0.55) * (0.76 + i % 3 * 0.12)
-				local token = Art.icon(host, theme[2][i % 3 + 1], cx, cy, 46 + i % 3 * 12)
+				local ingredient = C.byId[recipe.requiredIds[(i - 1) % count + 1]]
+				local token = Art.card(host, ingredient, cx, cy, 46 + i % 3 * 12)
 				if token then
 					token.AnchorPoint = Vector2.new(0.5, 0.5)
 					token.ZIndex = 4

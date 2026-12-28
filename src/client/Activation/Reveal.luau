@@ -346,7 +346,7 @@ local function compose(s, t, steady)
 	s.feather.Offset = vec(if s.tall then -0.13 else -(1 - ease(t, 0.62, 0.82)) * 0.129, 0)
 	photo.ImageRectOffset, photo.ImageRectSize = vec(s.ox + left, s.oy + top), vec(rw, rh)
 	photo.ImageTransparency = 1 - reveal
-	photo.ImageColor3 = s.light:Lerp(white, if steady then 1 else 0.74 + 0.26 * settle)
+	photo.ImageColor3 = s.light:Lerp(white, if steady then 1 else 0.74 + 0.26 * settle):Lerp(night, 0.15 * s.hush)
 	s.cx, s.cy = x + (u * sw - left) * pw / rw, (v * sh - top) * ph / rh
 	s.eyeX, s.eyeY, s.eyeW, s.eyeH = x - left * pw / rw, -top * ph / rh, sw * pw / rw, sh * ph / rh
 end
@@ -354,6 +354,7 @@ end
 -- Lazy, bounded sprite set, tinted and repositioned with absolute time.
 -- Late sheet delivery can join an already playing scene on its next frame.
 local function plate(s, name, cell, z, x, y, w, h, angle, alpha, color)
+	alpha *= 1 - 0.86 * s.hush
 	if alpha < 0.007 or w < 1 or h < 1 then
 		return
 	end
@@ -615,6 +616,7 @@ function Reveal:draw(view, seconds, low, reduced)
 	layout(self, view)
 	local w, h = self.w, self.h
 	self.low, self.reduced = low or reduced, reduced
+	self.hush = if self.take and not reduced then self.take.hush else 0
 	local t = if reduced then Reveal.hold elseif self.compact then seconds + Reveal.duration - self.duration else seconds
 	-- A short pause on the strike rather than a camera shake or white-out.
 	local beat = if t < 1.54 then t elseif t < 1.605 then 1.54 else t - 0.065 * (1 - ramp(t, 1.605, 1.92))

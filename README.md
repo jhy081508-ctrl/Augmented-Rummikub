@@ -1,8 +1,8 @@
-# RUMMY CHAOS 4.7 · 달빛 옥상
+# RUMMY CHAOS 4.8 · 달빛 옥상
 
 2~4명이 12장씩 들고 시작하는 Roblox 숫자 타일 게임입니다. 테이블에 직접 조합을 만들고, 판 사이에 모은 증강으로 다음 판의 전략을 바꿔 보세요.
 
-[**Roblox Studio용 게임 파일**](https://github.com/jhy081508-ctrl/Augmented-Rummikub/raw/refs/heads/main/play/RummyChaos.rbxl) · [증강 179종과 콜라보 26종](CATALOG.md) · [4.7 원화와 완성 연출](docs/reveals-47.md) · [4.6 화면 비교](docs/ui-regression-report.md) · [4.5 캐릭터 컷인](docs/cutins-45.md) · [빌드 안내](docs/RELEASE.md)
+[**Roblox Studio용 게임 파일**](https://github.com/jhy081508-ctrl/Augmented-Rummikub/raw/refs/heads/main/play/RummyChaos.rbxl) · [증강 179종과 콜라보 26종](CATALOG.md) · [4.8 판 종료와 문양](docs/RELEASE.md#48-판-종료와-문양) · [4.7 원화와 완성 연출](docs/reveals-47.md) · [4.6 화면 비교](docs/ui-regression-report.md) · [4.5 캐릭터 컷인](docs/cutins-45.md) · [빌드 안내](docs/RELEASE.md)
 
 ![달빛 옥상 매칭 방 목록](docs/lobby.png)
 
@@ -21,6 +21,12 @@
 
 [![친구와 봇이 함께 입장하는 대기실](docs/room-bots.png)](docs/room-bots.png)
 
+## 판이 끝나면
+
+[![승리 이유와 마지막 제출에 밑줄이 표시된 보드](docs/round-48.png)](docs/round-48.png)
+
+마지막 보드가 **4초** 동안 남습니다. 승자와 승리 조건, 얻은 승점을 확인하세요. 금색 밑줄은 마지막에 손에서 내려놓은 패입니다. 대사가 긴 결정타는 연출을 포함해 최대 6.5초입니다. 이후 증강 선택 30초 또는 상점 40초가 새로 시작합니다. 다음 판이 시작되기 전까지 **지난 판**을 누르면 다시 볼 수 있습니다.
+
 ## 골드로 콜라보 완성하기
 
 **골드는 판 사이 상점에서만 씁니다.** 정규 경기에서는 첫 판 뒤 5G, 두 번째 판 뒤 7G, 이후 각 판 뒤 5G를 받습니다. 2점 경기에서는 첫 정산이 7G입니다. 경기가 끝나면 다음 상점과 지급도 없습니다. 골드와 증강은 새 경기로 넘어가지 않습니다.
@@ -31,9 +37,13 @@
 
 [![조합별로 빠진 재료와 가격을 보고 주문하기](docs/orders.png)](docs/orders.png)
 
+[![등급별 금속 문양을 넣은 증강 선택](docs/augments-48.png)](docs/augments-48.png)
+
+[문양 205종의 원작자와 이용 조건](assets/engravings/README.md) · [이름과 능력으로 찾는 도감](CATALOG.md)
+
 ## 스킬 표시와 직접 녹음한 음성
 
-세 번째 재료를 얻으면 완성 연출이 나옵니다. 이후 해당 계열의 기술이 발동하면 1.55초 컷인에 실제 발동자와 기술명, 공개된 결과를 표시합니다. [10개 계열의 콜라보와 단독 증강 27개](docs/cutins-45.md#실전-연결표)에 연결했습니다. 공개본의 스킬 컷인은 공통 실루엣을 사용합니다.
+세 번째 재료를 얻으면 완성 연출이 나옵니다. 기술이 발동하면 컷인에 실제 발동자와 기술명, 공개된 결과를 표시합니다. 대표 대사가 있으면 배경음이 먼저 잦아들고, 강조 음절에 타격이 들어가며, 대사가 끝나면 장면을 닫습니다. 음성 없는 기술 컷인은 기본 1.55초입니다. [10개 계열의 콜라보와 단독 증강 27개](docs/cutins-45.md#실전-연결표)에 연결했습니다. 공개본의 스킬 컷인은 공통 실루엣을 사용합니다.
 
 [![시간 정지와 폭탄 배송이 한꺼번에 발동한 예시](docs/time-skills.png)](docs/time-skills.png)
 
