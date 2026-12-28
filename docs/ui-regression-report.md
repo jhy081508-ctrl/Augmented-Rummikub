@@ -45,7 +45,7 @@
 | Grip n / Attach n | 묶음 왼쪽 손잡이 / 오른쪽 + | 편집 가능할 때 묶음 전체 이동 / 고른 패 붙이기 | 누름과 드래그 |
 | FreeTable / Place on felt | 테이블 안쪽 빈 곳 | 선택 패를 독립 묶음으로 놓기. 관전자는 편집 불가 | 누름·놓기 |
 | 나누기 / 끼워 넣기 / 취소 | 테이블 왼쪽 위 | 초안이 있을 때 분할·삽입 대상 지정 또는 해제 | 누름 후 대상 타일 선택 |
-| 추천 조합 | 테이블 상단 | 추천 허용 방에서 자기 차례에만 기존 초안 요청 | 누름, H |
+| 추천 조합 | 테이블 상단 | 추천 허용 방에서 자기 차례에 초안과 선택·배치가 비어 있을 때 | 누름 → suggest |
 | 확대 / 원래대로 | 폰 세로 테이블 오른쪽 위 | 기존 확대 상태 전환 | 누름 |
 | 색상순 / 숫자순 | 손패 오른쪽 위 | 명시적 정렬과 새 패 표시 해제 | 누름 |
 | ◀ / ▶ / FixedRack | 손패 넘침 시 폰 페이지 / PC 기존 스크롤 | 끝에서는 해당 방향 비활성 | 누름 / 스크롤 |
@@ -79,3 +79,48 @@
 ### 배치 상태가 움직이는 순서
 
 `reconcileDraft`와 `rebindDraft`가 서버의 기존 조합, 새 손패와 초안을 맞춘다. 선택은 `toggle`, 이동은 `moveIds`, 분리는 `splitOrPeel`을 거친다. `Mobile.bind`와 PC의 제스처가 드래그 그림과 `hitTestDrop`을 공유하고, 놓을 때 `finishDrag`가 실제 이동을 맡는다. `remember`와 `undo`가 기록을 관리한다. `Layout.surface`가 배치 영역을 계산하고 `Layout.check`가 합법성·개인 패 사용을 구분한다. `submit`은 기존 보드만 서버에 보낸다. 조합 검증, 확률, 데이터 저장이나 리모트 계약은 UI에서 처리하지 않는다.
+
+## 4.5와 4.6 화면 비교
+
+[![같은 상태의 방 목록, 보드, 무료 선택, 상점](ui-46.png)](ui-46.png)
+
+같은 상태를 두 버전의 클라이언트로 그린 예시다. 왼쪽이 4.5, 오른쪽이 4.6이다. 비교 사진은 공개 리소스로 구성했다. Roblox Studio나 실제 휴대폰의 캡처가 아니므로 기기별 글자 폭, 밝기, 터치 반응이나 프레임 속도를 판단하는 근거로 쓰지 않는다.
+
+[가로 화면](landscape.png) · [세로 화면](mobile.png) · [대기실](room-bots.png) · [보드](table.png) · [상점](shop.png) · [콜라보 주문](orders.png)
+
+| 화면 | 4.6에서 달라진 부분 | 그대로 사용하는 값과 경로 |
+|---|---|---|
+| 홈과 방 | 고양이·달·숫자 타일을 배경에 유지했다. 월넛 테두리, 황동 인원 표시와 밝은 시작 키를 적용했다. | 방 정렬, 생성·입장·관전, 봇, 추천 설정과 상단 메뉴의 입력 영역 |
+| 공용 테이블 | 펠트와 얇은 난간을 분리했다. 손잡이에 완성은 체크, 미완성은 점 세 개, 오류는 느낌표를 그린다. | `Layout.surface`, `Layout.check`, 판의 좌표와 각 그룹의 드래그 손잡이 |
+| 타일과 손패 | 테두리, 빛을 받는 면과 작은 음각을 그렸다. 기존 선택 배지와 새 패 꼬리표, 봉인 자물쇠가 그 위에 온다. | 타일 ID와 색·모양, 조커, 착용 스킨, 새 패를 끝에 두는 `Layout.order`와 수동 정렬 |
+| 놓기와 되돌리기 | 기존 안내 문구에 놓을 수 없는 경우만 ×를 붙인다. | PC·터치의 놓기 판정, 빈 곳에 떼기, 이어 붙이기, 끼우기, 복귀, 초안 취소·복원 |
+| 무료 선택과 상점 | 등급마다 바탕·보석·모서리를 구분한다. 반사광은 상위 두 등급 테두리에만 흐른다. 선택 키를 누르면 같은 카드의 프레임이 밝아진다. | `Layout.cardMetrics`의 너비·높이, 선택 수, 잠금, 비용, 교체, 연계 정보와 서버 요청 |
+| 보유 목록·도감 | 작은 그림과 큰 그림이 같은 캐릭터를 가리킨다. 이미지가 늦게 도착하면 열린 항목에서 문양만 바꾼다. | 재료·카운터·설명·스크롤, 사용 가능 조건과 공통 컷인 15개 그룹 |
+
+`K.cardIcon`은 [Profiles](../src/client/Activation/Profiles.luau)의 `byId`에서 그룹을 찾고 [Portraits](../src/client/Activation/Portraits.luau)의 `aim`을 기준으로 그림을 정사각형 안에 표시한다. 새 그림을 등록할 때 좌표가 없으면 가로 50%, 세로 43%를 사용한다. 그림이 없는 그룹은 원래 카드 심벌이 보인다. 공개본의 그림 ID는 0으로 유지했다. 개인용 그림은 `assets/collab/source/<그룹>.png`에서 읽고 기존 [개인 빌드 방법](cutins-45.md)을 따른다. 그림 보기와 기술 발동은 별도 경로여서 카드 목록을 열어도 컷인·녹음이 시작되지 않는다.
+
+## 구현 범위와 검수 상태
+
+- **4.5 기준 자료**에는 11개 크기에서 입력 항목 13,697건을 기록했다. 동일한 버튼이 여러 화면에 반복된다. 홈 적용 시점의 기록에서 항목이 일치했다. 이 수치는 최종판 전체의 합격 건수가 아니다.
+- **4.6 결과물**은 공개용과 개인용 Rojo 장소 파일, 위의 코드 기반 예시와 재질 원본이다. 서버 모듈, 공유 규칙, 배치 엔진과 컷인 데이터는 이번 변경 대상에서 제외했다.
+- **실기 검수는 사용자 담당이다.** 최종판 전체 회귀 검사, 실제 터치·마우스 드래그와 회전, 확대와 스크롤, 서버 동기화, 긴 문구의 실제 글꼴 조판, 컷인 후 입력 복귀, 음성 재생, 프레임 시간과 메모리 비교는 판정하지 않았다.
+
+### 비교 자료 다시 만들기
+
+저장소 루트에서 기존 [개발 도구 설정](RELEASE.md)을 사용한다. 입력 목록은 `node scripts/ui.cjs --controls`로 `tools/controls.tsv`에 저장한다. 환경 변수 `UI_CLIENT`는 비교할 버전의 `src/client`, `UI_TRACE`는 기록을 쓸 경로다. `KEY` 행에는 기기, 장면, 순번, 이름, 종류, 좌표와 크기, 계층 및 입력 상태가 들어간다. `TREE`는 장면별 집계다. 원본 4.5와 작업 중인 파일을 같은 폴더에 풀지 않는다.
+
+`node scripts/ui.cjs --dump --device=pc,iphone-portrait,iphone-landscape`와 `node scripts/preview.cjs`로 소스에서 이미지를 그린다. `node scripts/docs.cjs --ui`로 현재 문서의 사진을 갱신한다. `--before=이전폴더`를 추가하면 이전 폴더의 `lobby_pc.png`, `busy_pc.png`, `draft_pc.png`, `shop_pc.png`를 왼쪽에 나란히 배치해 `ui-46.png`도 만든다.
+
+## 변경 파일과 적용 방법
+
+| 영역 | 파일 |
+|---|---|
+| 공용 디자인과 표시 | `src/client/TableStyle.luau`, `Kit.luau`, `Art.luau`, `Sprites.luau`, `default.project.json` |
+| 실제 화면 | `src/client/Home.luau`, `Game.client.luau`, `Mobile.luau`, `Lounge.luau` |
+| 그래픽과 패키지 | `scripts/art/salon.cjs`, `scripts/art/build.cjs`, `scripts/atlas.cjs`, `assets/original/salon.png`, `assets/packed/salon*.txt`, `play/RummyChaos.rbxl` |
+| 그림 생성과 입력 목록 | `scripts/docs.cjs`, `scripts/preview.cjs`, `scripts/ui.cjs`, `scripts/verify.cjs`, `tests/ui/Controls.luau`, `tests/ui/Prelude.luau` |
+| 문서 | `README.md`, `docs/RELEASE.md`, `docs/ui-reference-audit.md`, 이 문서와 `docs`의 UI 예시 PNG |
+
+**적용**은 [공개 파일](../play/RummyChaos.rbxl)을 Studio에서 열거나 저장소 루트에서 `rojo build -o play/RummyChaos.rbxl`로 패키지를 만드는 방식이다. 재질을 수정하면 먼저 `node scripts/art/salon.cjs`와 `node scripts/atlas.cjs salon`을 순서대로 실행한다. 그림 좌표표와 압축 조각은 한 세트로 갱신한다.
+
+**이전 버전으로 복구**할 때는 [4.5 공개 파일](https://github.com/jhy081508-ctrl/Augmented-Rummikub/raw/ce102608804c6e81b85ca1ad6f25cd732c67ff89/play/RummyChaos.rbxl)을 별도 이름으로 열면 된다. 소스도 따로 보관하려면 `git worktree add --detach ../RummyChaos-45 ce102608804c6e81b85ca1ad6f25cd732c67ff89`를 사용한다. 기존 작업 폴더와 개인용 파일은 그대로 남는다.
