@@ -250,12 +250,24 @@ function Audio.init()
 	end)
 end
 
-local voiceActive = false
+-- Dialogue, the foreground cue and the score card can have different lifetimes.
+-- Take the strongest reduction. A short click must never lift a quieter scene.
+local voiceActive, inReview = false, false
+local accents, stages = 0, 0
+local liveEffects = setmetatable({}, { __mode = "k" })
+local function roomLevel()
+	if voiceActive then return 0.035 end
+	if stages > 0 then return 0.14 end
+	if inReview then return 0.26 end
+	if accents > 0 then return 0.42 end
+	return 1
+end
+
 local function updateBgmVolumes(fadeDur)
 	fadeDur = fadeDur or 0.65
 	for key, snd in pairs(bgmSounds) do
 		local cfg = Audio.CONFIG.bgm[key]
-		local want = if bgmEnabled and currentTrack == key then cfg.vol * Audio.CONFIG.bgmVolumeScale * (if voiceActive then 0.24 else 1) else 0
+		local want = if bgmEnabled and currentTrack == key then cfg.vol * Audio.CONFIG.bgmVolumeScale * roomLevel() else 0
 		if want > 0 then
 			pcall(function()
 				if not snd.IsPlaying then
@@ -282,6 +294,14 @@ function Audio.setPhase(phase, isMatchPoint)
 	if not initialized then
 		Audio.init()
 	end
+	local previous = inReview
+	inReview = phase == "review"
+	if inReview and currentTrack then
+		-- Keep the last chord under the board. The next room's track starts
+		-- only when the new room actually appears.
+		if not previous then updateBgmVolumes(0.19) end
+		return
+	end
 	local track
 	if phase == "lobby" then
 		track = "lobby"
@@ -293,6 +313,7 @@ function Audio.setPhase(phase, isMatchPoint)
 		track = if isMatchPoint then "intense" else "battle"
 	end
 	if track == currentTrack then
+		if previous ~= inReview then updateBgmVolumes(0.78) end
 		return
 	end
 	currentTrack = track
@@ -302,13 +323,44 @@ end
 function Audio.setVoiceActive(active)
 	if voiceActive == active then return end
 	voiceActive = active
-	updateBgmVolumes(if active then 0.10 else 0.42)
+	if active then
+		-- Also soften sounds that started before the actor entered.
+		for sound in pairs(liveEffects) do
+			if sound.Parent then safeFade(sound, sound.Volume * 0.16, 0.09) end
+		end
+	end
+	updateBgmVolumes(if active then 0.16 else 1.06)
+end
+
+local function lower(stage)
+	local before = roomLevel()
+	if stage then stages += 1 else accents += 1 end
+	if roomLevel() ~= before then updateBgmVolumes(if stage then 0.13 else 0.08) end
+	local released = false
+	return function()
+		if released then return end
+		released = true
+		local active = roomLevel()
+		if stage then stages -= 1 else accents -= 1 end
+		if roomLevel() ~= active then updateBgmVolumes(if stage then 0.91 else 0.49) end
+	end
 end
 
 local skillSounds = {attack=true,block=true,reflect=true,joker=true,convert=true,extra=true,combo=true,transcendent=true,reroll=true}
 local sfxGeneration, showGeneration = 0, 0
+local activeMix = {}
+local function hold(stage)
+	local release = lower(stage)
+	activeMix[release] = true
+	return function()
+		activeMix[release] = nil
+		release()
+	end
+end
 function Audio.cancelCues()
 	sfxGeneration += 1
+	for release in pairs(activeMix) do release() end
+	table.clear(activeMix)
 end
 
 -- The stage and sound share a strike time. Ungraded clicks and compact
@@ -338,7 +390,9 @@ function Audio.play(name, tierOrPitch, mixGain, immediate, impact, scope)
 			local snd = Instance.new("Sound")
 			snd.SoundId = spec.id
 			local gain = mixGain or 1
-			if voiceActive and (skillSounds[name] or collabSounds[name]) then gain = math.min(gain, 0.32) end
+			if voiceActive then
+				gain = if scope and scope.accent then math.min(gain, 0.29) else gain * 0.16
+			end
 			snd.Volume = spec.vol * Audio.CONFIG.sfxVolumeScale * gain
 			local speed = spec.speed or 1.0
 			if spec.tierScale and type(tierOrPitch) == "number" then
@@ -352,9 +406,13 @@ function Audio.play(name, tierOrPitch, mixGain, immediate, impact, scope)
 			end
 			snd.PlaybackSpeed = math.max(0.25, speed)
 			snd.Parent = sfxFolder
+			liveEffects[snd] = true
 			if scope then table.insert(scope.sounds,snd) end
 			snd:Play()
 			local maxDur = spec.maxDur or 1.5
+			if not scope and (skillSounds[name] or collabSounds[name] or name == "victory" or name == "draftPick") then
+				task.delay(maxDur, hold(collabSounds[name] ~= nil or name == "victory"))
+			end
 			task.delay(math.max(0.08, maxDur - 0.08), function()
 				if snd.Parent then
 					safeFade(snd, 0, 0.08)
@@ -373,6 +431,12 @@ function Audio.play(name, tierOrPitch, mixGain, immediate, impact, scope)
 			pcall(playLayer)
 		end
 	end
+	if scope and scope.accent then
+		-- The supplied takes already contain effects. Just one low accent at
+		-- the stressed syllable, with no lift, bell or extra stack of drums.
+		schedule(layers[if name == "chronos" or name == "instinct" then #layers else 1], 0)
+		return
+	end
 	for _, spec in ipairs(layers) do schedule(spec, spec.delay) end
 	if collabSounds[name] and impact and not immediate then
 		schedule(prismLift, impact - 0.63)
@@ -383,12 +447,15 @@ end
 
 -- A preview owns only its own sounds. Closing it cannot stop a live cue.
 -- A stopped scope also cancels layers for which the delay has not elapsed.
-function Audio.cutin(name, gain, rate, impact)
-	local scope = { active = true, sounds = {}, rate = rate or 1 }
-	if name == "rebound" then Audio.play("pulseDrum",nil,gain,false,nil,scope) end
+function Audio.cutin(name, gain, rate, impact, accent)
+	if not sfxEnabled then return function() end end
+	local release = hold(true)
+	local scope = { active = true, sounds = {}, rate = rate or 1, accent = accent }
+	if name == "rebound" and not accent then Audio.play("pulseDrum",nil,gain,false,nil,scope) end
 	Audio.play(name,nil,gain,false,impact,scope)
 	return function()
 		scope.active = false
+		release()
 		for _, s in ipairs(scope.sounds) do
 			if s.Parent then s:Destroy() end
 		end

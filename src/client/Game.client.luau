@@ -178,6 +178,7 @@ local activation = require(script:WaitForChild("Activation"):WaitForChild("Contr
 		}
 	end
 )
+activation.review = require(script:WaitForChild("RoundReview"))
 activation.low = touch
 activation.occupied = Vfx.occupied
 activation.folio = require(script:WaitForChild("Activation"):WaitForChild("Folio")).new(root, K, Art, C, Audio)
@@ -1037,6 +1038,7 @@ local function processEvents(newEvents, previous)
 	end
 	local session = s.session
 	local live = previous ~= nil and previous.session == session
+	if s.phase == "review" and not live then return end
 	if live then
 		local finished = {}
 		for _, ev in ipairs(batch) do
@@ -1060,6 +1062,15 @@ local function processEvents(newEvents, previous)
 				Vfx.pair(vfxLayer, W, C.comboById[ev.recipe])
 			end
 		end
+	end
+	-- The final board replaces the old floating result banner. Do not replay
+	-- the last tile and the income queue over the winning condition.
+	if s.phase == "review" then
+		if previous.phase ~= "review" then
+			activation:holdResult()
+			if not s.prismResult then Audio.play("victory", nil, 0.46) end
+		end
+		return
 	end
 	batch = activation:consume(batch, previous, s, tiles, recentTriggered)
 	local round = s.round
@@ -1086,7 +1097,7 @@ local function processEvents(newEvents, previous)
 				else math.min(1.4, stack * 0.16)
 			if stack < 6 or ev.kind == "round_win" or ev.kind == "match_win" then
 				task.delay(delay, function()
-					if s and s.session == session and s.round == round then
+					if s and s.session == session and s.round == round and s.phase ~= "review" then
 						dispatchEvent(ev, false, live)
 					end
 				end)
@@ -1115,6 +1126,7 @@ local function selectSeat(i) send("target", { target = i }) end
 local function phaseTitle()
 	if s.phase == "draft1" or s.phase == "draft2" or s.phase == "round_draft" then return "증강 고르기" end
 	if s.phase == "shop" then return "상점 시간" end
+	if s.phase == "review" then return "판 결과" end
 	if s.phase == "over" then return "경기 종료" end
 	if s.pendingDrawPick then return "패 고르기" end
 	if myTurn() then return if shortTurn() then "시간 단축" else "내 차례" end
@@ -1132,16 +1144,17 @@ local function menuKeys()
 	local leave = s.seat == 0 and not home and key(30, "나가기", function() send("roomLeave") end, "red")
 	local emote = key(function(p, x, y, d) return K.sticker(p, 9, x, y, d) end, "표현", function() show("emotes") end)
 	local codex = key(39, "도감", function() openRecipes() end)
+	local review = s.review and s.phase ~= "review" and key(12, "지난 판", function() show("review") end)
 	if touch or port then
 		return {
-			leave or (if home or s.phase == "turn" then emote else codex),
+			review or leave or (if home or s.phase == "turn" then emote else codex),
 			key(K.bars, "메뉴", function() show("mobileMenu") end),
 		}
 	end
 	local admin = if home then s.profile and s.profile.admin else s.lab
 	return {
 		leave or emote,
-		key(45, "꾸미기", function() lounge.open(s) end),
+		review or key(45, "꾸미기", function() lounge.open(s) end),
 		key(26, "설정", function() show("settings") end),
 		codex,
 		if s.soloBots then key(30, "봇전 종료", function() show("exitBots") end, "red") elseif admin then key(35, "관리자", function() show("lab") end) else key(68, "규칙", function() show("help") end),
@@ -2045,7 +2058,7 @@ local function market()
 		ty += if compact then 74 elseif port then 118 else 100
 		K.outline(K.fit(text(page, P, ty, W - 2 * P, if compact then 40 else 58, (if s.seat == s.winner then "" else "우승자  ") .. (p and p.name or "") .. "  ·  " .. (p and p.vp or 0) .. "승", if compact then 30 else 42, c.white, "center", "display"), 18), c.deep, 3)
 		if not compact then
-			K.fit(text(page, P, ty + 60, W - 2 * P, 50, if s.prismResult and s.prismResult.match then s.prismResult.text elseif p and #p.names > 0 then table.concat(p.names, " · ") else "", 17, c.sub, "center", nil, true), 11)
+			K.fit(text(page, P, ty + 60, W - 2 * P, 50, if s.review then activation.review.matchReason(s, C) elseif s.prismResult and s.prismResult.match then s.prismResult.text elseif p and #p.names > 0 then table.concat(p.names, " · ") else "", 17, c.sub, "center", nil, true), 11)
 		end
 		return
 	end
@@ -2241,6 +2254,7 @@ end
 
 local tips = {
 	{ "판과 승점", "2~4명이 12장씩 받습니다. 첫 제출 점수 제한은 없어요. 손패를 비우면 기본 1점, 먼저 3점(테스트 2점)이면 우승입니다." },
+	{ "판 종료", "마지막 보드에 승리 이유와 획득 승점이 잠시 표시됩니다. 밑줄은 마지막에 제출한 패예요. 증강 선택과 상점에서 ‘지난 판’을 누르면 다시 볼 수 있어요." },
 	{ "직접 배치", "같은 색 연속 숫자 3장 이상, 또는 같은 숫자 다른 색 3~4장을 고르고 묶으세요. 표의 모든 묶음이 유효하고 내 패를 1장 이상 썼으면 제출할 수 있어요." },
 	{ "증강과 골드", "무료 증강은 총 " .. C.freePicks .. "개입니다. 정규전 상점 기본 수입은 5G, 두 번째는 7G예요. 골드는 판 사이 상점에서만 쓰며 남은 돈은 이월됩니다. 증강은 최대 " .. C.limit .. "개까지 보유합니다." },
 	{ "프리즘 콜라보", "같은 계열 영구 증강을 2개 모으면 연계 보너스, 3개를 모으면 프리즘이 열립니다. 도감에 적힌 조건을 만족하면 남은 패와 관계없이 이길 수 있어요." },
@@ -2255,6 +2269,7 @@ local tips = {
 	{ "미리 구상/증강", "내 턴이 아니어도 손패를 미리 묶어 구상하고, 수동 증강·변환권을 미리 사용할 수 있습니다. (확정 제출·패 먹기만 내 턴)" },
 	{ "조커/특수", "일반 조합당 조커 최대 1개·실제 타일 2개 이상. 색맹·평행세계·무한 순환·2장 콤보 등 강력한 규칙 파괴는 초월(X) 등급입니다." },
 	{ "단축키", "E 감정 표현 · G 묶기 · X 떼기/쪼개기 · R 손패 복귀 · Z 되돌리기 · A 능력/변환 · P 패 먹기 · Enter 제출 · Esc 닫기" },
+	{ "증강 문양", "Game-icons.net  ·  CC BY 3.0  ·  원본 도안에 금속 음영과 음각을 더했습니다.\nIcons made by Lorc, Delapouite, Skoll, Faithtoken, Willdabeast, DarkZaitzev, Andy Meneely, Caro Asercion, Aussiesim and Sbed." },
 }
 
 if touch then
@@ -2692,6 +2707,7 @@ show = function(which)
 	shownModal = which
 	local title = ({
 		mobileMenu = "메뉴",
+		review = "지난 판  ·  최종 보드",
 		exitBots = "봇전 종료",
 		orders = "콜라보 재료 주문",
 		closet = "꾸미기",
@@ -2728,6 +2744,8 @@ show = function(which)
 		local bw = (w - 56) / 2
 		btn(v, 22, h - 78, bw, 56, "계속하기", "secondary", function() show(nil) end, 20)
 		btn(v, w - bw - 22, h - 78, bw, 56, "종료하기", "red", function() show(nil) send("roomLeave") end, 20)
+	elseif which == "review" and s.review then
+		activation.review.draw(v, 12, 72, w-24, h-84, s, C, tiles, Wardrobe.style(K.wear.felt))
 	elseif which=="mobileMenu" then
 		Mobile.menu(v,w,h,s,show,lounge.open,openRecipes,function() show(nil) send("roomLeave") end)
 	elseif which == "closet" then
@@ -2788,18 +2806,20 @@ clock = function()
 	if not timer or not s or not s.deadline then return end
 	local nowT = workspace:GetServerTimeNow()
 	local remaining = math.max(0, s.deadline - nowT)
-	local duration = if s.phase == "shop" then C.shopSeconds
+	local duration = if s.phase == "review" then s.review.seconds
+		elseif s.phase == "over" then C.overSeconds
+		elseif s.phase == "shop" then C.shopSeconds
 		elseif s.phase == "draft1" or s.phase == "draft2" or s.phase == "round_draft" then C.draftSeconds
 		else s.turnDuration or C.turnSeconds
 	-- A freshly synced client clock can trail the server by a fraction.
 	remaining = math.min(duration, remaining)
 	local secInt = math.ceil(remaining)
-	local caption = if duration < 1 then string.format("%.1f초", math.max(0, math.ceil(remaining * 10 - 1e-6)) / 10) else secInt .. "초"
-	local tint = if remaining <= 5 then c.danger elseif remaining <= 10 then c.gold else c.accent
+	local caption = if duration < 1 or (s.phase == "review" and remaining > math.floor(duration)) then string.format("%.1f초", math.max(0, math.ceil(remaining * 10 - 1e-6)) / 10) else secInt .. "초"
+	local tint = if s.phase == "review" then c.gold elseif remaining <= 5 then c.danger elseif remaining <= 10 then c.gold else c.accent
 	timer.Text = caption
 	timer.TextColor3 = tint
 	-- The last five seconds tick visibly, even with the sound off.
-	timer.TextSize = timerBase * (if duration < 1 then 0.90 elseif remaining <= 5 and remaining > 0 and not reduceMotion then 1.22 - 0.22 * (remaining % 1) else 1)
+	timer.TextSize = timerBase * (if duration < 1 then 0.90 elseif s.phase ~= "review" and remaining <= 5 and remaining > 0 and not reduceMotion then 1.22 - 0.22 * (remaining % 1) else 1)
 	if roundTimer and s.roundDeadline then
 		roundTimer.Text = "판 " .. s.round .. "  ·  " .. formatMMSS(s.roundDeadline - nowT)
 	end
@@ -2843,6 +2863,9 @@ render = function()
 	header()
 	if s.phase == "lobby" then
 		home.draw(page, s, layout, { animate = animate, positions = positions, rects = scoreRects })
+	elseif s.phase == "review" then
+		tableRect = activation.review.draw(page, P, layout.top+2, W-2*P, H-layout.top-P-2,
+			s, C, tiles, Wardrobe.style(K.wear.felt), activation.pieces)
 	elseif s.phase == "turn" then
 		local afterScores = scores()
 		activation:badges(page, s.players, scoreRects)
@@ -2894,6 +2917,11 @@ remote.OnClientEvent:Connect(function(update)
 		shownRecipes={}
 		scoreRects={}
 		chipRefs={}
+	elseif prevPhase == "review" and update.phase ~= "review" then
+		-- A late audio load must never cover the first card or take time out
+		-- of selection. All other seats have already entered this phase.
+		activation:reset()
+		vfxLayer:ClearAllChildren()
 	elseif s.round ~= update.round then
 		activation:nextRound()
 	end
@@ -2944,7 +2972,7 @@ remote.OnClientEvent:Connect(function(update)
 
 	if newStage then
 		boardFocus=false
-		if modal ~= "help" and modal ~= "combos" then modal = nil end
+		if s.phase == "review" or (modal ~= "help" and modal ~= "combos") then modal = nil end
 		positions = {}
 		animate = true
 		clearDraft()

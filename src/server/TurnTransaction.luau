@@ -22,7 +22,7 @@ local function beginTurn(m:MatchState.RoundState, seat, now)
 end
 
 local function startRound(m:MatchState.RoundState, now)
-	m.prismClaim, m.prismResult = nil, nil
+	m.prismClaim, m.prismResult, m.review, m.lastPlay = nil, nil, nil, nil
 	EffectQueue.onRoundStart(m)
 	m.phase = "turn"
 	m.roundDeadline = now + m.C.roundSeconds
@@ -43,7 +43,22 @@ local function awardRoundWin(m:MatchState.RoundState, winnerSeat)
 	return points
 end
 
+-- Freeze an already-scored board for the room. The next clock starts on
+-- the actual transition, so no time is borrowed from the shop or the draft.
+local function exitReview(m, now)
+	if m.winner then
+		m.phase = "over"
+		m.deadline = now + m.C.overSeconds
+		m.revision += 1
+	elseif m.round + 2 <= m.C.freePicks then
+		ShopService.startRoundDraft(m, now)
+	else
+		ShopService.startShop(m, now)
+	end
+end
+
 local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, now)
+	if m.phase == "review" or m.phase == "over" then return end
 	-- Safely return any unresolved tile discovery options to the pile without altering hands.
 	for _, pl in ipairs(m.players) do
 		if pl.pendingDrawPick then
@@ -88,14 +103,15 @@ local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, no
 	m.prismClaim = nil
 	MatchState.logHistory(m, string.format("판 %d 종료 (%s) · %d번 +%d승점", m.round, reason, winSeat, points))
 
-	local matchWinner = nil
+	local matchWinner, matchRule
+	local special = finish ~= nil
 	if MatchState.hasCollab(m.players[winSeat], "C040") then
-		matchWinner = winSeat
+		matchWinner, matchRule = winSeat, "rule"
 		MatchState.emitAugment(m, "combo", "C040", { seat = winSeat, text = "매치 즉시 승리!" })
 	elseif m.players[winSeat].vp >= m.targetVP then
-		matchWinner = winSeat
+		matchWinner, matchRule = winSeat, "target"
 	elseif m.round >= m.C.maxRounds then
-		matchWinner = MatchState.overallLeader(m)
+		matchWinner, matchRule = MatchState.overallLeader(m), "cap"
 	end
 
 	-- The round winner and the match winner may differ at the round cap.
@@ -113,22 +129,27 @@ local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, no
 	end
 
 	if matchWinner then
-		-- §1: NO shop after final winning round!
-		m.phase = "over"
 		m.winner = matchWinner
-		m.deadline = now + m.C.overSeconds
-		m.revision += 1
 		MatchState.addEvent(m, "match_win", { seat = matchWinner, text = "최종 우승!" })
 		MatchState.logHistory(m, string.format("매치 종료! 최종 우승: %d번", matchWinner))
-		return
+	else
+		MatchState.addEvent(m, "round_win", { seat = winSeat, text = "판 " .. m.round .. " 승리! +" .. points .. "승점" })
+		EffectQueue.onNonFinalRoundEnd(m, ranked)
 	end
 
-	MatchState.addEvent(m, "round_win", { seat = winSeat, text = "판 " .. m.round .. " 승리! +" .. points .. "승점" })
-	EffectQueue.onNonFinalRoundEnd(m, ranked)
-	if m.round + 2 <= m.C.freePicks then
-		ShopService.startRoundDraft(m, now)
+	if m.showReview then
+		local span = (finish and m.C.finisherSeconds[finish.id]) or m.C.boardReviewSeconds
+		local kind = if special then "combo"
+			elseif forcedWinnerSeat then "hand"
+			elseif #m.pile == 0 and m.emptyPasses >= m.C.emptyPassLimit then "passes" else "clock"
+		m.review = {
+			kind = kind, seat = winSeat, matchRule = matchRule, seconds = span,
+			nextPhase = if matchWinner then "over" elseif m.round + 2 <= m.C.freePicks then "round_draft" else "shop",
+		}
+		m.phase, m.deadline = "review", now + span
+		m.revision += 1
 	else
-		ShopService.startShop(m, now)
+		exitReview(m, now)
 	end
 end
 
@@ -291,6 +312,7 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 	if action.matchId ~= nil and action.matchId ~= m.matchId then
 		return "매치 ID가 일치하지 않아요."
 	end
+	if m.phase == "review" then return "마지막 보드를 확인하는 중이에요." end
 	if not checkNonce(p, action) then
 		return "중복 요청이에요."
 	end
@@ -496,10 +518,14 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 		-- Atomic commit!
 		m.board = res.board
 		local placedSet = {}
+		m.lastPlay = { seat = seat, ids = {} }
 		for _, g in ipairs(res.board) do
 			for _, id in ipairs(g.ids) do
 				placedSet[id] = true
-				if handSet[id] then m.tiles[id].placedBy = seat end
+				if handSet[id] then
+					m.tiles[id].placedBy = seat
+					table.insert(m.lastPlay.ids, id)
+				end
 			end
 		end
 		local nextHand = {}
@@ -533,6 +559,11 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 end
 
 function TurnTransaction.tick(m:MatchState.RoundState, now)
+	if m.phase == "review" then
+		if now < m.deadline then return false end
+		exitReview(m, now)
+		return true
+	end
 	if m.phase == "over" then
 		return false
 	end

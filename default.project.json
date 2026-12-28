@@ -49,6 +49,9 @@
           "Lounge": {
             "$path": "src/client/Lounge.luau"
           },
+          "RoundReview": {
+            "$path": "src/client/RoundReview.luau"
+          },
           "Mobile": {
             "$path": "src/client/Mobile.luau"
           },

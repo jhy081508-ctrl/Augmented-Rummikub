@@ -145,8 +145,20 @@ end
 press(profiles.groups.gojo.name)
 press("대사 듣기")
 assert(activation.voice.current and not next(activation.voice.uses))
-preview:step(modules.Reveal.duration + .03)
-assert(preview.held and preview.shot and activation.voice.current, "visual end truncated the recording")
+do
+	local line = activation.voice.current
+	advance(0.28)
+	line.TimeLength, line.TimePosition = 5.17, 2
+	preview:step(modules.Reveal.duration + .03)
+	assert(not preview.held and preview.take and preview.take.hush == 1, "speech should hold the portrait")
+	assert(preview.elapsed < modules.Reveal.impact and activation.voice.current == line)
+	line.TimePosition = 4.04
+	preview:step(0.04)
+	assert(preview.elapsed == modules.Reveal.impact and preview.take.hush == 0, "lost the spoken hit")
+	line.Ended.fn()
+	preview:step(0.46)
+	assert(preview.held and preview.shot and not activation.voice.current)
+end
 press("다시 재생")
 assert(not activation.voice.current)
 press("누락 테스트")

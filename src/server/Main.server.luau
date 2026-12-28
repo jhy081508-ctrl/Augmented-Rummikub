@@ -364,7 +364,7 @@ remote.OnServerEvent:Connect(function(player, action)
 				rng:NextInteger(1, 2147483646),
 				t,
 				#r.seats,
-				{ target = if r.testMode then C.testTarget else C.target }
+				{ target = if r.testMode then C.testTarget else C.target, review = true }
 			)
 		else
 			return
@@ -372,7 +372,7 @@ remote.OnServerEvent:Connect(function(player, action)
 		broadcast(r, true)
 		return
 	end
-	if match.phase == "over" then
+	if match.phase == "over" or match.phase == "review" then
 		return
 	end
 	if op == "suggest" then

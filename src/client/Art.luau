@@ -3,6 +3,7 @@
 local Art = {}
 local hosted = {
 	rooftop = 0, reactions = 0, relics = 0, arsenal = 0, arcana = 0, inlay = 0, gilding = 0,
+	medals = 0, tokens = 0, crests = 0,
 	chrome = 0, salon = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0, signatures = 0, cutins = 0, finale = 0,
 }
 local sprites = require(script.Parent:WaitForChild("Sprites"))
@@ -225,7 +226,7 @@ end
 -- Everything on the first screen loads at once, the rest a frame at a time.
 -- A sheet that a screen could not get earlier is tried again with more patience.
 function Art.preload()
-	for i, key in ipairs({ "salon", "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation", "signatures", "cutins", "finale" }) do
+	for i, key in ipairs({ "salon", "chrome", "lounge", "rooftop", "wordmark", "medals", "tokens", "crests", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation", "signatures", "cutins", "finale" }) do
 		if not bank[key] then
 			local ok, result = pcall(load, key, true)
 			if ok then bank[key] = result end
@@ -479,194 +480,52 @@ function Art.icon(p, index, x, y, d)
 	return sprite(p, sheets[sheet], index - (sheet - 1) * 16, x, y, d, d)
 end
 
--- Order mirrors the stable catalogue IDs. Shared motifs have different placement,
--- tier frames and card numbers, with distinct art for each kind of action.
-local glyphs = {
-	1,
-	18,
-	17,
-	20,
-	18,
-	20,
-	19,
-	17,
-	1,
-	19,
-	36,
-	38,
-	2,
-	34,
-	47,
-	46,
-	13,
-	33,
-	41,
-	2,
-	3,
-	28,
-	27,
-	3,
-	28,
-	48,
-	25,
-	26,
-	28,
-	13,
-	27,
-	4,
-	26,
-	4,
-	14,
-	25,
-	27,
-	13,
-	25,
-	35,
-	5,
-	23,
-	22,
-	32,
-	44,
-	46,
-	21,
-	27,
-	23,
-	47,
-	12,
-	31,
-	30,
-	32,
-	11,
-	4,
-	31,
-	19,
-	30,
-	6,
-	3,
-	38,
-	7,
-	7,
-	1,
-	38,
-	25,
-	34,
-	7,
-	37,
-	45,
-	35,
-	8,
-	46,
-	12,
-	45,
-	35,
-	8,
-	39,
-	35,
-	48,
-	40,
-	48,
-	9,
-	12,
-	47,
-	9,
-	45,
-	40,
-	10,
-	36,
-	3,
-	12,
-	17,
-	18,
-	46,
-	36,
-	13,
-	10,
-	19,
-	16,
-	44,
-	45,
-	37,
-	27,
-	28,
-	41,
-	40,
-	47,
-	23,
-	12,
-	39,
-	41,
-	42,
-	11,
-	43,
-	5,
-	33,
-	34,
-	3,
-	15,
-	44,
-	19,
-	30,
-	46,
-	29,
-	36,
-	40,
-	27,
-	3,
-	25,
-	48,
-	21,
-	23,
-	14,
-	5,
-	17,
-	20,
-	29,
-	7,
-	48,
-	30,
-	4,
-	15,
-	17, 32, 41, 33, 29, 20,
-	7, 24, 14, 35, 42, 33, 19, 8,
-	-- A159-A172, painted for the awakened collection
-	49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62,
-	-- A173-A179 • lens, twin blades, bookmark, breath, spring, opening, seal
-	39, 41, 35, 14, 24, 18, 8,
-}
--- Each recipe gets its own central relic. Small ingredients orbit it in the finale.
-local recipeGlyphs = {
-	C025 = 47,
-	C027 = 38,
-	C029 = 8,
-	C034 = 23,
-	C035 = 14,
-	C036 = 19,
-	C037 = 34,
-	C038 = 32,
-	C039 = 25,
+-- A001–A090 and A091–A179 occupy the two ten-column plates. Recipe
+-- numbers have gaps, so the six-column crest plate uses explicit indices.
+local crests = {
+	C025 = 1,
+	C027 = 2,
+	C029 = 3,
+	C034 = 4,
+	C035 = 5,
+	C036 = 6,
+	C037 = 7,
+	C038 = 8,
+	C039 = 9,
 	C040 = 10,
-	C044 = 39,
-	C045 = 42,
-	C046 = 29,
-	C047 = 1,
-	C048 = 42,
-	C049 = 7,
-	C050 = 24,
-	C051 = 63,
-	C052 = 64,
-	C053 = 65,
-	C055 = 55,
-	C056 = 56,
-	C057 = 58,
-	C058 = 59,
-	C059 = 60,
-	C060 = 62,
+	C044 = 11,
+	C045 = 12,
+	C046 = 13,
+	C047 = 14,
+	C048 = 15,
+	C049 = 16,
+	C050 = 17,
+	C051 = 18,
+	C052 = 19,
+	C053 = 20,
+	C055 = 21,
+	C056 = 22,
+	C057 = 23,
+	C058 = 24,
+	C059 = 25,
+	C060 = 26,
 }
 function Art.card(p, card, x, y, d)
-	local index = if not card
-		then 13
-		elseif card.requiredIds then recipeGlyphs[card.id] or 13
-		else glyphs[card.priority] or 10
-	return Art.icon(p, index, x, y, d)
+	local id = card and card.id or ""
+	local index = crests[id]
+	local key, columns, cell = "crests", 6, 168
+	if not index then
+		index = tonumber(string.match(id, "^A(%d+)$") or "")
+		if not index or index < 1 or index > 179 then return Art.icon(p, 13, x, y, d) end
+		key, columns, cell = if index > 90 then "tokens" else "medals", 10, 100
+		if index > 90 then index -= 90 end
+	end
+	local view = sprite(p, key, nil, x, y, d, d)
+	if not view then return nil end
+	view.Name = key .. "_" .. id
+	view.ScaleType = Enum.ScaleType.Stretch
+	view.ImageRectSize = Vector2.new(cell - 2, cell - 2)
+	view.ImageRectOffset = Vector2.new((index-1) % columns * cell + 1, math.floor((index-1)/columns) * cell + 1)
+	return view
 end
 return Art

@@ -147,6 +147,7 @@ function MatchState.new(C, Rules, TilePool, rngOrSeed, now, seatCount, opts)
 		seed = prng.seed,
 		rng = prng.nextInt,
 		targetVP = targetVP,
+		showReview = opts ~= nil and opts.review == true,
 		seats = seats,
 		players = players,
 		tiles = tiles,

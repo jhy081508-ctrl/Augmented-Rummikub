@@ -242,6 +242,10 @@ return function(C, Rules)
 			used = usedMap,
 			specialRem = if me then MatchState.specialRemaining(self, me) else {},
 			results = table.clone(self.results),
+			review = self.review and table.clone(self.review),
+			lastPlay = if self.review and self.lastPlay then {
+				seat = self.lastPlay.seat, ids = table.clone(self.lastPlay.ids),
+			} else nil,
 			winner = self.winner,
 			history = table.clone(self.history),
 			events = MatchState.eventsFor(self, seat, visibleMap),

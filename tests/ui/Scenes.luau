@@ -662,6 +662,27 @@ do
 	snapshot()
 	assert(vfxLayer.Visible and feltBox.Name ~= "Eclipse")
 end
+-- A genuine last play must be visible to spectators and must not steal
+-- seconds from the next draft. This exercises the live room option.
+do
+	local room = TestEngine.new(16, 0, 2, { review = true })
+	room:startRound(0)
+	local seat = room.active
+	local me = room.players[seat]
+	while #me.hand > 3 do table.insert(room.pile, table.remove(me.hand)) end
+	local ids = table.clone(me.hand)
+	for i, id in ipairs(ids) do TestEngine.TilePool.convertTile(room.tiles, id, 4 + i, 1, false) end
+	assert(not room:command(seat, { op = "play", board = { { ids = ids } } }, 1))
+	local final = room:view(0)
+	assert(final.phase == "review" and final.review.kind == "hand" and final.deadline == 5)
+	assert(#final.board == 1 and #final.visible == 3 and #final.lastPlay.ids == 3)
+	assert(not room:tick(4.99) and room:command(seat, { op = "draw" }, 4.99))
+	room:settle(4.99, seat)
+	assert(me.vp == 1 and room:tick(5.08) and room.phase == "round_draft")
+	assert(room.deadline == 5.08 + C.draftSeconds and room:view(seat).review)
+	room:startRound(8)
+	assert(not room:view(seat).review and not room.lastPlay)
+end
 do
 	-- A late round: twelve melds on the table and twenty-one tiles in hand.
 	local state = match:view(1)
@@ -690,6 +711,41 @@ do
 	toggle(state.board[1].ids[1])
 	capture("busy")
 	clearDraft()
+	do
+		local final = table.clone(state)
+		final.players = {}
+		final.results = {}
+		final.phase, final.deadline, final.winner = "review", 8.5, 1
+		final.review = { kind = "combo", seat = 1, matchRule = "target", seconds = C.finisherSeconds.C051, nextPhase = "over" }
+		final.prismResult = { seat = 1, id = "C051", text = "허식 무라사키 · 적청 융합", points = 1, match = true }
+		final.lastPlay = { seat = 1, ids = table.clone(final.board[3].ids) }
+		for i, n in ipairs({ 4, 2, 6, 9 }) do
+			local p = table.clone(state.players[i])
+			p.count, p.vp = n, if i == 1 then 3 else 1
+			final.players[i] = p
+			final.results[i] = { seat = i, count = n, sum = n * 6 + 1, points = if i == 1 then 1 else 0 }
+		end
+		update(final, 2)
+		capture("final-board")
+		local between = table.clone(final)
+		between.players, between.results = table.clone(final.players), table.clone(final.results)
+		between.players[1], between.results[1] = table.clone(final.players[1]), table.clone(final.results[1])
+		between.players[1].count, between.players[1].vp = 0, 1
+		between.results[1].count, between.results[1].sum = 0, 0
+		between.winner, between.prismResult, between.hand = nil, nil, {}
+		between.review = { kind = "hand", seat = 1, seconds = C.boardReviewSeconds, nextPhase = "round_draft" }
+		between.deadline = workspace:GetServerTimeNow() + C.boardReviewSeconds
+		update(between, 2)
+		capture("round-break")
+		local nextPhase = table.clone(final)
+		nextPhase.phase = "over"
+		update(nextPhase, 2)
+		click(page, "지난 판")
+		capture("reopen-board")
+		show(nil)
+		update(state, 2)
+		vfxLayer:ClearAllChildren()
+	end
 	if effects then
 		(function()
 		-- Additional cut-ins use the real server fixtures in Activation.luau.

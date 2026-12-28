@@ -333,6 +333,8 @@ local function setSize(spec)
 				return { Value = "pixels" }
 			end
 			local size = if bundledPortraits and bundledPortraits[name] then bundledPortraits[name]
+				elseif name == "medals" or name == "tokens" then { 1000, 900 }
+				elseif name == "crests" then { 1008, 840 }
 				elseif name == "salon" then { 768, 1024 }
 				elseif name == "rooftop"
 				then { 1024, 576 }

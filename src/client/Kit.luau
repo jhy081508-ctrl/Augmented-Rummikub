@@ -626,7 +626,8 @@ local function setPortrait(p, x, y, d, group, accent)
 end
 
 function K.cardIcon(p, x, y, d, card, accent)
-	local group = card and Profiles.byId[card.id]
+	-- Each ingredient has its own mark. Only the finished recipe uses the portrait.
+	local group = card and card.requiredIds and Profiles.byId[card.id]
 	if not group then return K.emblem(p, x, y, d, card, accent) end
 	local image = setPortrait(p, x, y, d, group.key, accent)
 	if image then return image end
@@ -886,122 +887,16 @@ function K.toast(p, x, y, w, h, caption, tint)
 	return a
 end
 
--- 10 distinct high-craft layered category emblems!
+-- A restrained, numbered seal is legible even if the device denies textures.
 function K.emblem(p, x, y, d, card, accent)
-	local cat = if card then (card.category or "combo") else "crown"
 	local v = box(p, x, y, d, d, nil)
-	if Art.card(v,card,0,0,d) then return v end
-	local dark = accent:Lerp(c.bg, 0.80)
-	local function part(a, b, w, h, r, color, rot)
-		local t = box(v, d * a / 100, d * b / 100, d * w / 100, d * h / 100, color or accent, d * r / 100)
-		if rot then t.Rotation = rot end
-		return t
-	end
-	if d >= 72 then
-		K.glow(v, d * 0.5, d * 0.5, d * 1.38, accent)
-		K.sigil(v, d * 0.5, d * 0.5, d * 1.06, accent, 0.52, false)
-	end
-	local rim = part(7, 7, 86, 86, 43, dark)
-	K.grad(rim, accent:Lerp(dark, 0.68), c.deep, 68)
-	K.stroke(rim, accent, math.max(1.5, d * 0.025), 0.12)
-	local innerRing = part(14, 14, 72, 72, 36, nil)
-	K.stroke(innerRing, c.white, 1, 0.68)
-
-	if cat == "attack" then
-		-- Glossy bomb orb + golden fuse + fiery spark burst
-		local orb = part(25, 34, 48, 48, 24, hex("1A1026"))
-		K.grad(orb, hex("4A2540"), hex("12091E"), 55)
-		K.stroke(orb, accent, 1.5, 0.25)
-		part(34, 42, 14, 7, 4, c.white, -32).BackgroundTransparency = 0.35
-		part(50, 23, 18, 7, 3, c.gold, -28)
-		part(46, 28, 12, 10, 2, c.gold, 28)
-		K.spark(v, d * 0.72, d * 0.22, d * 0.26, hex("FFCE44"))
-		K.spark(v, d * 0.72, d * 0.22, d * 0.15, hex("FF5050"))
-	elseif cat == "joker" then
-		-- Fanned twin gilded jester cards + royal diamond crest
-		local back = part(21, 27, 36, 50, 6, accent:Lerp(c.bg, 0.35), -18)
-		K.stroke(back, c.white, 1, 0.5)
-		local front = part(38, 23, 38, 52, 6, hex("F5EAFF"), 12)
-		K.stroke(front, accent, 1.6, 0.1)
-		K.diamond(front, d * 0.19, d * 0.26, d * 0.20, hex("8E3BFF"))
-		K.spark(v, d * 0.25, d * 0.24, d * 0.15, c.white)
-		K.spark(v, d * 0.82, d * 0.72, d * 0.14, c.gold)
-	elseif cat == "economy" then
-		-- Stacked 3D beveled gold coins with diamond embossing
-		part(23, 47, 48, 28, 14, hex("9C6214"))
-		part(23, 41, 48, 28, 14, hex("FFBC42"))
-		local topCoin = part(26, 24, 48, 30, 15, hex("FFE388"))
-		K.grad(topCoin, hex("FFF2B0"), hex("E89A20"), 75)
-		K.stroke(topCoin, hex("FFFDF2"), 1.2, 0.35)
-		K.diamond(topCoin, d * 0.24, d * 0.15, d * 0.16, hex("B3630F"))
-		K.spark(v, d * 0.76, d * 0.24, d * 0.16, c.white)
-	elseif cat == "comeback" then
-		-- Ornate safe vault door with spokes & glowing gem handle
-		local door = part(22, 22, 56, 56, 12, hex("2B1E42"))
-		K.stroke(door, accent, 2, 0.15)
-		local wheel = part(33, 33, 34, 34, 17, nil)
-		K.stroke(wheel, c.gold, 2.5, 0.05)
-		part(48, 30, 4, 40, 2, c.gold)
-		part(30, 48, 40, 4, 2, c.gold)
-		K.diamond(v, d * 0.50, d * 0.50, d * 0.15, c.emerald)
-	elseif cat == "defense" then
-		-- Layered heraldic heater shield with sapphire core
-		part(24, 22, 52, 38, 8, accent:Lerp(c.deep, 0.2))
-		K.diamond(v, d * 0.50, d * 0.56, d * 0.38, accent)
-		local face = part(29, 27, 42, 32, 6, hex("1F2F56"))
-		K.stroke(face, hex("9CF0FF"), 1.4, 0.15)
-		part(47, 29, 6, 40, 2, hex("9CF0FF"))
-		part(31, 41, 38, 6, 2, hex("9CF0FF"))
-		K.diamond(v, d * 0.50, d * 0.44, d * 0.16, c.white)
-	elseif cat == "time" then
-		-- Ornate golden hourglass with falling sand beam
-		part(27, 20, 46, 7, 3, c.gold)
-		part(27, 73, 46, 7, 3, c.gold)
-		K.diamond(v, d * 0.50, d * 0.35, d * 0.26, hex("485C99"))
-		K.diamond(v, d * 0.50, d * 0.65, d * 0.26, hex("485C99"))
-		part(40, 35, 20, 8, 2, hex("FFE082"))
-		part(48, 43, 4, 18, 2, hex("FFE082"))
-		part(36, 65, 28, 7, 3, hex("FFBC42"))
-	elseif cat == "luck" then
-		-- Tilted 3D ivory-gold die with crisp recessed pips
-		local die = part(25, 25, 50, 50, 11, hex("FFF8E7"), -15)
-		K.grad(die, hex("FFFFFF"), hex("DFC6B2"), 75)
-		K.stroke(die, accent, 1.8, 0.1)
-		for _, pt in ipairs({ { 12, 12 }, { 38, 12 }, { 25, 25 }, { 12, 38 }, { 38, 38 } }) do
-			box(die, (pt[1] - 4.5) * d / 100, (pt[2] - 4.5) * d / 100, d * 0.09, d * 0.09, hex("D13054"), d * 0.05)
-		end
-		K.spark(v, d * 0.80, d * 0.22, d * 0.16, c.gold)
-	elseif cat == "alchemy" then
-		-- Glowing round-bottom potion flask + rising bubbles
-		part(41, 18, 18, 18, 3, hex("D6ECFF"))
-		part(38, 15, 24, 6, 3, c.bronze)
-		local bulb = part(25, 34, 50, 48, 24, hex("1C2F4C"))
-		K.stroke(bulb, hex("AEEFFF"), 1.6, 0.2)
-		part(29, 50, 42, 28, 14, hex("6DE6BB"))
-		part(33, 48, 12, 5, 3, c.white, -24).BackgroundTransparency = 0.4
-		box(v, d * 0.44, d * 0.24, d * 0.07, d * 0.07, hex("9CF7D0"), 6)
-		box(v, d * 0.56, d * 0.16, d * 0.05, d * 0.05, c.white, 6)
-	elseif cat == "rulebreak" then
-		-- Shattered neon-violet prism crystal + fracture shards
-		K.diamond(v, d * 0.46, d * 0.50, d * 0.40, hex("D36BFF"))
-		local rift = part(45, 20, 6, 62, 2, c.white, 24)
-		K.stroke(rift, hex("7BF4FF"), 1, 0.2)
-		K.diamond(v, d * 0.72, d * 0.30, d * 0.16, hex("7BF4FF"))
-		K.diamond(v, d * 0.28, d * 0.70, d * 0.14, hex("FF8AF0"))
-		K.spark(v, d * 0.50, d * 0.50, d * 0.22, c.white)
-	else
-		-- Royal triple-spired jeweled crown (combo & victory)
-		for i = 0, 2 do
-			local dx = i * 21
-			part(24 + dx, if i == 1 then 26 else 38, 10, 25, 3, c.gold, (i - 1) * 20)
-			local tip = part(19 + i * 26, if i == 1 then 18 else 29, 10, 10, 5, if i == 1 then hex("FF5C7C") else hex("88EEFF"))
-			K.stroke(tip, c.white, 1, 0.35)
-		end
-		local band = part(25, 48, 50, 15, 4, c.gold)
-		K.grad(band, hex("FFF1A8"), hex("D6841A"), 90)
-		part(27, 65, 46, 7, 3, hex("A96012"))
-		K.diamond(v, d * 0.50, d * 0.55, d * 0.11, c.white)
-	end
+	if Art.card(v, card, 0, 0, d) then return v end
+	local tint = accent or c.gold
+	local seal = box(v, d*.18, d*.18, d*.64, d*.64, tint:Lerp(c.bg, .86), d*.07)
+	seal.Rotation = 45
+	K.stroke(seal, tint, math.max(1, d*.025), .18)
+	local label = card and string.match(card.id or "", "%d+") or "◆"
+	text(v, 0, 0, d, d, label, math.max(8, math.floor(d*.25)), tint, "center")
 	return v
 end
 

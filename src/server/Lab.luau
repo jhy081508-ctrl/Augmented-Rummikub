@@ -31,7 +31,7 @@ function Lab.new(Engine, C, ids, seed, now)
 	if not build then
 		return nil
 	end
-	local m = Engine.new(seed, now, 2)
+	local m = Engine.new(seed, now, 2, { review = true })
 	local p, bot = m.players[1], m.players[2]
 	local function grant(who, id)
 		assert(Engine.ShopService.grantAugment(m, who, id))
@@ -89,7 +89,7 @@ function Lab.tick(lab, now)
 	if m:tick(now) then
 		return true
 	end
-	if now < lab.botAt then
+	if m.phase == "review" or now < lab.botAt then
 		return false
 	end
 	if m.phase == "turn" and m.active == 2 then
