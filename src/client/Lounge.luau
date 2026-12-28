@@ -411,7 +411,7 @@ function Lounge.new(send, show, preview)
 			local accent = K.grades[item.tier + (if combos then 1 else 0)]
 			local row = K.well(v, 20, 122 + (i - 1) * rowH, w - 40, rowH - 6, if active then c.accent else nil)
 			local d = math.min(56, rowH - 18)
-			K.emblem(row, 8, (rowH - d - 6) / 2, d, item, accent)
+			K.cardIcon(row, 8, (rowH - d - 6) / 2, d, item, accent)
 			text(row, 74, 6, 164, 26, item.name, 16, accent)
 			text(
 				row,

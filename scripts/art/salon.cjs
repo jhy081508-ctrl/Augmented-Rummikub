@@ -310,6 +310,104 @@ for(const state of ["new","error","pending","base"])add("grip_"+state,32,48,null
   }
 });
 
+
+// Each crest has as many facets in its crown as its catalogue rank.
+// All stems / corner cuts end before the stretchable centre.
+const ranks = [
+  {ink:["#253c49","#152631","#101b23","#0c141c"],foil:["#6f8789","#edf5ff","#8299ac","#506171","#d7e8ec","#8da8b5"],stone:["#e7f4ff","#7a9ea9","#304353"]},
+  {ink:["#403720","#26261d","#1b1c1c","#121718"],foil:gold,stone:["#fff1b0","#dc9741","#793e19"]},
+  {ink:["#393057","#24223d","#171928","#111825"],foil:["#6275b9","#9fe2f4","#fce1ff","#a181cd","#8273cd","#93e8d8","#d9c8ff"],stone:["#eafcff","#b29df3","#5734a3"]},
+  {ink:["#502830","#2d1d28","#211a24","#15151e"],foil:["#9a492a","#fff1bf","#eb9369","#af4843","#ffe69b","#bd7944"],stone:["#fff3ae","#ff7751","#9c243a"]},
+];
+function corners(c,w,h,n,metal){
+  mirror(c,w,h,()=>{
+    trace(c,[9,53,9,33,33,9,53,9,42,12,35,12,12,35,12,42],metal);
+    trace(c,[14,40,14,34,34,14,40,14],null,metal,1.5);
+    if(n>1){
+      diamond(c,17,17,6,6,"#09131b",metal,2.2);
+      diamond(c,17,17,2.6,2.6,metal);
+    }
+    if(n>=3)trace(c,[6,31,6,18,18,6,31,6,21,10,10,21],metal);
+    if(n===4)trace(c,[5,52,8,44,8,23,23,8,44,8,52,5],null,"#ffefcd",1.1);
+  });
+}
+for(const [i,r] of ranks.entries()){
+  const n=i+1;
+  add("card_"+n,168,180,[56,62,56,56],c=>{
+    const foil=grad(c,3,0,143,190,r.foil);
+    c.lineJoin="round";
+    frame(c,3,4,162,173,17,"#060b12","#010407bb",5);
+    frame(c,5,5,158,170,16,grad(c,0,3,0,178,r.ink),foil,3.5);
+    c.save();c.clip();
+    c.save();c.scale(1.6,1);light(c,52,2,64,r.stone[1],.19);c.restore();
+    const shadow=grad(c,0,0,0,58,["#00000000","#050912ce","#00000000"]);
+    for(let j=0;j<3;j++)trace(c,[6,31+j*7,31+j*7,6,41+j*7,6,6,41+j*7],shadow);
+    c.restore();
+    frame(c,9,9,150,162,18,null,"#050d12",3.8);
+    frame(c,11,11,146,158,18,null,foil,1.25);
+    frame(c,14,14,140,152,18,null,"#ffffff18",1.2);
+    corners(c,168,180,n,foil);
+  });
+  add("crest_"+n,156,64,null,c=>{
+    const metal=grad(c,0,13,154,52,r.foil);
+    const gem=grad(c,55,4,92,51,r.stone);
+    c.lineJoin="round";
+    for(const a of [1,-1]){
+      c.save();if(a<0){c.translate(156,0);c.scale(-1,1)}
+      trace(c,[6,31,34,31,55,23,78,31,78,43,40,38],"#0d1319",metal,2);
+      trace(c,[9,32,46,33,58,25,52,36],metal);
+      if(n>1)trace(c,[20,23,43,24,67,13,48,28,39,29],metal);
+      if(n>2)trace(c,[39,17,49,17,66,8,53,21],metal);
+      if(n>3)trace(c,[44,41,58,42,71,55],metal);
+      c.restore();
+    }
+    const k=15+n;
+    diamond(c,78,31,k+6,k+7,"#080e15",metal,3);
+    diamond(c,78,31,k,k+1,gem,r.stone[0],1.6);
+    trace(c,[78-k,31,78,10+n,81,27],r.stone[0]);
+    trace(c,[78,32,78+k,31,78,32+k],r.stone[2]);
+    trace(c,[78-k,31,78,32+k,74,32],r.stone[1]);
+    diamond(c,78,30,6,9,gem,"#ffffff8e",1.2);
+    light(c,75,23,14,r.stone[0],.4);
+    for(let j=0;j<n;j++)diamond(c,78+(j-(n-1)/2)*8,59,2.3,2.5,r.stone[0]);
+  });
+}
+// Thin interleaved highlight. Its empty interior cannot flash across text.
+add("edge_light",132,132,[46,46,46,46],c=>{
+  for(const [w,a] of [[10,"#ffffff1d"],[6,"#ffffff44"],[2.8,"#ffffff"]])
+    frame(c,5,5,122,122,16,null,a,w);
+  frame(c,11,11,110,110,18,null,"#ffffffe0",1.4);
+});
+add("dial",184,184,null,c=>{
+  c.translate(92,92);
+  light(c,0,0,91,"#ffffff",.18);
+  circle(c,0,0,80,null,"#ffffff83",1.6);
+  circle(c,0,0,66,"#01090f47","#ffffffa0",1);
+  for(let i=0;i<48;i++){
+    const major=i%6===0,mid=i%3===0;
+    if(major)diamond(c,0,-78,3.2,10,"#ffffffe0");
+    else trace(c,[0,-77,0,mid?-68:-73],null,mid?"#ffffffe0":"#ffffff8e",mid?1.7:1.2);
+    c.rotate(tau/48);
+  }
+  for(let j=0;j<8;j++){
+    c.beginPath();c.arc(0,0,84,.09,tau/8-.09);c.lineWidth=1;c.strokeStyle="#ffffff7e";c.stroke();
+    c.rotate(tau/8);
+  }
+});
+// The matte overlaps a square crop; no copy of a portrait is stored here.
+add("cameo",160,160,null,c=>{
+  const foil=grad(c,0,0,140,152,["#6c6363","#fffefc","#ae9391","#857678","#fffbee","#807773"]);
+  mirror(c,160,160,()=>{
+    trace(c,[0,0,40,0,0,40],"#0a121a");
+    trace(c,[4,29,4,12,12,4,29,4,16,10,10,16],foil);
+    diamond(c,8,8,3.5,3.5,"#ffeeca");
+  });
+  frame(c,3,3,154,154,35,null,"#09121d",6);
+  frame(c,4,4,152,152,35,null,foil,4);
+  frame(c,8,8,144,144,32,null,"#0a132394",5);
+  frame(c,9,9,142,142,32,null,"#fff9e885",1.6);
+});
+
 function render(){
   const {canvas,map,bottom}=pack("salon",items,768,1024);
   const dst=createCanvas(768,Math.ceil((bottom+2)/4)*4);

@@ -17,11 +17,12 @@ let content =
   "local bundledPortraits = {" + Object.entries(banks).map(([k,v])=>k+"={"+v+"}").join(",") + "}\n" +
   "local texturesDisabled=" + process.argv.includes("--fallback") + "\n" + read("tests/ui/Prelude.luau");
 content += "\nmodules.Portraits=(function()\n" + readClient("Activation/Portraits") + "\nend)()\n";
+content += "\nmodules.Profiles=(function()\n" + readClient("Activation/Profiles") + "\nend)()\n";
 for (const name of ["Sprites", ...(require("fs").existsSync(require("path").join(client,"TableStyle.luau")) ? ["TableStyle"] : []), "Art", "Kit", "Signature", "Vfx", "Layout", "Lounge", "Mobile", "Home"]) {
   content +=
     "\nmodules." + name + "=(function(script)\n" + readClient(name) + "\nend)(child)\n";
 }
-for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Recordings", "Voice", "Cues", "Profiles", "Casts", "Motifs", "Cutin", "Controller", "Gallery", "Preview"]) {
+for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Recordings", "Voice", "Cues", "Casts", "Motifs", "Cutin", "Controller", "Gallery", "Preview"]) {
   content +=
     "\nmodules." + name + "=(function(script)\n" + readClient("Activation/" + name) + "\nend)(child)\n";
 }

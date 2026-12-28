@@ -1240,7 +1240,7 @@ local function augmentChips(parent, left, topY, w, h)
 		local cw = math.max(math.floor(e.width * squeeze), math.ceil(Layout.span(e.label, 10) * 1.08) + side + 17)
 		local chip = K.hit(viewport, x, 4, cw, h - 8, e.fn, 7)
 		dressChip(chip, cw, h - 8, e.tint, e.hot, e.ready)
-		K.emblem(chip, 4, (h - 8 - side) / 2, side, e.def, e.tint)
+		K.cardIcon(chip, 4, (h - 8 - side) / 2, side, e.def, e.tint)
 		-- One line high, so a narrow chip gets smaller letters and never a second line.
 		K.fit(text(chip, side + 5, (h - 28) / 2, cw - side - 10, 20, e.label, size, if e.hot or e.ready then c.white else e.tint, "center", "bold"), 10)
 		chipRefs[e.id] = chip
@@ -1869,7 +1869,7 @@ local function cardView(v, w, h, o, isDraft)
 	local id = o.id
 	local card = C.byId[id]
 	local t = card.tier
-	local accent = K.cardFrame(v, w, h, t, not reduceMotion)
+	local accent = K.cardFrame(v, w, h, t, not reduceMotion, animate)
 	local catName = C.categories[card.category] or ""
 	local kindTag = if card.kind == "passive" then "자동" else "수동"
 	local syn = buildSynergyTexts(id, o.collabHint)
@@ -1916,7 +1916,7 @@ local function cardView(v, w, h, o, isDraft)
 		text(content, w - 122, m.pillY, 104, 22, kindTag .. " 발동", tagSize, c.sub, "right")
 	end
 
-	K.relic(content, m.icon, card, accent, not reduceMotion, if not m.compactHead then w else nil)
+	K.relic(content, m.icon, card, accent, if not m.compactHead then w else nil)
 	local titleAlign = if m.compactHead then "left" else "center"
 	K.outline(K.fit(text(content, m.title.x, m.title.y, m.title.w, m.title.h, card.name, m.titleSize + 2, c.white, titleAlign, "display"), 13), c.deep, 2.5)
 	K.fit(text(content, m.cond.x, m.cond.y, m.cond.w, m.cond.h, card.condition or "", tagSize, c.accent, titleAlign, "bold"), 9)
@@ -1968,7 +1968,10 @@ local function cardView(v, w, h, o, isDraft)
 		text(content, cx - 39, cy - 12, 78, 24, "단독 효과", tagSize, accent, "center")
 	end
 
-	btn(content, m.btn.x, m.btn.y, m.btn.w, m.btn.h, actionLabel, style, onAct, if m.btn.h < 40 then 17 elseif m.btn.h > 46 then 22 else 19)
+	-- Reuse the action button’s native press state. No additional hit area.
+	local focus = onAct and K.part(v, "edge_light", -4, -4, w+8, h+8, accent, 1)
+	btn(content, m.btn.x, m.btn.y, m.btn.w, m.btn.h, actionLabel, style, onAct,
+		if m.btn.h < 40 then 17 elseif m.btn.h > 46 then 22 else 19, focus)
 end
 
 local function resultRows(y, h)
@@ -2315,7 +2318,7 @@ local function buildView(v, w, h)
 		local isTemp = (id == p.tempAugment)
 		local accent = K.grades[card.tier]
 		local row = K.row(area, 3, 3 + (i - 1) * rowH, rw, rowH - 9, accent)
-		K.emblem(row, 8, 9, 60, card, accent)
+		K.cardIcon(row, 8, 9, 60, card, accent)
 		-- Per-match counters published by the server, such as charges and levels.
 		local memo = p.notes and p.notes[id]
 		local name = card.name .. (if isTemp then " (임시)" elseif p.stolen==id then " (탈취)" elseif id=="A154" and use and s.eggNumber then " · "..s.eggNumber.."번 "..s.eggGold.."G" elseif id=="A121" and p.luckyNumber then " · "..p.luckyNumber else "") .. (if memo then " · " .. memo else "")
@@ -2360,7 +2363,7 @@ local function orderView(v, w, h)
 		local note = if offer.missing == 1 then "구매 시 3/3 프리즘" else "구매 시 2/3 연계"
 		local status = if offer.slot then "진열" else "주문"
 		local rwText = if narrow then rw - 24 else rw - 186
-		K.emblem(row, 10, 10, 54, def, accent)
+		K.cardIcon(row, 10, 10, 54, def, accent)
 		K.fit(text(row, 74, 7, rwText - 62, 27, recipe.name .. "  ·  " .. note, 16, if offer.missing == 1 then c.emerald else c.sub, "left", "bold"), 10)
 		K.fit(text(row, 74, 35, rwText - 62, 29, C.tiers[def.tier] .. "  " .. def.name, 21, accent, "left", "display"), 11)
 		K.fit(text(row, 12, 66, rwText, if narrow then 35 else 48, if offer.missing == 1 then recipe.summary else recipe.pairName .. "  ·  " .. recipe.pairDesc, 15, c.white, "left", "regular", true), 9)
@@ -2392,9 +2395,8 @@ local function replaceView(v, w, h)
 	local area = K.scroll(v, 15, 140, w - 30, h - (if pendingReplace.op == "claimFree" then 214 else 154), #me.build * 84 + 4, positions, "replace")
 	for i, id in ipairs(me.build) do
 		local def = C.byId[id]
-		local row = box(area, 3, (i - 1) * 84, rw, 76, c.deep, 14)
-		row.BackgroundTransparency = 0.5
-		K.emblem(row, 8, 11, 54, def, K.grades[def.tier])
+		local row = K.row(area, 3, (i - 1) * 84, rw, 76, K.grades[def.tier])
+		K.cardIcon(row, 8, 11, 54, def, K.grades[def.tier])
 		K.fit(text(row, 72, 5, rw - 196, 26, def.name, 18, K.grades[def.tier]), 11)
 		K.fit(text(row, 72, 31, rw - 196, 41, def.desc, 14, c.white, nil, "regular", true), 9)
 		local needed = pendingReplace.order and table.find(C.comboById[pendingReplace.order.recipe].requiredIds, id)
@@ -2442,7 +2444,7 @@ local function recipes(v, w, h)
 		local accent = K.grades[def.tier + 1]
 		local row = K.row(area, 5, 6 + (i - 1) * rowH, rw - 4, rowH - 12, if item.left == 0 then c.emerald else accent)
 		if item.left == 0 then K.halo(row, rw - 4, rowH - 12, c.emerald, 0.35) end
-		K.emblem(row, 8, 8, 58, def, accent)
+		K.cardIcon(row, 8, 8, 58, def, accent)
 		local names = {}
 		for _, id in ipairs(def.requiredIds) do
 			table.insert(names, (if owned[id] then "✓ " else "") .. C.byId[id].name)
