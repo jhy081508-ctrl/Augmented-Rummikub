@@ -34,28 +34,21 @@ local function display(m, i)
 	v.events, v.eventSeq = nil, nil
 	return v
 end
--- Model the 4.3 starting benefits on the expected side only. Actual
--- finishing blows have their own independent server tests in prism.luau.
+-- Compare the unchanged component paths to 4.2. Redesigned full trios and
+-- their real damage, defenses and victory conditions are checked in prism.luau.
 local function check(a, b, name)
 	local expected = normalized(a)
 	for i, p in ipairs(expected.players) do
 		local _, _, _, links = C.comboList(p.owned)
-		p.links, p.prison, p.flashMisses = links, 0, 0
+		p.links, p.prison, p.flashMisses, p.seals = links, 0, 0, {}
 		p.linkShields = if links.C051 then 1 else 0
 		p.prismSevens, p.prismJokers = 0, 0
 	end
-	if name == "C052 before" then expected.players[1].soldiers = 6 end
-	if name == "C053 before" then expected.players[1].ki = 1 end
 	same(expected, normalized(b), name)
 	snapshots += 1
 	for i = 0, #a.players do
 		local view = display(a, i)
 		view.prison = 0
-		if name == "C052 before" then view.players[1].notes.A160 = "병사 6명" end
-		if i == 1 and expected.players[1].combos.C052 then
-			view.players[1].notes.C052 = "출격 " .. (expected.players[1].roundUses.A160 or 0) .. "/2"
-		end
-		if name == "C053 before" then view.players[1].notes.A167 = "전원 방출 준비" end
 		if expected.players[1].links.C051 then view.players[1].shield += 1 end
 		same(view, display(b, i), name .. "/view" .. i)
 		views += 1
@@ -168,9 +161,9 @@ for seq = 1, 32 do
 			submit(m, 2)
 		end,
 	})
-	run("C051", { "A161", "A162", "A163" }, {}, 4, { reverse, play })
-	run("C052", C.comboById.C052.requiredIds, {}, 4, { attack(1, 2, 24, { unbound = true }), reset, play })
-	run("C053", C.comboById.C053.requiredIds, {}, 3, { attack(2, 1, 5, { unbound = true }), reset })
+	run("reverse-four", { "A161", "A163" }, {}, 4, { reverse, play })
+	run("army-single", { "A160" }, {}, 4, { attack(1, 2, 24, { unbound = true }), reset, play })
+	run("instinct-single", { "A171" }, {}, 3, { attack(2, 1, 5, { unbound = true }), reset })
 	run("plain", {}, {}, 3, { playBoth })
 	run("unlock", { "A145", "A146" }, {}, 3, {
 		function(m, E)

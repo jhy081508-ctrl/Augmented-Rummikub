@@ -342,7 +342,7 @@ do
 	State.resetCycleCounters(m)
 	local before = #q.hand
 	board(m, p, RUN3)
-	assert(#q.hand == before + 6 and p.ki == 0 and not p.limitBreak)
+	assert(#q.hand == before + 12 and p.ki == 0 and not p.limitBreak)
 end
 do
 	local m, p, q = fresh({ "A168" })
@@ -403,12 +403,12 @@ print("PASS awakened growth, reversal, traps, charge-ups and three recipes")
 -- The hidden table stays on the server. Clients can still add a hand-only
 -- group, but copying a known meld or guessing a hidden ID never edits it.
 do
-	local m, p, q = fresh(C.comboById.C054.requiredIds, {}, 3)
-	send(m, 1, use("A164"))
-	assert(p.domain and p.pendingReturn == 2 and p.pendingFreeConvert == 2)
-	assert(contains(m, "C054", "combo") and q.eclipsed and not p.eclipsed)
+	local m, p, q = fresh(C.comboById.C051.requiredIds, {}, 3)
+	send(m, 1, use("A161", {target=2}))
+	assert(p.pendingReturn == 3 and p.pendingFreeConvert == 3)
+	assert(contains(m, "C051", "theft") and q.eclipsed and not p.eclipsed)
 	local committed = board(m, p, { { 5, 1 }, { 5, 2 }, { 5, 3 } })
-	assert(p.pendingHalfConvert == 3 and p.roundUses.A173)
+	assert(not p.roundUses.A173)
 	assert(#m:view(0).board == 1 and #m:view(1).board == 1)
 	local masked = m:view(2)
 	assert(masked.eclipsed and #masked.board == 0 and #masked.visible == #q.hand)
@@ -434,7 +434,7 @@ do
 	for i = 1, #m.players[3].hand do set(m, m.players[3], i, 1, 1) end
 	grant(m, m.players[4], { "A117" })
 	send(m, 1, use("A165", { target = 2 }))
-	assert(#q.hand == 20 and #m.players[3].hand == 16 and #m.players[4].hand == 12)
+	assert(#q.hand == 22 and #m.players[3].hand == 18 and #m.players[4].hand == 12)
 	assert(contains(m,"C055","combo") and not m.players[4].eclipsed)
 	board(m,p,{{5,1},{5,2},{5,3}})
 	assert(p.pendingReturn == 2 and p.roundUses.A174 and m.prismResult.id == "C055")
@@ -452,11 +452,11 @@ do
 	local m, p, q = fresh(C.comboById.C057.requiredIds, {}, 3)
 	send(m, 1, { op = "target", target = 2 })
 	board(m,p,RUN3)
-	assert(not contains(m,"C057","combo"))
+	assert(contains(m,"C057","combo") and p.dance == 1)
 	nextTurn(m)
 	local before = #q.hand
 	board(m,p,RUN3)
-	assert(#q.hand == before and p.pendingReturn == 1 and p.roundUses.A176 == 1 and contains(m,"C057","prism_win"))
+	assert(#q.hand == before+8 and p.pendingReturn == 4 and p.roundUses.A176 == 1 and not m.prismResult)
 end
 do
 	local m, p, q = fresh(C.comboById.C058.requiredIds, {}, 3)
@@ -489,7 +489,7 @@ print("PASS 7 awakened finishers and catalysts, immunity, eclipse views, submiss
 
 -- Every catalogue entry can be equipped on its own in a private lab. Exercise each
 -- manual command, its prerequisites, resolution and the no-replay guarantee.
-assert(#C.items == 179 and #C.combos == 27)
+assert(#C.items == 179 and #C.combos == 26)
 local manual, seen = 0, {}
 for index, def in ipairs(C.items) do
 	local id = def.id

@@ -108,7 +108,7 @@ local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, no
 		m.prismResult = { seat = winSeat, id = finish.id, text = finish.text,
 			points = points, match = matchWinner == winSeat }
 		MatchState.emitAugment(m, "prism_win", finish.id, {
-			seat = winSeat, text = finish.text, points = points, match = matchWinner == winSeat,
+			seat = winSeat, text = finish.text, verdict = finish.verdict, points = points, match = matchWinner == winSeat,
 		})
 	end
 
@@ -414,9 +414,18 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 	end
 
 	if p.prison > 0 and (op == "use" or op == "returnChosen" or op == "convert") then
-		return "무한 회랑에서 벗어나면 능력을 쓸 수 있어요."
+		return "무량공처에서 벗어나면 능력을 쓸 수 있어요."
 	end
 
+	if (op == "use" or op == "returnChosen" or op == "convert") and next(p.seals) then
+		local denied = "봉인된 패는 사용할 수 없어요."
+		if p.seals[action.tile] or p.seals[action.refTile] or p.seals[action.jokerTile] then return denied end
+		if type(action.tiles) == "table" then
+			for _, id in ipairs(action.tiles) do
+				if p.seals[id] then return denied end
+			end
+		end
+	end
 	if op == "use" then
 		if p.pendingDrawPick or (seat == m.active and p.retryActive) then
 			return "지금은 능력을 쓸 수 없어요."
@@ -463,7 +472,7 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 	elseif op == "play" then
 		local handSet = {}
 		for _, id in ipairs(p.hand) do
-			handSet[id] = true
+			if not p.seals[id] then handSet[id] = true end
 		end
 		local specialRem = MatchState.specialRemaining(m, p)
 		local proposal = action.board
@@ -480,6 +489,9 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 		local res, err = m.Rules.validate(m.board, p.turnH0, handSet, m.tiles, proposal, p.owned, p.combos, specialRem, seat)
 		if not res then
 			return err
+		end
+		for id in pairs(res.placedIds or res.usedIds) do
+			if p.seals[id] then return "봉인된 패는 보드에 놓을 수 없어요." end
 		end
 		-- Atomic commit!
 		m.board = res.board

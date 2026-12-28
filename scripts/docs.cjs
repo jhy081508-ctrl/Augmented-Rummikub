@@ -50,7 +50,7 @@ async function awakened() {
     ctx.drawImage(sheet, (i % 4) * cut, Math.floor(i / 4) * cut, cut, cut, cx - 84, y, 168, 168);
     ctx.fillStyle = "#fff";
     ctx.font = "21px " + face("900");
-    ctx.fillText(name, cx, y + 190);
+    ctx.fillText(name, cx, y + 190, cell - 12);
     ctx.fillStyle = tint;
     ctx.font = "14px " + face("700");
     ctx.fillText(row[2] + (id[0] === "C" ? " 콜라보" : ""), cx, y + 209);
@@ -66,6 +66,13 @@ async function activation() {
     .map((id) => "act-" + id + "_iphone-landscape"), 2, 844);
   await grid("activation-results", ["act-quiet_pc", "hit-A163_pc", "act-zero_pc", "act-unlock_pc"], 2, 816);
   await grid("activation-studio", ["act-sandbox_pc"], 1, 1280);
+  const casts = [
+    "hit-C038", "hit-reverseAll", "act-C051", "act-C052", "hit-release", "hit-C055",
+    "hit-C056", "hit-C057", "hit-C058", "hit-C059", "hit-C060", "act-seals",
+  ];
+  await grid("signature-44", casts.map((id) => id + "_pc"), 3, 592);
+  await grid("seals-44", ["act-seals_iphone-landscape", "hit-C055_iphone-landscape"], 1, 850);
+  await awakened();
 }
 async function collabs() {
   await grid("time-skills", ["fx-companion-075_iphone-landscape"], 1, 1100);
@@ -89,6 +96,5 @@ async function main() {
   await grid("landscape", phone(["lobby", "meld", "busy", "shop"], "landscape"), 2, 844);
   for (const [name, frame] of Object.entries({ lobby: "lobby", table: "busy", lab: "lab", closet: "closet", stickers: "stickers" }))
     await grid(name, [frame + "_pc"], 1, 1280);
-  await awakened();
 }
 main();

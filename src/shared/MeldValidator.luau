@@ -813,7 +813,7 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 	local newBoard = {}
 	local newGroupInfo = {}
 	local usedIds = {}
-	local placedIds, handRun, handSet = {}, 0, 0
+	local placedIds, handRun, handSet, stretchedRun = {}, 0, 0, 0
 	local mixed, bridge, tollOwners = false, 0, {}
 	local usedCount = 0
 	local placedCount = 0
@@ -985,14 +985,21 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 		-- old run cannot manufacture a bridge or a toll without a hand tile.
 		if not res.ruleId and groupPlaced > 0 and groupPlaced < #ids then
 			mixed = true
+			local ownedOnBoard = 0
 			for i, id in ipairs(normGroup.ids) do
 				if oldTiles[id] then
 					local builder = tiles[id].placedBy
 					if builder and builder ~= seat then tollOwners[builder] = true end
+					if builder and builder == seat then ownedOnBoard += 1 end
 				elseif res.kind == "run" and not res.hasJoker and i > 1 and i < #ids then
 					local left, right = oldTileGroup[normGroup.ids[i-1]], oldTileGroup[normGroup.ids[i+1]]
 					if left and right and left ~= right then bridge = math.max(bridge, #ids) end
 				end
+			end
+			-- Stretch needs a new hand tile and at least three of the
+			-- current player's earlier tiles in this same natural run.
+			if ownedOnBoard >= 3 and res.kind == "run" and not res.hasJoker then
+				stretchedRun = math.max(stretchedRun, #ids)
 			end
 		end
 		-- Event flags for new NORMAL melds only (special melds NEVER count as normal/pure).
@@ -1087,6 +1094,7 @@ function MeldValidator.validate(oldBoard, H0Set, currentHandSet, tiles, proposal
 		placedCount = placedCount,
 		placedIds = placedIds,
 		handRun = handRun,
+		stretchedRun = stretchedRun,
 		handSet = handSet,
 		mixed = mixed, bridge = bridge, tollOwners = tollOwners,
 		usedIds = usedIds,

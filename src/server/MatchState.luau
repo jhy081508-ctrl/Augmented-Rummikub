@@ -82,6 +82,7 @@ local function newPlayer(seat, startingGold)
 		freeRerolls = 0,
 		-- Per-round state (reset each round)
 		hand = {},
+		seals = {},
 		tempAugment = nil,
 		roundUses = {},
 		roundUsedTotal = 0,
@@ -213,7 +214,7 @@ function MatchState.grantReturn(m, p, count, source, silent)
 	local reserved = p.pendingDrawPickMeta and p.pendingDrawPickMeta.replaceHandId
 	for _, id in ipairs(p.hand) do
 		local t = m.tiles[id]
-		if id ~= reserved and not t.joker and t.n ~= 0 then eligible += 1 end
+		if id ~= reserved and not p.seals[id] and not t.joker and t.n ~= 0 then eligible += 1 end
 	end
 	local room = math.min(4, eligible, #p.hand - 1) - p.pendingReturn
 	local granted = math.clamp(room, 0, count)
@@ -233,7 +234,7 @@ function MatchState.returnChosen(m,p,ids,limit,source,attackOnly)
 	for i=1,#ids do
 		local id = ids[i]
 		local t = m.tiles[id]
-		if not t or seen[id] or not table.find(p.hand,id) or t.joker or t.n == 0
+		if not t or p.seals[id] or seen[id] or not table.find(p.hand,id) or t.joker or t.n == 0
 			or (attackOnly and not table.find(p.lastAttackAddedIds,id)) then
 			return "반납할 수 없는 패가 있어요."
 		end
@@ -472,13 +473,27 @@ function MatchState.logHistory(m, text)
 	end
 end
 
+-- Seals live on physical hand IDs. The face and ownership stay unchanged.
+-- Only tiles from a resolved hit receive a timer. Never sample an existing hand.
+function MatchState.playableHand(p)
+	if not next(p.seals) then return p.hand end
+	local free = {}
+	for _, id in ipairs(p.hand) do
+		if not p.seals[id] then table.insert(free, id) end
+	end
+	return free
+end
+
 function MatchState.endEclipseTurn(p)
+	for id, turns in pairs(p.seals) do
+		p.seals[id] = if turns > 1 then turns - 1 else nil
+	end
 	p.prison = math.max(0, p.prison - 1)
 	p.eclipsed = p.prison > 0
 end
 
 function MatchState.resetPlayerRound(p)
-	p.hand = {}
+	p.hand, p.seals = {}, {}
 	p.tempAugment = nil
 	p.stolen = nil
 	p.luckyNumber = nil

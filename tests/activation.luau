@@ -164,7 +164,7 @@ local function cases()
 	end
 	do
 		local m, p = fresh(C.comboById.C052.requiredIds, {}, 4)
-		assert(Attack.resolve(m, 1, 2, 24, {unbound = true}) == 24 and p.soldiers == 6)
+		assert(p.soldiers == 6)
 		State.resetCycleCounters(m)
 		data.C052 = results(m, function() submit(m, 1) end)
 		local ev = find(data.C052, 0, "C052", "attack")
@@ -172,7 +172,7 @@ local function cases()
 	end
 	do
 		local m, p = fresh(C.comboById.C053.requiredIds)
-		data.C053 = results(m, function() assert(Attack.resolve(m, 2, 1, 5, {unbound = true}) == 5) end)
+		data.C053 = results(m, function() assert(Attack.resolve(m, 2, 1, 5, {unbound = true}) == 0) end)
 		assert(p.limitBreak and p.ki == 3 and data.C053.after[0].players[1].notes.C053)
 		assert(find(data.C053, 0, "C053", "combo").fx == "charge")
 		assert(not find(data.C053, 0, "C053", "combo").fxTiles)
@@ -182,7 +182,7 @@ local function cases()
 		State.resetCycleCounters(m)
 		data.release = results(m, function() submit(m, 1) end)
 		assert(not p.limitBreak and not data.release.after[0].players[1].notes.C053 and p.ki == 0)
-		assert(find(data.release, 1, "C053", "attack").amount == 6)
+		assert(find(data.release, 1, "C053", "attack").amount == 12)
 	end
 	do
 		local m = fresh()
@@ -193,10 +193,10 @@ local function cases()
 	end
 	-- Real, server-authoritative casts for the shared stage. The final
 	-- example spends the match point on the opponent's submission.
-	for _, id in ipairs({ "C054", "C055", "C060" }) do
+	for _, id in ipairs({ "C055", "C060" }) do
 		local m, p, q = fresh(C.comboById[id].requiredIds, {}, 4)
 		for i=1,#q.hand do value(m,q,i,i,1) end
-		local request = { op = "use", id = "A164" }
+		local request
 		if id == "C055" then
 			request = { op = "use", id = "A165", target = 2 }
 		elseif id == "C060" then
@@ -211,7 +211,31 @@ local function cases()
 		command(m,1,{op="use",id="A166",tile=value(m,p,1,5,1),target=3})
 		command(m,1,{op="draw"})
 		data.C056 = results(m, function() submit(m,2) end)
-		assert(find(data.C056, 0, "C056", "prism_win").match and m.phase == "over")
+		local verdict = find(data.C056, 0, "C056", "prism_win")
+		assert(verdict.match and verdict.verdict == 5 and m.phase == "over")
+	end
+	for _,id in ipairs({ "C038", "C057", "C058" }) do
+		local m,p = fresh(C.comboById[id].requiredIds, {}, 3)
+		local ids = {}
+		for i=1,4 do ids[i]=value(m,p,i,i+6,1) end
+		data[id] = results(m, function() command(m,1,{op="play",board={{ids=ids}}}) end)
+		assert(find(data[id],0,id,"combo"))
+		if id == "C038" then
+			data.timeWin = results(m, function()
+				assert(m:tick(m.deadline))
+				assert(m:tick(m.deadline))
+			end)
+			assert(find(data.timeWin,0,"C038","prism_win"))
+		end
+	end
+	do
+		local m,p = fresh(C.comboById.C059.requiredIds, {}, 2)
+		command(m,1,{op="draw"})
+		submit(m,2)
+		local board = Rules.copyBoard(m.board)
+		table.insert(board[1].ids, value(m,p,1,5,4))
+		data.C059 = results(m, function() command(m,1,{op="play",board=board}) end)
+		assert(find(data.C059,0,"C059","prism_win"))
 	end
 	return data
 end

@@ -14,9 +14,10 @@ function Prism.deal(m, p)
 	if link.C039 then p.bonusOrders += 1 end
 	if link.C035 then State.grantReturn(m, p, 1, "C035", true) end
 	if trio.C034 then State.grantReturn(m, p, 4, "C034", true) end
-	if link.C052 then p.soldiers = if trio.C052 then 6 else math.clamp(p.soldiers, 2, 3) end
+	if link.C052 then p.soldiers = if trio.C052 then 6 else math.clamp(p.soldiers, 2, 3)
+	else p.soldiers = math.min(p.soldiers, 3) end
 	if link.C053 then p.ki = 1 end
-	p.pendingHalfConvert += one(link.C049) + 2 * (one(link.C040) + one(link.C054) + one(link.C060))
+	p.pendingHalfConvert += one(link.C049) + 2 * (one(link.C040) + one(link.C060))
 	p.pendingFreeConvert += one(link.C050) + one(link.C056) + one(link.C059)
 	if link.C029 then p.pendingFreeConvert += if trio.C029 then 4 else 1 end
 	if link.C044 then p.pendingFreeConvert += if trio.C044 then 3 else 1 end
@@ -24,11 +25,11 @@ end
 
 -- A recorded number intercepts the move, then a successful counter, then the
 -- submitter's condition. Ties at one priority follow resolution / seating order.
-function Prism.claim(m, p, id, text)
+function Prism.claim(m, p, id, text, verdict)
 	if not p.combos[id] or m.phase ~= "turn" then return end
 	local rank = if id == "C056" then 3 elseif id == "C025" or id == "C034" then 2 else 1
 	if m.prismClaim and m.prismClaim.rank >= rank then return end
-	m.prismClaim = { seat = p.seat, id = id, rank = rank, text = text }
+	m.prismClaim = { seat = p.seat, id = id, rank = rank, text = text, verdict = verdict }
 end
 
 function Prism.pick(m, p, id)
@@ -102,9 +103,14 @@ function Prism.commit(m, p, stats)
 	if c.C049 and stats.houseBreak then finish("C049", "손패 합계 21") end
 	if c.C050 and used.C050 then finish("C050", "두 묶음 연결 · " .. stats.bridge .. "연속") end
 	if c.C051 and used.A163 then finish("C051", "허식 무라사키 · 적청 융합") end
-	if c.C052 and (used.A160 or 0) >= 2 then finish("C052", "그림자 군단 2차 출격") end
-	if c.C055 and used.A165 and duplicate then finish("C055", "술식 해체 · 쌍날 명중") end
-	if c.C058 and (stats.handRun or 0) >= 5 then finish("C058", "순수 " .. stats.handRun .. "연속") end
+	if c.C055 and used.cutThrough and (stats.handSet or 0) >= 3 then finish("C055", "절단한 뒤 같은 수 세 색 제출") end
+	if c.C058 then
+		if (stats.handRun or 0) >= 5 then
+			finish("C058", "순수 " .. stats.handRun .. "연속")
+		elseif (stats.stretchedRun or 0) >= 5 then
+			finish("C058", "반동 확장 · " .. stats.stretchedRun .. "연속")
+		end
+	end
 	if c.C060 and used.C060 and (stats.handSet or 0) >= 3 then finish("C060", "분신으로 세 가지 색 완성") end
 end
 

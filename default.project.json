@@ -28,6 +28,9 @@
           "Audio": {
             "$path": "src/client/Audio.luau"
           },
+          "Signature": {
+            "$path": "src/client/Signature.luau"
+          },
           "Vfx": {
             "$path": "src/client/Vfx.luau"
           },

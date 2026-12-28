@@ -40,6 +40,9 @@ local function check(m)
 	for _, p in ipairs(m.players) do
 		put(p.hand)
 		put(p.pendingDrawPick)
+		for id, turns in pairs(p.seals) do
+			assert((turns==1 or turns==2) and table.find(p.hand,id), "Stale hand seal")
+		end
 		local meta = p.pendingDrawPickMeta
 		if meta and meta.replaceHandId then
 			assert(table.find(p.hand, meta.replaceHandId))

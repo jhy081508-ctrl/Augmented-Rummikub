@@ -4,7 +4,7 @@
 const { fixture, read } = require("./fixture.cjs");
 let content =
   "local texturesDisabled=" + process.argv.includes("--fallback") + "\n" + read("tests/ui/Prelude.luau");
-for (const name of ["Sprites", "Art", "Kit", "Vfx", "Layout", "Lounge", "Mobile", "Home"]) {
+for (const name of ["Sprites", "Art", "Kit", "Signature", "Vfx", "Layout", "Lounge", "Mobile", "Home"]) {
   content +=
     "\nmodules." + name + "=(function(script)\n" + read("src/client/" + name + ".luau") + "\nend)(child)\n";
 }

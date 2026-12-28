@@ -14,7 +14,7 @@ end
 return {
 	C052 = entry("C052", 3, 1.86, 0.69, "BB9AFF", "combo", "attack", require(folder:WaitForChild("C052")), { foot = 0.3, tall = 0.88 }),
 	C051 = entry("C051", 3, 1.79, 0.63, "98E6FF", "combo", "reflect", require(folder:WaitForChild("C051")), {}),
-	C053 = entry("C053", 3, 1.57, 0.64, "FFDA6A", "combo", "transcendent", require(folder:WaitForChild("C053")), { foot = 0.34, tall = 1.08 }),
+	C053 = entry("C053", 3, 1.57, 0.64, "A3E4FF", "combo", "transcendent", require(folder:WaitForChild("C053")), { foot = 0.34, tall = 1.08 }),
 	A161 = entry("A161", 1, 0.97, 0.54, "84F8D2", "reroll", "convert", require(folder:WaitForChild("A161"))),
 	A162 = entry("A162", 1, 0.76, 0.48, "99E6FF", nil, "block", require(folder:WaitForChild("A162"))),
 	A163 = entry("A163", 2, 1.48, 0.68, "E6ACFF", "transcendent", "attack", require(folder:WaitForChild("A163"))),

@@ -446,6 +446,10 @@ local function redraw(m, p, engine)
 end
 
 local function playTurn(m, p, state, engine, suggest, now)
+	if next(p.seals) then
+		p = table.clone(p)
+		p.hand = engine.MatchState.playableHand(p)
+	end
 	local seat = p.seat
 	local function send(action)
 		return m:command(seat, action, now) == nil

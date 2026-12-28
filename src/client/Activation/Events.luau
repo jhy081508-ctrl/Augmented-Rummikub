@@ -79,6 +79,7 @@ function Events.collect(batch, previous, s, tiles, specs)
 			job.before, job.after = ev.before, ev.after
 			putTarget(job, actor, ev)
 		elseif kind == "charge" then
+			job.dodge, job.jokers = ev.dodge, ev.jokers
 			putTarget(job, actor, ev)
 		elseif kind == "join" then
 			job.joined = (job.joined or 0) + ev.joined
@@ -90,9 +91,12 @@ function Events.collect(batch, previous, s, tiles, specs)
 			job.origins = ev.fxTiles or {}
 			putTarget(job, ev.to, {})
 		elseif kind == "reverse" then
+			job.domain = ev.domain or job.domain
 			job.credits = ev.credits or job.credits
 			putTarget(job, ev.to, ev)
 		elseif kind == "attack" or kind == "verdict" then
+			job.soldiers, job.joined = ev.soldiers or job.soldiers, ev.joined or job.joined
+			job.credits, job.free = ev.credits or job.credits, ev.free or job.free
 			job.power = ev.power or job.power or (if ev.kind == "trigger" then ev.amount else nil)
 			job.number = ev.number or job.number
 			putTarget(job, if ev.kind == "attack" then ev.seat else ev.to, ev)

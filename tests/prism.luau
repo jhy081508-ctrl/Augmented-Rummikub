@@ -67,7 +67,7 @@ for _, recipe in ipairs(C.combos) do
 		end
 	end
 end
-assert(#C.combos == 27 and permutations == 162)
+assert(#C.combos == 26 and permutations == 156 and not C.comboById.C054)
 print("PASS trios", #C.combos, "orders", permutations, "pair / full / rental / replacement")
 
 local function board(m, p, spec, rule)
@@ -104,6 +104,38 @@ local function victory(m, p, id, points)
 	refuse(m, p.seat, {op="play", board={}})
 	assert(p.vp == score and events(m, "prism_win") == 1)
 	victories += 1
+end
+
+-- A spring can finish by stretching an earlier run. A borrowed
+-- table run or a joker cannot substitute for the owner's three anchors.
+for _, mode in ipairs({"own", "rival", "joker", "pair"}) do
+	local ids = parts("C058")
+	local m,p,q = fresh(if mode == "pair" then {ids[1], ids[2]} else ids)
+	if mode == "rival" then
+		draw(m,p)
+		board(m,q,RUN)
+	else
+		board(m,p,RUN)
+		assert(p.pendingFreeConvert == (if mode == "pair" then 0 else 2))
+		draw(m,q)
+	end
+	local draft = Rules.copyBoard(m.board)
+	local g = draft[1]
+	table.insert(g.ids, set(m,p,1,11,1))
+	if mode == "joker" then
+		local joker = set(m,p,2,0,0)
+		table.insert(g.ids,joker)
+		g.jokers = {[joker]={n=12,c=1}}
+	else
+		table.insert(g.ids,set(m,p,2,12,1))
+	end
+	send(m,1,{op="play", board=draft})
+	if mode == "own" then
+		victory(m,p,"C058")
+	else
+		assert(m.phase == "turn" and not m.prismResult,mode)
+	end
+	check(m)
 end
 
 -- No missing third card, framed finale or signature voice on a two-piece trigger.
@@ -277,23 +309,27 @@ end
 do
 	local m,p,q = fresh(parts("C052"))
 	board(m,p,RUN)
-	assert(p.soldiers==6 and p.roundUses.A160 == 1 and not m.prismResult)
+	assert(p.soldiers==12 and p.roundUses.A160 == 1 and p.pendingReturn >= 3 and not m.prismResult)
 	draw(m,q)
+	local before = #q.hand
 	board(m,p,run(3))
-	victory(m,p,"C052")
+	assert(#q.hand >= before+12 and p.pendingReturn == 4 and p.soldiers == 12 and not m.prismResult)
+	check(m)
 end
 do
 	local m,p,q = fresh(parts("C053"))
 	draw(m,p)
 	assert(p.ki==3)
 	draw(m,q)
+	local before = #q.hand
 	board(m,p,RUN)
-	victory(m,p,"C053")
+	assert(#q.hand >= before+12 and p.pendingReturn == 4 and p.pendingFreeConvert >= 3 and not m.prismResult)
+	check(m)
 end
 do
-	local m,p,q = fresh(parts("C054"),{"A001"})
+	local m,p,q = fresh(parts("C051"),{"A001"})
 	q.pendingReturn, q.pendingHalfConvert, q.pendingFreeConvert = 1,1,1
-	send(m,1,{op="use",id="A164"})
+	send(m,1,{op="use",id="A161",target=2})
 	for left=2,1,-1 do
 		assert(m:view(2).prison == left and m:view(1).prison == 0)
 		refuse(m,2,{op="use",id="A001"})
@@ -323,15 +359,19 @@ do
 end
 do
 	local m,p,q = fresh(parts("C057"))
+	local before = #q.hand
 	board(m,p,RUN)
+	assert(p.dance == 1 and #q.hand == before+4 and not m.prismResult)
 	draw(m,q)
 	draw(m,p)
-	draw(m,q)
-	board(m,p,run(3))
-	assert(not m.prismResult)
-	draw(m,q)
-	board(m,p,run(3))
-	victory(m,p,"C057")
+	assert(p.dance == 0)
+	for step = 1,3 do
+		draw(m,q)
+		before = #q.hand
+		board(m,p,run(3))
+		assert(p.dance == step and #q.hand == before+step*4 and not m.prismResult)
+		check(m)
+	end
 end
 -- Two shields stop an offensive build even if it wins on the very same action.
 do
@@ -381,3 +421,92 @@ do
 	victory(m,p,"C056")
 end
 print("PASS", victories, "physical finisher scenarios, counterplay, simultaneous wins, 106 tiles conserved")
+
+-- A severed rack keeps its old faces playable. Only tiles dealt by the hit
+-- have timers. All inputs go back through the public match command.
+do
+	local m,p,q = fresh(parts("C055"),{"A074","A057","A172","A051"})
+	local before = table.clone(q.hand)
+	for i=1,#q.hand do set(m,q,i,i,1) end
+	send(m,1,{op="use",id="A165",target=2})
+	assert(#q.hand == #before+10 and #State.playableHand(q)==#before)
+	for _,id in ipairs(before) do assert(not q.seals[id]) end
+	local sealed = q.hand[#before+1]
+	local function timers(remain)
+		local total = 0
+		for _,face in ipairs(m:view(2).visible) do
+			if face.sealed then
+				assert(face.sealed == remain and q.seals[face.id] == remain)
+				total += 1
+			end
+		end
+		assert(total == (if remain then 10 else 0))
+		for seat=0,1 do
+			for _,face in ipairs(m:view(seat).visible) do assert(not face.sealed and face.id ~= sealed) end
+		end
+	end
+	timers(2)
+	draw(m,p)
+	timers(2)
+	q.pendingFreeConvert,q.pendingReturn = 1,1
+	local ids = {set(m,q,1,8,1),set(m,q,2,9,1),set(m,q,#before+1,10,1)}
+	local valid = {op="play",board={{ids=ids}}}
+	for _,action in ipairs({
+		valid, {op="returnChosen",tiles={sealed}}, {op="convert",kind="free",tile=sealed,n=4,c=4},
+		{op="use",id="A074",tiles={ids[1],sealed}}, {op="use",id="A057",tiles={sealed}},
+		{op="use",id="A051",tile=ids[2],refTile=sealed}, {op="use",id="A172",tiles={sealed,ids[2]}},
+	}) do
+		refuse(m,2,action)
+	end
+	assert(#m.board==0 and q.pendingFreeConvert==1 and q.pendingReturn==1 and m.tiles[sealed].n==10)
+	draw(m,q)
+	timers(1)
+	draw(m,p)
+	timers(1)
+	refuse(m,2,valid)
+	draw(m,q)
+	timers(nil)
+	draw(m,p)
+	send(m,2,valid)
+	assert(#m.board==1 and not table.find(q.hand,sealed))
+end
+
+-- No phantom seals or soldiers when an attack cannot deliver its face value.
+for _,shield in ipairs({"A041","A043"}) do
+	local m,p,q = fresh(parts("C055"),{shield})
+	local n = #q.hand
+	send(m,1,{op="use",id="A165",target=2})
+	assert(#q.hand==n and not next(q.seals) and not next(p.seals))
+	for _,ev in ipairs(m.events) do
+		if ev.kind=="combo" and ev.source=="C055" then assert(ev.locked==0) end
+	end
+end
+do
+	local m,p,q = fresh(parts("C055"))
+	-- Only two physical tiles are left for a much larger requested attack.
+	while #m.pile>2 do table.insert(p.hand,table.remove(m.pile)) end
+	send(m,1,{op="use",id="A165",target=2})
+	assert(#m.pile==0 and #q.hand==14 and #State.playableHand(q)==12)
+	State.resetPlayerRound(q)
+	assert(not next(q.seals))
+end
+do
+	local m,p,q = fresh(parts("C052"),{"A047"})
+	board(m,p,RUN)
+	assert(p.soldiers==6 and #q.hand==12 and p.pendingReturn==0 and p.pendingFreeConvert==0)
+end
+do
+	local m,p,q = fresh(parts("C053"))
+	assert(Attack.resolve(m,2,1,1,{pierce=true,unbound=true})==1 and not p.roundUses.instinct)
+	assert(Attack.resolve(m,2,1,1,{isDerived=true,unbound=true})==1 and not p.roundUses.instinct)
+	assert(Attack.resolve(m,2,1,4,{unbound=true})==0 and p.roundUses.instinct==1 and p.ki==3)
+	assert(Attack.resolve(m,2,1,4,{unbound=true})==4 and p.roundUses.instinct==1)
+	check(m)
+end
+do
+	local m,p,q = fresh(parts("C051"))
+	for i=1,#q.hand do set(m,q,i,7,1) end
+	send(m,1,{op="use",id="A161",target=2})
+	assert(q.prison==2 and q.eclipsed and p.pendingReturn==3 and p.pendingFreeConvert==3)
+end
+print("PASS physical seals, privacy, two personal turns, mitigation, army, evasion, empty mirroring")

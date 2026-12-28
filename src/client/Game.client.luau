@@ -368,6 +368,7 @@ end
 
 local selectionSeq = 0
 local function mark(id)
+	if tiles[id] and tiles[id].sealed then return end
 	selectionSeq += 1
 	selected[id] = selectionSeq
 end
@@ -419,6 +420,7 @@ local function moveIds(idsToMove, dest, insertIdx, successMsg, point)
 	end
 	local moveSet, moved = {}, {}
 	for _, id in ipairs(idsToMove) do
+		if tiles[id] and tiles[id].sealed then return false end
 		if not moveSet[id] then
 			if dest == -1 and not handSet[id] then
 				Audio.play("error")
@@ -897,7 +899,7 @@ end
 local function eventBurstLabel(ev)
 	if ev.jackpot then return "777" end
 	if ev.kind == "attack" then
-		return (if ev.duplicate then "중복패 +" else "+") .. tostring(ev.amount or 0) .. "장"
+		return (if ev.sealTurns then "봉인 +" elseif ev.duplicate then "중복패 +" else "+") .. tostring(ev.amount or 0) .. "장"
 	elseif ev.kind == "block" then
 		return if ev.name then ev.name else "방어"
 	elseif ev.kind == "reflect" then
@@ -1037,7 +1039,12 @@ local function processEvents(newEvents, previous)
 	if live then
 		for _, ev in ipairs(batch) do
 			if ev.kind == "prism_win" and C.comboById[ev.source] then
-				activation:reset()
+				local clock = Vfx.scoreClock(ev)
+				if clock then
+					activation.carry = clock
+					return
+				end
+				activation:reset(ev.source)
 				vfxLayer:ClearAllChildren()
 				local result = activation:consume(batch, previous, s, tiles, recentTriggered, ev)
 				if #result > 0 then dispatchEvent(table.clone(ev), true, true) end
@@ -1554,6 +1561,11 @@ end
 -- Odds and vouchers: everything that changes how the hand is played right now.
 local function handNotes()
 	local info = {}
+	local seals = 0
+	for _,id in ipairs(s.hand or {}) do
+		if tiles[id] and tiles[id].sealed then seals += 1 end
+	end
+	if seals > 0 then table.insert(info,"봉인 " .. seals .. "장") end
 	if s.jackpotChance then table.insert(info, "잭팟 " .. s.jackpotChance .. "%") end
 	if me.luckyNumber then table.insert(info, "행운의 수 " .. me.luckyNumber) end
 	if (s.pendingFreeConvert or 0) > 0 then table.insert(info, "자유 변환권 " .. s.pendingFreeConvert) end
@@ -1586,6 +1598,18 @@ local function rack(parent, x, y, w, h, check, selection)
 	local capacity=columns*rows
 	local pages=math.max(1,math.ceil(#hand/capacity))
 	local current=math.clamp(positions.hand or 1,1,pages)
+	-- Follow new draws, but never auto-jump to a page of unusable seals.
+	-- A manual page selection still shows every locked tile and its clock.
+	if positions.hand == math.huge then
+		while current > 1 do
+			local playable = false
+			for i=(current-1)*capacity+1, math.min(current*capacity,#hand) do
+				if not tiles[hand[i]].sealed then playable = true break end
+			end
+			if playable then break end
+			current -= 1
+		end
+	end
 	positions.hand=current
 
 	local sw = if touch then 78 elseif port then 96 else 92
@@ -1640,10 +1664,11 @@ local function rack(parent, x, y, w, h, check, selection)
 		local yy = 6 + row * stride
 		local tileBtn = K.tile(
 			list, xx, yy, tw, th, tiles[id],
-			if canPlan() then function() end else nil,
+			if canPlan() and not tiles[id].sealed then function() end else nil,
 			selected[id], false, false
 		)
 		activation.pieces[id] = tileBtn
+		if tiles[id].sealed then continue end
 		if canPlan() then
 			attachTileGestures(tileBtn, id, 0)
 		end
@@ -2489,7 +2514,7 @@ local function castView(v, w, h)
 		text(v, 22, 146+offset, w - 44, 22, (if skill=="A147" then "남길 기준 패 → 상대에게 건넬 패" elseif skill=="A149" then "첫 패를 기준으로 두 번째 패를 연결합니다" elseif skill=="A051" then "먼저 남길 기준 패, 그다음 반납할 패를 고르세요" elseif needsRef then "기준 타일 1개 + 대상 2개 선택" elseif partial then "반납할 패 선택  ·  "..#chosenTiles.." / "..math.max(0,maxTilePick) else "일반 손패 " .. maxTilePick .. "개 선택"), if touch then 16 else 13, c.accent)
 		local candidates = {}
 		for _,id in ipairs(s.hand) do
-			if not Rules.isJokerTile(tiles[id]) and (skill~="A057" or table.find(s.lastHit or {},id)) then
+			if not tiles[id].sealed and not Rules.isJokerTile(tiles[id]) and (skill~="A057" or table.find(s.lastHit or {},id)) then
 				table.insert(candidates,id)
 			end
 		end
@@ -2841,6 +2866,7 @@ remote.OnClientEvent:Connect(function(update)
 	if not s or s.session~=update.session then
 		lastEventSeq=0
 		activation:reset()
+		activation.voice:newMatch()
 		vfxLayer:ClearAllChildren()
 		recentTriggered={}
 		shownRecipes={}
@@ -2907,7 +2933,7 @@ remote.OnClientEvent:Connect(function(update)
 		for _, id in ipairs(previousHand or {}) do
 			local before, after = previousTiles[id], tiles[id]
 			if not before or not after or not table.find(s.hand, id) or
-				before.n ~= after.n or before.c ~= after.c or before.joker ~= after.joker then
+				before.n ~= after.n or before.c ~= after.c or before.joker ~= after.joker or (after.sealed and not before.sealed) then
 				changed[id] = true
 				selected[id] = nil
 			end

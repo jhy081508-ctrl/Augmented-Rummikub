@@ -18,7 +18,7 @@ end
 
 function Cues.result(job)
 	if job.mode == "charge" then
-		return "기 완전 충전  ·  3 / 3"
+		return (if job.dodge then "회피 " .. job.dodge .. "장 · 완전 충전" else "기 완전 충전  ·  3 / 3")
 			.. (if (job.jokers or 0) > 0 then "  ·  조커 +" .. job.jokers else "")
 	end
 	if job.mode ~= "attack" and job.mode ~= "reverse" then
@@ -33,7 +33,7 @@ function Cues.result(job)
 			hits += 1
 		end
 	end
-	if #job.targets == 0 then
+	if #job.targets == 0 and not job.domain then
 		return nil
 	end
 	local line = if hits == 0
@@ -43,7 +43,14 @@ function Cues.result(job)
 	if reverse and (job.credits or 0) > 0 then
 		line ..= "  ·  반납 +" .. job.credits
 	end
-	if job.id == "C051" then line ..= "  ·  암흑" end
+	if job.domain then
+		line = "반전 " .. sum .. "장 · 전원 2턴 봉인 · 변환 +3 · 반납 +" .. (job.credits or 0)
+	elseif job.id == "C051" then
+		line ..= "  ·  암흑"
+	elseif job.soldiers or job.free then
+		line = (if job.soldiers then "병력 " .. job.soldiers .. " · " else "") .. "총 +" .. sum .. "장"
+			.. " · 변환 +" .. (job.free or 0) .. " · 반납 +" .. (job.credits or 0)
+	end
 	return line
 end
 
@@ -62,7 +69,6 @@ local component = {
 	C051 = "A163",
 	C052 = "A160",
 	C053 = "A167",
-	C054 = "A164",
 	C055 = "A165",
 	C056 = "A166",
 	C057 = "A168",
@@ -86,6 +92,7 @@ function Cues.legacy(ev, catalog)
 		return nil, nil
 	end
 	local id = ev.skill or component[ev.source]
+	if ev.source == "C038" then return id, "시간 역행" end
 	if ev.kind == "convert" and not ev.skill then
 		return nil, "자유 변환"
 	end
@@ -118,6 +125,7 @@ function Cues.headline(batch, catalog, players, shown, round)
 			end
 			damage[key] = hits
 		end
+		if ev.source == "C038" and ev.kind == "effect" then continue end
 		if not actor or not ev.isCollab or ev.kind == "trigger" or not catalog.comboById[ev.source] then
 			continue
 		end

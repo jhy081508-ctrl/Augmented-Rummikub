@@ -95,6 +95,25 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		return 0
 	end
 
+	-- The first avoidable direct strike slips past. Piercing attacks, echoes
+	-- and a second strike do not consume or repeat this response.
+	if target.combos.C053 and attacker ~= target and amount > 0 and not isDerived
+		and not pierce and not target.roundUses.instinct then
+		MatchState.recordUsed(target, "instinct")
+		emitAttackTrigger()
+		target.ki, target.limitBreak = 3, true
+		local changed = {}
+		if not target.roundUses.A171 then
+			MatchState.recordUsed(target, "A171")
+			changed = m.TilePool.jokerizeRandom(m.tiles, MatchState.playableHand(target), 2, m.rng)
+		end
+		local ev = { seat = targetSeat, fx = "charge", dodge = amount, jokers = #changed,
+			text = "회피 " .. amount .. "장 · 기 완전 충전" }
+		MatchState.anchor(ev, targetSeat, changed)
+		MatchState.emitAugment(m, "combo", "C053", ev)
+		return 0
+	end
+
 	-- 2) Focus-fire limit per round cycle: 1st normal, 2nd ceil(n/2), 3rd+ immune.
 	-- Blocked attempts STILL increment the attempt counter!
 	target.attackAttemptsInCycle += 1
@@ -255,6 +274,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 	if duplicate then table.insert(drawn,1,duplicate) end
 	for _, id in ipairs(drawn) do
 		table.insert(target.hand, id)
+		if opts.sealTurns then target.seals[id] = opts.sealTurns end
 	end
 	target.lastAttackAddedIds = table.clone(drawn)
 	target.attackAddedInCycle += actual
@@ -266,6 +286,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		from = attackerSeat,
 		seat = targetSeat,
 		amount = actual,
+		sealTurns = opts.sealTurns,
 		source = opts.sourceId or "attack",
 		duplicate = duplicate ~= nil,
 		text = string.format(if duplicate then "중복패 적중 +%d장" else "공격 +%d장", actual),
@@ -282,7 +303,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 
 	-- A160: soldiers stay for the whole match. A full army does not bank extra progress.
 	if MatchState.hasAugment(attacker, "A160") then
-		local slots = if MatchState.hasCollab(attacker, "C052") then 6 else 3
+		local slots = if MatchState.hasCollab(attacker, "C052") then 0 else 3
 		if attacker.soldiers < slots then
 			attacker.soldierAcc += actual
 			local joined = math.min(slots - attacker.soldiers, attacker.soldierAcc // 4)
@@ -303,7 +324,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		target.rage = math.min(5, target.rage + actual)
 		if target.rage == 5 then
 			MatchState.recordUsed(target, "A171")
-			local changed = m.TilePool.jokerizeRandom(m.tiles, target.hand, 2, m.rng)
+			local changed = m.TilePool.jokerizeRandom(m.tiles, MatchState.playableHand(target), 2, m.rng)
 			local count = #changed
 			MatchState.emitAugment(m, "joker", "A171", { seat = targetSeat, count = count, text = "분노 폭발! 조커 +" .. count })
 			if MatchState.hasCollab(target, "C053") then
@@ -315,12 +336,12 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		end
 	end
 
-	if duplicate and target.owned.A148 and not target.roundUses.A148 then
+	if duplicate and not target.seals[duplicate] and target.owned.A148 and not target.roundUses.A148 then
 		MatchState.recordUsed(target,"A148")
 		m.TilePool.convertTile(m.tiles,duplicate,0,0,true)
 		MatchState.emitAugment(m,"joker","A148",{seat=targetSeat,count=1,text="중복패를 삼켰다! 조커 +1"})
 	end
-	if actual >= 3 and target.owned.A133 and not target.roundUses.A133
+	if actual >= 3 and not opts.sealTurns and target.owned.A133 and not target.roundUses.A133
 		and #m.TilePool.jokerizeRandom(m.tiles, drawn, 1, m.rng) > 0 then
 		MatchState.recordUsed(target, "A133")
 		MatchState.emitAugment(m, "joker", "A133", {seat=targetSeat, text="공격 패가 조커로 변신"})

@@ -527,7 +527,7 @@ if touch then
 	s.turnDuration = regular
 	refresh()
 end
-for _,cid in ipairs({"C047","C048","C049","C050","C054","C055","C056","C057","C058","C059","C060"}) do
+for _,cid in ipairs({"C047","C048","C049","C050","C038","C055","C056","C057","C058","C059","C060"}) do
 	local recipe=C.comboById[cid]
 	Vfx.finale(vfxLayer,W,H,{kind="combo",isCollab=true,source=cid,text=recipe.summary},recipe,"루나",false,C)
 	advance(2.5)

@@ -45,13 +45,13 @@ end
 
 local function normal(m, p, id)
 	local tile = m.tiles[id]
-	return tile and not tile.joker and tile.n > 0 and table.find(p.hand, id)
+	return tile and not p.seals[id] and not tile.joker and tile.n > 0 and table.find(p.hand, id)
 end
 
 local function candidates(m, p)
 	local ids = {}
 	for _, tid in ipairs(p.hand) do
-		if not m.tiles[tid].joker then
+		if not p.seals[tid] and not m.tiles[tid].joker then
 			table.insert(ids, tid)
 		end
 	end
@@ -111,7 +111,7 @@ function Midnight.heist(m: State.RoundState, p: State.RoundPlayer, skill)
 	if p.combos.C045 and not p.roundUses.C045 then
 		State.recordUsed(p, "C045")
 		local removed = State.grantReturn(m, p, 3, "C045")
-		local converted = m.TilePool.jokerizeRandom(m.tiles, p.hand, 2, m.rng)
+		local converted = m.TilePool.jokerizeRandom(m.tiles, State.playableHand(p), 2, m.rng)
 		say(m, p, "C045", "반납권 +" .. removed .. " · 조커 " .. #converted .. "장 · 전원 +3", "combo", nil, skill)
 		sweep(m, p, "C045", 3, false)
 	end
@@ -220,7 +220,7 @@ local function forge(m, p, q, tile)
 	local list = {}
 	for _, tid in ipairs(q.hand) do
 		local t = m.tiles[tid]
-		if not t.joker and (t.n ~= own.n or t.c ~= own.c) then
+		if not q.seals[tid] and not t.joker and (t.n ~= own.n or t.c ~= own.c) then
 			table.insert(list, t)
 		end
 	end
@@ -266,7 +266,7 @@ function Midnight.cast(
 		local matches={}
 		for j,tid in ipairs(opponent.hand) do
 			local t=m.tiles[tid]
-			if not t.joker and t.c==key.c and math.abs(t.n-key.n)==1 then table.insert(matches,j) end
+			if not opponent.seals[tid] and not t.joker and t.c==key.c and math.abs(t.n-key.n)==1 then table.insert(matches,j) end
 		end
 		if #matches==0 then
 			half(m,p,id)
@@ -301,7 +301,7 @@ function Midnight.cast(
 		if roll <= 2 then
 			half(m, p, id)
 		elseif roll == 3 then
-			if #m.TilePool.jokerizeRandom(m.tiles, p.hand, 1, m.rng) > 0 then
+			if #m.TilePool.jokerizeRandom(m.tiles, State.playableHand(p), 1, m.rng) > 0 then
 				say(m, p, id, "조커 +1", "joker")
 			else
 				half(m, p, id)

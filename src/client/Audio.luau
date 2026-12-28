@@ -114,9 +114,16 @@ local collabSounds = {
 		{ id = "rbxassetid://9125404320", vol = 0.4, speed = 0.82, maxDur = 1.1, delay = 0.43 },
 		{ id = "rbxassetid://9120728815", vol = 0.33, speed = 0.82, maxDur = 0.76, delay = 0.08 },
 	},
-	beam = {
+	chronos = {
+		{ id = "rbxassetid://9113704038", vol = 0.26, speed = 0.74, maxDur = 0.19 },
+		{ id = "rbxassetid://9113704038", vol = 0.30, speed = 0.91, maxDur = 0.19, delay = 0.44 },
+		{ id = "rbxassetid://9113704038", vol = 0.36, speed = 1.13, maxDur = 0.19, delay = 0.75 },
+		{ id = "rbxassetid://9116394545", vol = 0.30, speed = 0.64, maxDur = 1.22, delay = 1.04 },
+	},
+	instinct = {
 		{ id = "rbxassetid://9125805579", vol = 0.38, speed = 1.12, maxDur = 0.89 },
-		{ id = "rbxassetid://9114428740", vol = 0.42, speed = 1.26, maxDur = 1.18, delay = 0.44 },
+		{ id = "rbxassetid://9114428740", vol = 0.27, speed = 0.92, maxDur = 1.12, delay = 0.44 },
+		{ id = "rbxassetid://9126229255", vol = 0.23, speed = 1.38, maxDur = 0.38, delay = 0.88 },
 	},
 	cleave = {
 		{ id = "rbxassetid://9120972321", vol = 0.4, speed = 0.95, maxDur = 0.55, delay = 0.06 },

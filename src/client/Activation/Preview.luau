@@ -1,17 +1,32 @@
 -- Studio play-mode only. A second controller, six synthetic tiles and
 -- three seats. No Match remote, live player views, Engine or shop calls.
 local Controller = require(script.Parent:WaitForChild("Controller"))
+local Cues = require(script.Parent:WaitForChild("Cues"))
 local Preview = {}
 Preview.__index = Preview
 
 local ids = { "C052", "C051", "C053", "A161", "A162", "A163", "A160", "A166" }
+-- The second page uses the same full-screen finale path as live public
+-- events. Its example numbers are synthetic, never taken from a player's rack.
+local finales = { "C038", "C055", "C056", "C057", "C058", "C059", "C060" }
+local examples = {
+	C038 = { text = "상대 전원 · 제한 시간 0.2초" },
+	C055 = { text = "2명 적중 · 총 16장 봉인", locked = 16, cuts = 2 },
+	C056 = { kind = "prism_win", text = "기록한 숫자 적중" },
+	C057 = { text = "전원 12장 공격 · 변환 +2 · 반납 +3", heat = 3 },
+	C058 = { text = "4연속 · 2명 적중 · 총 +16장 · 변환 +2" },
+	C059 = { kind = "prism_win", text = "단 한 장으로 마무리" },
+	C060 = { text = "분신 성공 · 변환 +3 · 반납 +2" },
+}
 local modes = {
 	C052 = { "attack", "unlock" }, C051 = { "attack", "reverse", "unlock" },
 	C053 = { "charge", "attack", "unlock" }, A161 = { "reverse", "acquire" },
 	A162 = { "ward", "acquire" }, A163 = { "attack", "acquire" },
 	A160 = { "join", "attack", "acquire" }, A166 = { "write", "verdict", "acquire" },
 }
+for _, id in ipairs(finales) do modes[id] = { "action", "unlock" } end
 local labels = {
+	action = "기술 발동",
 	unlock = "콜라보 완성", attack = "공격", reverse = "반전", charge = "충전", acquire = "획득",
 	join = "병사 합류", ward = "방어", write = "기록", verdict = "판결",
 }
@@ -23,7 +38,7 @@ function Preview.new(root, kit, art, audio, catalog, vfx)
 	if not game:GetService("RunService"):IsStudio() then return nil end
 	return setmetatable({
 		root = root, kit = kit, art = art, audio = audio, catalog = catalog, vfx = vfx,
-		id = ids[1], variant = 1, speed = 1, screen = 1, selected = 2, victim = 2, low = false,
+		id = ids[1], page = ids, variant = 1, speed = 1, screen = 1, selected = 2, victim = 2, low = false,
 		loop = false, open = false, kind = "one",
 	}, Preview)
 end
@@ -43,21 +58,43 @@ function Preview:cue(id, mode)
 		target.tiles = nil
 	elseif mode == "reverse" then
 		target.count, j.credits = 3, 2
-		if id == "C051" then table.insert(j.targets, { seat = 5 - victim, count = 4 }) end
+		if id == "C051" then
+			target.count, j.domain, j.credits = 6, true, 3
+			table.insert(j.targets, { seat = 5 - victim, count = 6 })
+		end
 	elseif mode == "charge" then
 		j.targets = { { seat = 1 } }
+		j.dodge, j.jokers = 5, 2
 	elseif mode == "join" then
 		j.soldiers, j.joined = 2, 1
 	elseif mode == "attack" then
-		j.power = ({ A160 = 3, C052 = 6, C053 = 6, C051 = 8, A163 = 6 })[id]
+		j.power = ({ A160 = 3, C052 = 12, C053 = 12, C051 = 8, A163 = 6 })[id]
+		if id == "C052" then j.soldiers, j.credits, j.free = 12, 4, 2 end
+		if id == "C053" then j.credits, j.free = 4, 3 end
 		target.amount = if id == "A160" then 1 else j.power
 		if id == "A163" or id == "C051" then j.origins = { 1, 2, 3, 4 } end
-		if id ~= "A163" then table.insert(j.targets, { seat = 5 - victim, amount = 2 }) end
+		if id ~= "A163" then table.insert(j.targets, { seat = 5 - victim, amount = if id == "A160" then 2 else j.power }) end
 	end
 	return j
 end
 
+function Preview:finale(job)
+	local runner, v, id = self.runner, self.view, job.id
+	local unlock = job.mode == "unlock"
+	local sample = if unlock then { kind = "collab_unlock" } else table.clone(examples[id])
+	sample.kind = sample.kind or "combo"
+	sample.source, sample.seat = id, 1
+	if id == "C056" and not unlock then sample.verdict = v.tiles[self.selected].n end
+	sample.skill, sample.technique = Cues.legacy(sample, self.catalog)
+	local duration = self.vfx.timing(id, unlock)
+	runner.show = self.vfx.finale(runner.pool.layer, v.w, v.h, sample,
+		self.catalog.comboById[id], targets[1], false, self.catalog, true)
+	runner:collab(id, job.mode, false)
+	self.demo = { id = id, elapsed = 0, duration = duration }
+end
+
 function Preview:play(kind)
+	self.demo = nil
 	self.kind = kind
 	local runner = self.runner
 	runner.queue:clear()
@@ -71,7 +108,7 @@ function Preview:play(kind)
 		table.insert(self.list, self:cue("A160", "attack"))
 		table.insert(self.list, self:cue("A162", "ward"))
 	elseif kind == "series" then
-		for _, id in ipairs(ids) do table.insert(self.list, self:cue(id, modes[id][1])) end
+		for _, id in ipairs(self.page) do table.insert(self.list, self:cue(id, modes[id][1])) end
 	elseif kind == "burst" then
 		for _, id in ipairs({ "A162", "A160", "C052", "A166", "A163" }) do
 			runner:push(self:cue(id, modes[id][1]), 1, true)
@@ -84,9 +121,19 @@ function Preview:step(dt)
 	local runner = self.runner
 	runner.speed, runner.low = speeds[self.speed], self.low
 	self.vfx.pace = runner.speed
+	if self.demo then
+		local d = self.demo
+		d.elapsed += dt * runner.speed
+		self.status.Text = string.format("%s   %.2f / %.2f s", d.id, d.elapsed, d.duration)
+		if d.elapsed < d.duration then return end
+		self.demo = nil
+		runner:stop()
+	end
 	if not runner:busy() then
 		if #self.list > 0 then
-			runner:push(table.remove(self.list, 1), 1, true)
+			local job = table.remove(self.list, 1)
+			if examples[job.id] then self:finale(job) return end
+			runner:push(job, 1, true)
 		elseif self.loop then
 			self.wait += dt
 			if self.wait >= 0.27 then self:play(self.kind) end
@@ -153,14 +200,19 @@ function Preview:controls(w, h, port)
 	local panel = k.box(self.panel, self.left + 10, self.h - h - 10, w, h, c.base, 14)
 	local x, y = 10, 9
 	local stride = (h - 93) / (8 / columns + 6)
-	k.text(panel, x + 4, y, w - 166, 32, "VFX  /  STUDIO", 18, c.accent, "left", "display")
+	k.text(panel, x + 4, y, w - 230, 32, "VFX", 18, c.accent, "left", "display")
+	k.button(panel, w - 222, y, 100, 34, if self.page == ids then "연출 1 / 2" else "연출 2 / 2", "secondary", function()
+		self.page = if self.page == ids then finales else ids
+		self.id, self.variant, self.kind = self.page[1], 1, "one"
+		self:draw()
+	end, 14)
 	k.button(panel, w - 116, y, 104, 34, "닫기  F8", "red", function() self:toggle(self.w, self.h) end, 14)
 	y += 44
 	local function key(label, col, cols, active, fn)
 		local step = (w - 16) / cols
 		return k.button(panel, x + step * col, y, step - 5, stride - 6, label, if active then "primary" else "secondary", fn, 14)
 	end
-	for i, id in ipairs(ids) do
+	for i, id in ipairs(self.page) do
 		local card = self.catalog.byId[id] or self.catalog.comboById[id]
 		key(card.name, (i - 1) % columns, columns, self.id == id, function()
 			self.id, self.variant, self.kind = id, 1, "one"
@@ -168,6 +220,7 @@ function Preview:controls(w, h, port)
 		end)
 		if i % columns == 0 then y += stride end
 	end
+	if #self.page % columns ~= 0 then y += stride end
 	key("단계  ·  " .. labels[modes[self.id][self.variant]], 0, 2, false, function()
 		self.variant = self.variant % #modes[self.id] + 1
 		self.kind = "one"
@@ -196,7 +249,7 @@ function Preview:controls(w, h, port)
 	key("공격 → 방어", 0, 2, false, function() self:play("compare") end)
 	key("동시 발동", 1, 2, false, function() self:play("burst") end)
 	y += stride
-	key("8종 연속 재생", 0, 2, false, function() self:play("series") end)
+	key(#self.page .. "종 연속 재생", 0, 2, false, function() self:play("series") end)
 	key("정지", 1, 2, false, function()
 		self.kind, self.loop = "stop", false
 		self:draw()
@@ -213,6 +266,7 @@ function Preview:controls(w, h, port)
 end
 
 function Preview:clear()
+	self.demo = nil
 	if self.runner then self.runner:reset() end
 	self.vfx.pace = 1
 	if self.panel then self.panel:Destroy() end
