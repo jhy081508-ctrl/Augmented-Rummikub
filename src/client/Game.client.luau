@@ -714,7 +714,7 @@ local function updateDragVisuals(ps, screenPos)
 	pill.Position = UDim2.fromOffset(math.clamp(px-63,0,math.max(0,dragLayer.AbsoluteSize.X-126)),math.max(0,py-shift-28))
 	local pst = pill:FindFirstChildOfClass("UIStroke")
 	if pst then pst.Color = tint end
-	plbl.Text = msg
+	plbl.Text = if hit.allowed then msg else "×  " .. msg
 	plbl.TextColor3 = tint
 end
 
@@ -1358,21 +1358,21 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 			dot.BackgroundTransparency = 0.2 + (i % 5) * 0.13
 		end
 	else
-		-- Cloth in the chosen colour, a lamp above the middle, then the walnut and brass rail.
-		K.grad(v,hex(felt.felt):Lerp(hex(felt.foil),0.10),hex(felt.felt):Lerp(hex(felt.shadow),0.6),90)
-		local lamp=K.part(v,"glow",w*0.05,-h*0.12,w*0.9,h*1.2,hex(felt.felt):Lerp(hex(felt.foil),0.5),0.5)
-		if lamp then
-			local round=math.min(h*0.82,w*0.6,430)
-			K.part(v,"sigil",(w-round)/2,h*0.54-round/2,round,round,hex(felt.foil),0.88)
-			K.part(v,"table",-4,-4,w+8,h+8)
-		else
-			K.stroke(v,hex(felt.foil),2,0.3)
+		-- Keep the grain, lamp and rim behind the original interactive area.
+		local house = felt.id == "ivory"
+		local cloth = if house then c.felt else hex(felt.felt)
+		local shade = if house then c.feltDark else cloth:Lerp(hex(felt.shadow), 0.6)
+		K.grad(v, cloth:Lerp(hex(felt.foil), 0.06), shade, 90)
+		K.part(v, "glow", w*0.05, -h*0.12, w*0.9, h*1.2, cloth:Lerp(hex(felt.foil), 0.34), 0.69)
+		K.part(v, "cloth", 4, 4, w-8, h-8, nil, if house then 0.13 else 0.58)
+		if not K.part(v, "table", -4, -4, w+8, h+8) then
+			K.stroke(v, hex(felt.foil), 2, 0.3)
 		end
 		Art.corners(v,felt,w,h)
 		local diameter = math.min(156,h*0.54)
 		local crest = Art.icon(v,felt.icon,(w-diameter)*0.5,h*0.54-diameter/2,diameter)
 		if crest then
-			crest.ImageTransparency = 0.82
+			crest.ImageTransparency = if house then 0.93 else 0.87
 		else
 			K.motif(v,felt,w/2,h*0.54,diameter,hex(felt.foil),0.89)
 		end
@@ -1476,8 +1476,8 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 		local state = check.states[i]
 		local staging = (state == "error" and #g.ids <= 2)
 		local invalidBig = (state == "error" and #g.ids >= 3)
-		local tint = if invalidBig then c.danger elseif staging then hex("E6B974") elseif g.ruleId then c.purple elseif state == "new" then c.accent else c.white
-		local bgCol = if invalidBig then c.red elseif staging then hex("402D14") elseif g.ruleId then hex("2D2240") elseif state == "new" then hex("3B331C") else c.deep
+		local tint = if invalidBig then c.danger elseif staging then hex("E6B974") elseif g.ruleId then c.purple elseif state == "new" then c.emerald else c.white
+		local bgCol = if invalidBig then c.red elseif staging then hex("402D14") elseif g.ruleId then hex("2D2240") elseif state == "new" then c.felt else c.deep
 		local group = box(area, 4 + pos.x, 8 + pos.y, pos.w, pos.h, bgCol, 12)
 		if K.dress(group, if state == "base" then "well" else "chip", pos.w, pos.h, 1, if state == "base" then nil else tint) then
 			if state == "new" then K.halo(group, pos.w, pos.h, tint, 0.1) end
@@ -1494,10 +1494,16 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 		grip.BackgroundColor3 = tint
 		grip.BackgroundTransparency = if planning then 0.86 else 1
 		local dotTint = if planning then tint:Lerp(c.white, 0.25) else c.dim
-		for row = 0, 2 do
-			local dy = (pos.h - 8) * 0.5 - 10 + row * 8
-			for col = 0, 1 do
-				box(grip, gripWidth*0.5-4 + col * 5, dy, 3, 3, dotTint, 2)
+		-- The glyph is a child of the very same drag handle. Nothing is
+		-- added to the placement model, even for an incomplete group.
+		local glyph = if invalidBig then "error" elseif staging then "pending" elseif state == "new" then "new" else "base"
+		local gw = math.min(gripWidth, 18, (pos.h - 8) * 2/3)
+		if not K.part(grip, "grip_" .. glyph, (gripWidth-gw)/2, (pos.h-8-gw*1.5)/2, gw, gw*1.5, dotTint) then
+			for row = 0, 2 do
+				local dy = (pos.h - 8) * 0.5 - 10 + row * 8
+				for col = 0, 1 do
+					box(grip, gripWidth*0.5-4 + col * 5, dy, 3, 3, dotTint, 2)
+				end
 			end
 		end
 		if planning then
@@ -1576,7 +1582,7 @@ end
 
 local startCast
 local function rack(parent, x, y, w, h, check, selection)
-	local v = K.panel(parent, x, y, w, h, nil, nil, 18)
+	local v = K.panel(parent, x, y, w, h, nil, nil, 18, "register")
 	rackBox = v
 	local hand = Layout.order(s.hand or {}, check.placed, tiles, byNumber, recent)
 	K.outline(text(v, 16, 6, 145, 34, "내 손패 " .. #hand .. "장", if touch then 20 else 18, c.white, "left", "display"), c.deep, 2)

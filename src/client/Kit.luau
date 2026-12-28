@@ -106,6 +106,7 @@ function K.hit(p, x, y, w, h, callback, r)
 end
 
 function K.hover(v, face, offset)
+	if K.reduced then return end
 	local origin = face.Position
 	local function lift(y)
 		K.tween(face, { Position = UDim2.fromOffset(origin.X.Offset, origin.Y.Offset + y) }, 0.11)
@@ -779,7 +780,8 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 	local faceColor = if t.sealed then hex("D9C7C2") elseif blocked
 		then hex("D9C7C2")
 		elseif isJ then hex("EDE4F1")
-		elseif chosen then hex("FBEBC0")
+		elseif chosen then hex("FFE7A6")
+		elseif style.id == "ivory" then c.ivory:Lerp(c.white, 0.48)
 		else hex(style.face)
 	local suit = if isJ then 5 else t.c
 	local tint = K.inks[suit]

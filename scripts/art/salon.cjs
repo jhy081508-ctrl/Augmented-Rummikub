@@ -232,6 +232,84 @@ for(const [key,draw] of Object.entries(icons))add("nav_"+key,48,48,null,c=>{
   c.lineJoin="round";c.lineCap="round";c.lineWidth=3;c.strokeStyle=fg;draw(c,fg);
 });
 
+
+// Linen grain and reflected light stay on the play surface. The frame is a
+// separate transparent nine-slice, so its relief never stretches into a lane.
+add("cloth",264,156,null,c=>{
+  let seed=8496;
+  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+  c.save();c.translate(128,64);c.scale(1.65,1);
+  light(c,0,0,92,"#67ad88",.23);c.restore();
+  for(let i=0;i<3300;i++){
+    const x=rand()*264,y=rand()*156,v=.4+rand()*.9;
+    trace(c,[x,y,x+v,y-.5*v],null,i%2 ? "#d6edca18" : "#010c1021",.6);
+  }
+  const rim=(n)=>grad(c,0,0,0,n,["#020c11ac","#030a0f3b","#070f1300"]);
+  for(let i=0;i<2;i++){
+    c.fillStyle=rim(18);c.fillRect(0,0,264,18);
+    c.save();c.rotate(-Math.PI/2);
+    c.fillStyle=rim(16);c.fillRect(-156,0,156,16);c.restore();
+    c.translate(264,156);c.rotate(Math.PI);
+  }
+});
+add("table",196,196,[64,64,64,64],c=>{
+  const foil=grad(c,5,5,176,194,brass);
+  c.lineJoin="round";
+  frame(c,9,9,178,178,22,null,"#04100eca",17);
+  frame(c,10,10,176,176,21,null,"#492d20",12);
+  frame(c,10,10,176,176,21,null,grad(c,10,0,182,182,["#37251e","#804837","#45281f","#2f1d17","#663220"]),7);
+  frame(c,7,7,182,182,24,null,foil,3);
+  frame(c,14,14,168,168,17,null,"#180e0b",2);
+  frame(c,17,17,162,162,15,null,foil,1.7);
+  frame(c,20,20,156,156,13,null,"#040b0d72",3);
+  mirror(c,196,196,()=>{
+    trace(c,[9,58,9,29,29,9,58,9,48,13,30,13,13,30,13,48],foil);
+    trace(c,[15,25,25,15,23,23],"#231c16",foil,1.4);
+    diamond(c,19,19,3,3,"#f4d8a0");
+    trace(c,[23,39,23,33,33,23,39,23,31,27,27,31],"#c5a365a7");
+  });
+});
+
+// Same 102 × 133 live bounds as the original piece. Both passes are neutral
+// and multiply by the equipped face and rim, including joker / sealed tints.
+function rounded(c,x,y,w,h,r,ink,edge,thick=1){
+  c.beginPath();c.roundRect(x,y,w,h,r);
+  if(ink){c.fillStyle=ink;c.fill()}
+  if(edge){c.strokeStyle=edge;c.lineWidth=thick;c.stroke()}
+}
+add("tile_side",112,144,null,c=>{
+  rounded(c,3,12,106,130,19,"#00000045");
+  rounded(c,5,13,102,127,16,"#0000007d");
+  rounded(c,5,10,102,127,16,grad(c,5,0,107,0,[
+    "#786659","#ede2d7","#fffaf2","#e9decf","#e5dbcd","#fffdf7","#c0ad98","#726456"
+  ]),"#4e433a",1.5);
+  rounded(c,5,11,102,120,16,"#543e2880");
+  trace(c,[22,134,91,134],null,"#ffe7bdba",1.4);
+});
+add("tile_face",112,144,null,c=>{
+  const polish=grad(c,12,0,99,130,["#ffffff","#d9cebf","#ffffff","#cabca9","#fcf7ed"]);
+  rounded(c,5,4,102,124,16,polish,"#64564abd",1.5);
+  rounded(c,8,7,96,117,13,grad(c,0,7,18,124,["#ffffff","#fffefa","#faf8f5","#ece6dd"]),"#ffffff",1.6);
+  rounded(c,10,10,92,111,11,null,"#8567414f",1.5);
+  trace(c,[18,8,90,8],null,"#ffffff",2);
+  // A recessed stamp behind the existing suit pip.
+  circle(c,56,98,14,"#ffffffad");
+  circle(c,56,97,14,grad(c,56,83,56,111,["#b9a68671","#e3d8ca55","#ffffff91"]));
+});
+for(const state of ["new","error","pending","base"])add("grip_"+state,32,48,null,c=>{
+  c.lineCap="round";c.lineJoin="round";
+  if(state==="base"){
+    for(const x of [10,22])for(const y of [7,24,41])circle(c,x,y,3.4,"#ffffff");
+    return;
+  }
+  for(const y of [4,44])for(const x of [10,22])circle(c,x,y,2.3,"#ffffffa6");
+  if(state==="new")trace(c,[4,24,12,32,28,16],null,"#ffffff",5.5);
+  if(state==="pending")for(const x of [5,16,27])circle(c,x,24,3.3,"#ffffff");
+  if(state==="error"){
+    trace(c,[16,14,16,25],null,"#ffffff",6.1);circle(c,16,33,3.2,"#ffffff");
+  }
+});
+
 function render(){
   const {canvas,map,bottom}=pack("salon",items,768,1024);
   const dst=createCanvas(768,Math.ceil((bottom+2)/4)*4);
