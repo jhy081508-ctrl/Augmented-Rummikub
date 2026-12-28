@@ -1,6 +1,16 @@
-# RUMMY CHAOS 4.5 · 달빛 옥상
+# RUMMY CHAOS 4.6 · 달빛 옥상
 
 [플레이와 조작](../README.md) · [전체 도감](../CATALOG.md) · [Studio 장소 파일](../play/RummyChaos.rbxl)
+
+## 4.6 홈·테이블·증강 카드
+
+[![4.5와 4.6에서 같은 상태로 그린 화면](ui-46.png)](ui-regression-report.md)
+
+- 홈과 대기실은 월넛과 황동을 사용하고, 테이블은 짙은 녹색 펠트로 마감했습니다. 타일의 색과 기호, 조합 위치와 손패 정렬 규칙은 그대로입니다.
+- 조합 손잡이의 점 세 개는 작업 중, 느낌표는 조합 확인, 체크는 완성을 뜻합니다. 선택 버튼을 누르면 해당 카드의 금속 테두리가 밝아집니다. 모션 줄이기에서는 이동과 반사광을 생략합니다.
+- 개인용 그림이 있으면 카드와 보유 목록, 콜라보 도감에서 기존 컷인과 같은 그림을 사용합니다. 그림을 불러오는 동안에는 기존 심벌이 보입니다. 다운로드에 실패해도 선택할 수 있습니다.
+- [참고 자료](ui-reference-audit.md)와 [버튼 목록·적용·복구 방법](ui-regression-report.md)을 함께 제공합니다. 화면은 코드로 렌더링한 예시입니다. 실제 기기 검수와 게임 플레이 검증은 별도입니다.
+
 
 ## 4.5 캐릭터별 공통 컷인
 
@@ -76,7 +86,7 @@ A145~A150은 폭탄을 심거나 상대 패를 낚아 조합을 만들 수 있�
 
 이번 그림은 세 게임의 표현 방식을 본떴습니다. 등급마다 다른 카드 틀은 전략적 팀 전투의 증강 선택, 카드 마감과 타격감은 MARVEL SNAP, 금색 테두리와 발동 컷인은 유희왕 마스터 듀얼입니다. 색과 글자는 1920년대 카드 상자와 클럽 간판처럼 차분하게 맞췄습니다. 이 게임들의 이미지, 로고, 캐릭터는 가져오지 않았습니다.
 
-옥상 배경, 심벌 48개, 고양이 표정 16개, 장식 프레임 18개는 내장 이미지 도구로 만들었습니다. 버튼과 패널, 카드 틀, 이펙트, 로고, 입체 한글, 새 심벌 20개는 [그리기 스크립트](../scripts/art)로 그렸습니다. 글자 모양에는 [Abril Fatface](https://github.com/google/fonts/tree/main/ofl/abrilfatface)(로고와 타일 숫자)와 [나눔명조](https://github.com/google/fonts/tree/main/ofl/nanummyeongjo)(발동 글자)를 썼고 둘 다 SIL Open Font License 1.1 글꼴입니다. [PNG 원본 14장](../assets/original)과 [제작 방법](../assets/prompts.md)을 보관합니다. 테마별로 색과 문양이 달라져도 타일의 네 가지 게임 색과 기호는 유지합니다.
+옥상 배경, 심벌 48개, 고양이 표정 16개, 장식 프레임 18개는 내장 이미지 도구로 만들었습니다. 버튼과 패널, 카드 틀, 이펙트, 로고, 입체 한글, 새 심벌 20개는 [그리기 스크립트](../scripts/art)로 그렸습니다. 글자 모양에는 [Abril Fatface](https://github.com/google/fonts/tree/main/ofl/abrilfatface)(로고와 타일 숫자)와 [나눔명조](https://github.com/google/fonts/tree/main/ofl/nanummyeongjo)(발동 글자)를 썼고 둘 다 SIL Open Font License 1.1 글꼴입니다. [PNG 원본 17장](../assets/original)과 [제작 방법](../assets/prompts.md)을 보관합니다. 테마별로 색과 문양이 달라져도 타일의 네 가지 게임 색과 기호는 유지합니다.
 
 [모바일 입력](../src/client/Mobile.luau)은 한 번에 포인터 하나만 추적합니다. 손패를 바로 끌어 빈 곳에 놓거나 기존 조합에 끼울 수 있습니다. 테이블은 조합이 늘어나면 크기를 자동으로 맞추고 손패는 화살표로 페이지를 넘깁니다. 기기 방향을 따라 화면을 다시 배치하고 이동용 가상 조이스틱을 숨깁니다. [Roblox 화면 방향](https://create.roblox.com/docs/reference/engine/enums/ScreenOrientation)과 [GuiService](https://create.roblox.com/docs/reference/engine/classes/GuiService)를 사용합니다.
 
@@ -84,7 +94,7 @@ A145~A150은 폭탄을 심거나 상대 패를 낚아 조합을 만들 수 있�
 
 이 저장소는 빌드된 장소 파일을 제공합니다. GitHub 머지는 Roblox 경험 게시나 판매 개시를 수행하지 않습니다.
 
-1. **그림 표시**. [Art](../src/client/Art.luau)가 공개본에 들어 있는 시트 16개와 저장 값 109개를 읽습니다. [EncodingService](https://create.roblox.com/docs/reference/engine/classes/EncodingService)로 압축을 풉니다. 전체 시트를 펼친 RGBA 크기는 약 34.1 MiB입니다. 게시 환경과 기기에 따라 [EditableImage](https://create.roblox.com/docs/reference/engine/classes/EditableImage) 생성이 제한되거나 메모리가 부족할 수 있습니다. 캐릭터 원화를 직접 읽을 수 없으면 실루엣을, 실루엣 시트도 읽지 못하면 기본 도형을 사용합니다.
+1. **그림 표시**. [Art](../src/client/Art.luau)가 공개본에 들어 있는 시트 17개와 저장 값 115개를 읽습니다. [EncodingService](https://create.roblox.com/docs/reference/engine/classes/EncodingService)로 압축을 풉니다. 전체 시트를 펼친 RGBA 크기는 약 36.9 MiB입니다. 게시 환경과 기기에 따라 [EditableImage](https://create.roblox.com/docs/reference/engine/classes/EditableImage) 생성이 제한되거나 메모리가 부족할 수 있습니다. 캐릭터 원화를 직접 읽을 수 없으면 실루엣을, 실루엣 시트도 읽지 못하면 기본 도형을 사용합니다.
 2. **호스팅 이미지**. 승인된 Roblox 이미지 ID를 사용하는 경우 `node scripts/atlas.cjs --hosted`로 `tools/hosted`에 같은 크기의 업로드용 PNG를 내보냅니다. 이미지마다 [Art의 hosted](../src/client/Art.luau)에 해당 ID를 지정합니다. 내장 이미지를 만들 수 없으면 기본 도형과 텍스트로 조작을 유지합니다.
 3. **관리자**. Studio에서는 전부 체험 가능합니다. 비공개·예약 서버에서는 개인 소유 경험의 제작자 또는 [CommerceConfig](../src/server/CommerceConfig.luau)의 `admins`에 등록한 사용자 ID만 허용합니다. 그룹 소유 경험은 사용자 ID를 명시합니다. 공개 서버에서는 허용 목록과 무관하게 차단합니다. [연습실](../src/server/Lab.luau)의 경기, 이모티콘, 스킨은 본 경기와 분리하며 관리자 착용은 저장하지 않습니다.
 4. **모바일 접속**. 게시할 경험에서 휴대폰·태블릿을 지원 장치로 지정합니다. 기기별 여백, 회전 전환, 드래그와 손패 페이지 전환은 실기기에서 확인할 항목입니다.

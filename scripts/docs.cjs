@@ -81,16 +81,58 @@ async function collabs() {
 }
 async function roomsAndShop() {
   await collabs();
+  await rooms();
+}
+async function rooms() {
   await grid("room-bots", ["roomBots_iphone-landscape"], 1, 1100);
   await grid("orders", ["orders_iphone-landscape"], 1, 1100);
   await grid("shop", ["shop_pc"], 1, 1280);
 }
+// A before/after pair always uses the same room, aspect ratio and input state.
+// Optional --before=... is a separate directory of 4.5 public renders.
+async function comparison(before) {
+  const scenes = [["lobby", "방 목록"], ["busy", "공용 테이블과 손패"], ["draft", "무료 증강 선택"], ["shop", "증강 상점"]];
+  const w = 922, h = Math.round(w * 9/16), pad = 28, gutter = 18, header = 84, caption = 54;
+  const canvas = createCanvas(2*w + 2*pad + gutter, header + scenes.length*(h+caption) + pad);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#101820";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  for (const [i, title] of ["4.5    변경 전", "4.6    변경 후"].entries()) {
+    const x = pad+i*(w+gutter);
+    ctx.fillStyle = i === 0 ? "#b8bdc3" : "#f1d194";
+    ctx.font = "31px " + face("900");
+    ctx.fillText(title, x, 52);
+    ctx.fillRect(x,72,w,2);
+  }
+  ctx.textAlign = "right";
+  ctx.font = "19px " + face("700");
+  ctx.fillText("RUMMY CHAOS     /     UI PREVIEW", canvas.width-pad,52);
+  ctx.textAlign = "left";
+  for (const [i,[name, label]] of scenes.entries()) {
+    const y = header + i*(h+caption);
+    ctx.fillStyle = "#f1e8d5";
+    ctx.font = "24px " + face("700");
+    ctx.fillText("0" + (i+1) + "    " + label, pad, y+35);
+    const key = name+"_pc";
+    const old = await loadImage(fs.readFileSync(require("node:path").join(before, key+".png")));
+    ctx.drawImage(old, pad, y+caption, w,h);
+    ctx.drawImage(await shot(key), pad+w+gutter, y+caption, w,h);
+  }
+  save("ui-46",canvas);
+}
 async function main() {
   if (process.argv.includes("--collabs")) return collabs();
   if (process.argv.includes("--shop")) return roomsAndShop();
-  await activation();
-  if (process.argv.includes("--activation")) return;
-  await roomsAndShop();
+  if (process.argv.includes("--ui")) {
+    const before = process.argv.find(x => x.startsWith("--before="))?.slice(9);
+    if (before) await comparison(before);
+    await rooms();
+  } else {
+    await activation();
+    if (process.argv.includes("--activation")) return;
+    await roomsAndShop();
+  }
   const phone = (names, side) => names.map((n) => n + "_iphone-" + side);
   await grid("mobile", phone(["lobby", "meld", "draft", "skills"], "portrait"), 4, 440);
   await grid("landscape", phone(["lobby", "meld", "busy", "shop"], "landscape"), 2, 844);

@@ -1,44 +1,13 @@
 -- Native Roblox widgets & high-craft procedural graphics (zero external texture dependencies).
 local Tween = game:GetService("TweenService")
 local Art=require(script.Parent:WaitForChild("Art"))
+local Profiles = require(script.Parent:WaitForChild("Activation"):WaitForChild("Profiles"))
 local Wardrobe=require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"):WaitForChild("Wardrobe"))
 local K = {wear={},players={}}
 local hex = Color3.fromHex
--- Card club after dark: ink lacquer, aged brass, ivory, felt and oxblood.
-local c = {
-	bg = hex("0D1118"),
-	deep = hex("07090E"),
-	base = hex("191F2B"),
-	tile = hex("242C3B"),
-	raised = hex("3A465C"),
-	edge = hex("7F899B"),
-	dim = hex("ABAFB8"),
-	sub = hex("DFD8C8"),
-	white = hex("FBF5E7"),
-	accent = hex("E8C67E"),
-	bronze = hex("8A622A"),
-	active = hex("34506C"),
-	night = hex("2A1A09"),
-	gold = hex("D9AC55"),
-	purple = hex("C3A9D6"),
-	blue = hex("A3C1D8"),
-	danger = hex("E08478"),
-	felt = hex("1D4B3B"),
-	feltDark = hex("0E2C23"),
-	red = hex("5C1D25"),
-	emerald = hex("9ACDB0"),
-	-- Enamels of tags and markers.
-	leaf = hex("3F7F5D"),
-	flag = hex("A83F3E"),
-	mark = hex("CF5C54"),
-	amber = hex("B27A30"),
-	ink = hex("41628A"),
-	plum = hex("70518A"),
-}
-K.c = c
-K.grades = { hex("CFD7DF"), hex("E6BF6F"), hex("CBB0DF"), hex("E5A184") }
-K.seats = { c.accent, hex("DB9189"), hex("B6A2D2"), hex("9DC0CE") }
-K.inks = { hex("B22B32"), hex("21508F"), hex("26231F"), hex("B86F17"), hex("774A92") }
+local Style = require(script.Parent:WaitForChild("TableStyle"))
+local c = Style.colors
+K.c, K.grades, K.seats, K.inks = c, Style.grades, Style.seats, Style.inks
 
 local function make(class, p, x, y, w, h, color, r)
 	local v = Instance.new(class)
@@ -138,6 +107,7 @@ function K.hit(p, x, y, w, h, callback, r)
 end
 
 function K.hover(v, face, offset)
+	if K.reduced then return end
 	local origin = face.Position
 	local function lift(y)
 		K.tween(face, { Position = UDim2.fromOffset(origin.X.Offset, origin.Y.Offset + y) }, 0.11)
@@ -185,25 +155,14 @@ function K.fit(label, smallest)
 	return label
 end
 
--- top, bottom, side, ink, optional glyph outline
-local styles = {
-	primary = { hex("E0BC76"), hex("A67B37"), hex("35230C"), hex("2B1B08") },
-	go = { hex("3B7657"), hex("16432E"), hex("0A1F15"), c.white, hex("0A2217") },
-	rune = { hex("3A6E76"), hex("15383F"), hex("091B20"), c.white, hex("0A2025") },
-	ability = { hex("456589"), hex("1A2F4B"), hex("0A1626"), c.white, hex("0D1A2B") },
-	secondary = { hex("454F61"), hex("1F2634"), hex("0B0E15"), c.white, hex("0D1119") },
-	quiet = { hex("343C4B"), hex("181D27"), hex("090B11"), c.sub, hex("0B0E14") },
-	off = { hex("2B303C"), hex("1B1F28"), hex("0A0C12"), hex("878C97") },
-	red = { hex("93383A"), hex("4B151A"), hex("210709"), c.white, hex("2A090C") },
-	split = { hex("694A78"), hex("321F3D"), hex("170C1E"), c.white, hex("1D1026") },
-}
+local styles = Style.buttons
 K.styles = styles
 
 -- Gilded key cap: painted bezel and enamel face that sinks when pressed.
-function K.cap(p, x, y, w, h, style, fn, name)
+function K.cap(p, x, y, w, h, style, fn, name, focus)
 	local key = if fn then (if styles[style] then style else "secondary") else "off"
 	local palette = styles[key]
-	local r = math.min(8, math.floor(h * 0.18))
+	local r = math.min(5, math.floor(h * 0.12))
 	local v = K.hit(p, x, y, w, h, fn, r)
 	v.Name = name or "Action"
 	local depth = if h >= 60 then 6 elseif h >= 40 then 4 else 3
@@ -219,16 +178,31 @@ function K.cap(p, x, y, w, h, style, fn, name)
 	end
 	if fn then
 		local origin = face.Position
-		local function sink(d, shade)
-			K.tween(face, { Position = UDim2.fromOffset(origin.X.Offset, origin.Y.Offset + d) }, 0.07)
+		local function sink(d, shade, fade)
+			if not K.reduced then K.tween(face, { Position = UDim2.fromOffset(origin.X.Offset, origin.Y.Offset + d) }, 0.07) end
 			if skin then K.tween(skin, { ImageColor3 = shade }, 0.09) end
+			if focus then
+				if K.reduced then focus.ImageTransparency = fade
+				else K.tween(focus, { ImageTransparency = fade }, 0.09) end
+			end
 		end
-		local lit, rest, down = Color3.new(1, 1, 1), hex("EDECEA"), hex("B2AEAA")
+		local lit, rest, down = Color3.new(1, 1, 1), hex("F2F1EC"), hex("B2ABA2")
 		if skin then skin.ImageColor3 = rest end
-		v.MouseEnter:Connect(function() sink(-1, lit) end)
-		v.MouseLeave:Connect(function() sink(0, rest) end)
-		v.MouseButton1Down:Connect(function() sink(3, down) end)
-		v.MouseButton1Up:Connect(function() sink(0, rest) end)
+		-- Reflect light across the plate, never scale or move the hit rectangle.
+		if skin and key == "play" and not K.reduced then
+			local sheen = K.gradSeq(skin, ColorSequence.new({
+				ColorSequenceKeypoint.new(0, hex("EDDABE")),
+				ColorSequenceKeypoint.new(0.5, lit),
+				ColorSequenceKeypoint.new(1, hex("EDDABE")),
+			}), 20)
+			sheen.Offset = Vector2.new(-0.42, 0)
+			Tween:Create(sheen, TweenInfo.new(3.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+				{ Offset = Vector2.new(0.42, 0) }):Play()
+		end
+		v.MouseEnter:Connect(function() sink(-1, lit, 0.54) end)
+		v.MouseLeave:Connect(function() sink(0, rest, 1) end)
+		v.MouseButton1Down:Connect(function() sink(2, down, 0.02) end)
+		v.MouseButton1Up:Connect(function() sink(0, rest, 1) end)
 	end
 	return v, face, palette, h - depth
 end
@@ -240,21 +214,29 @@ local function ink(label, palette, size)
 	return K.fit(label, 9)
 end
 
-function K.button(p, x, y, w, h, caption, style, fn, size)
-	local v, face, palette, fh = K.cap(p, x, y, w, h, style, fn, "Action · " .. caption)
+function K.button(p, x, y, w, h, caption, style, fn, size, focus)
+	local v, face, palette, fh = K.cap(p, x, y, w, h, style, fn, "Action · " .. caption, focus)
 	size = size or 18
 	ink(text(face, 6, 0, w - 12, fh, caption, size, palette[4], "center", if size >= 20 then "display" else "bold"), palette, size)
 	return v
 end
+
+local nav = {
+	["표현"] = "talk", ["꾸미기"] = "tiles", ["설정"] = "settings", ["도감"] = "book",
+	["관리자"] = "admin", ["규칙"] = "help", ["메뉴"] = "menu",
+}
 
 -- Picture first, caption second. `art` is an icon index or a function(parent, x, y, d).
 function K.iconButton(p, x, y, w, h, art, caption, style, fn, size, row)
 	local v, face, palette, fh = K.cap(p, x, y, w, h, style, fn, "Action · " .. caption)
 	size = size or 14
 	local d = if row then math.min(fh - 8, 52) else math.min(fh - size - 9, w - 8)
+	if style == "nav" then d = math.floor(d * 0.82) end
 	local px = if row then math.max(8, math.min(18, w * 0.07)) else (w - d) / 2
-	local py = if row then (fh - d) / 2 else 3
-	local pic = if type(art) == "function" then art(face, px, py, d) else Art.icon(face, art, px, py, d)
+	local py = if row then (fh - d) / 2 elseif style == "nav" then (fh - size - d) * 0.5 else 3
+	local pic
+	if style == "nav" and nav[caption] then pic = Art.part(face, "nav_" .. nav[caption], px, py, d, d) end
+	if not pic then pic = if type(art) == "function" then art(face, px, py, d) else Art.icon(face, art, px, py, d) end
 	if pic and not fn and pic:IsA("ImageLabel") then
 		pic.ImageTransparency = 0.45
 	end
@@ -562,10 +544,10 @@ end
 
 -- High-craft rarity card frame for S/G/P/X augment cards (metallic bevel + holographic sheen on P/X).
 local surfaces={
-	{"465162","2B3340","161B24","EEF2F6","AAB8CA"},
-	{"6B4A25","45301A","1F1309","FAECC6","DCB468"},
-	{"5A4574","3A2B4E","1A1126","EFE4F6","B49CCE"},
-	{"7A2B2C","4F1A1D","220A0B","F8DCC4","D98A66"},
+	{"253C49","152631","0C141C","EEF2F6","AAB8CA"},
+	{"403720","26261D","121718","FAECC6","DCB468"},
+	{"393057","24223D","111825","EFE4F6","B49CCE"},
+	{"502830","2D1D28","15151E","F8DCC4","D98A66"},
 }
 local function spectrum(colors)
 	local stops = {}
@@ -575,107 +557,108 @@ local function spectrum(colors)
 	return ColorSequence.new(stops)
 end
 
--- Separate edge, interference film and light band. Motion affects the film only.
-function K.cardFrame(v, w, h, tier, animated)
+-- Screen-space metallisation. Only the narrow outer rail takes the travelling
+-- highlight. The middle of edge_light is fully transparent, including the CTA.
+function K.cardFrame(v, w, h, tier, animated, entering)
 	local i = math.clamp(tier or 1, 1, 4)
-	local swatch = surfaces[i]
-	local bright, low = hex(swatch[4]), hex(swatch[5])
-	if K.dress(v, "card_" .. i, w, h, 4) then
-		if animated and i >= 2 then
-			-- One soft band of light crosses the lacquer now and then.
-			local band = box(v, 8, 8, w - 16, h - 16, bright, 8)
-			band.ZIndex = 1
-			band.BackgroundTransparency = 0.55
+	local accent = K.grades[i]
+	local skin = K.dress(v, "card_" .. i, w, h, 4)
+	if skin then
+		if animated and entering then
+			skin.ImageTransparency = 0.55
+			K.tween(skin, { ImageTransparency = 0 }, 0.18)
+		end
+		local shine = animated and i >= 3 and Art.part(v, "edge_light", -4, -4, w+8, h+8, accent, 0.11)
+		if shine then
+			shine.ZIndex = 1
 			local film = Instance.new("UIGradient")
 			film.Rotation = 24
 			film.Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.42, 1),
-				NumberSequenceKeypoint.new(0.5, 0.45),
-				NumberSequenceKeypoint.new(0.58, 1),
+				NumberSequenceKeypoint.new(0.4, 1),
+				NumberSequenceKeypoint.new(0.5, 0.07),
+				NumberSequenceKeypoint.new(0.6, 1),
 				NumberSequenceKeypoint.new(1, 1),
 			})
 			film.Offset = Vector2.new(-1.1, 0)
-			film.Parent = band
-			local info = TweenInfo.new(2.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 1.2 + i * 0.3)
+			film.Parent = shine
+			local info = TweenInfo.new(2.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 1.6 + i * 0.28)
 			Tween:Create(film, info, { Offset = Vector2.new(1.1, 0) }):Play()
 		end
 		local crest = Art.part(v, "crest_" .. i, w / 2 - 40, -19, 80, 34)
 		if crest then crest.ZIndex = 6 end
-		return K.grades[i]
+	else
+		local swatch = surfaces[i]
+		local bright, low = hex(swatch[4]), hex(swatch[5])
+		local edge = K.stroke(v, Color3.new(1, 1, 1), if i > 2 then 3 else 2)
+		local rim = Instance.new("UIGradient")
+		rim.Color = spectrum({ low, bright, c.white, low, bright, low })
+		rim.Rotation = 34
+		rim.Parent = edge
+		K.gradSeq(v, spectrum({ hex(swatch[1]), hex(swatch[2]), hex(swatch[3]) }), 76)
+		local inset = box(v, 5, 5, w - 10, h - 10, nil, 5)
+		K.stroke(inset, bright, 1, 0.68)
+		for j = 1, i do
+			K.diamond(v, w / 2 + (j - (i + 1) / 2) * 12, 5, if i == 4 then 9 else 7, bright, 0.07)
+		end
 	end
-	local edge = K.stroke(v, Color3.new(1, 1, 1), if i > 2 then 5 else 4)
-	local rim = Instance.new("UIGradient")
-	rim.Color = spectrum({ low, bright, c.white, low, bright, low })
-	rim.Rotation = 34
-	rim.Parent = edge
-	K.gradSeq(v, spectrum({ hex(swatch[1]), hex(swatch[2]), hex(swatch[3]) }), 76)
-	local inset = box(v, 5, 5, w - 10, h - 10, nil, 15)
-	K.stroke(inset, bright, 1, 0.68)
-	local foil = box(v, 2, 2, w - 4, h - 4, c.white, 18)
-	foil.BackgroundTransparency = if i >= 3 then 0.6 else 0.76
-	local film = K.gradSeq(foil, spectrum({ low, bright, c.white, if i == 3 then c.blue else low, bright }), 30)
-	film.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.25, 1),
-		NumberSequenceKeypoint.new(0.38, 0.55),
-		NumberSequenceKeypoint.new(0.5, 0.06),
-		NumberSequenceKeypoint.new(0.55, 0.85),
-		NumberSequenceKeypoint.new(0.63, 0.55),
-		NumberSequenceKeypoint.new(0.78, 1),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	if animated then
-		local ts = TweenInfo.new(3.1 + i * 0.15, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-		film.Offset = Vector2.new(-0.87, 0)
-		Tween:Create(film, ts, { Offset = Vector2.new(0.87, 0) }):Play()
-		Tween:Create(rim, ts, { Rotation = 150 }):Play()
-		v.MouseMoved:Connect(function(px, py)
-			local pos, size = v.AbsolutePosition, v.AbsoluteSize
-			film.Rotation = 26 + math.clamp((px - pos.X) / math.max(1, size.X), 0, 1) * 42
-			rim.Offset = Vector2.new(0, math.clamp((py - pos.Y) / math.max(1, size.Y) - 0.5, -0.5, 0.5) * 0.3)
-		end)
-		v.MouseEnter:Connect(function()
-			K.tween(foil, { BackgroundTransparency = 0.58 }, 0.2)
-		end)
-		v.MouseLeave:Connect(function()
-			K.tween(foil, { BackgroundTransparency = if i >= 3 then 0.69 else 0.81 }, 0.24)
-			K.tween(film, { Rotation = 30 }, 0.32)
-		end)
-	end
-	for j = 1, i do
-		K.diamond(v, w / 2 + (j - (i + 1) / 2) * 12, 5, if i == 4 then 9 else 7, bright, 0.07)
-	end
-	return K.grades[i]
+	return accent
 end
 
--- A rotating dial behind the art leaves the type and touch targets stationary.
-function K.relic(parent, rect, card, accent, animated, span)
+-- Look up the exact same group and eye line as a cut-in, without playing it.
+-- Use ImageRect so the inventory reuses the loaded texture at every size.
+local function setPortrait(p, x, y, d, group, accent)
+	local portrait, w, h, slot = Art.portrait(p, group)
+	if not portrait then return nil end
+	local aim = slot.aim or { 0.5, 0.43 }
+	local side = math.max(1, math.floor(math.min(w, h) * (if d < 50 then 0.76 else 0.91)))
+	local sx = math.clamp(math.round(w * aim[1] - side * 0.5), 0, w-side)
+	local sy = math.clamp(math.round(h * aim[2] - side * 0.43), 0, h-side)
+	portrait.Active = false
+	portrait.Position = UDim2.fromOffset(x, y)
+	portrait.Size = UDim2.fromOffset(d, d)
+	portrait.ImageRectOffset = Vector2.new(sx, sy)
+	portrait.ImageRectSize = Vector2.new(side, side)
+	if not Art.part(portrait, "cameo", 0, 0, d, d, accent) then
+		K.stroke(portrait, accent, 1.5)
+	end
+	return portrait
+end
+
+function K.cardIcon(p, x, y, d, card, accent)
+	local group = card and Profiles.byId[card.id]
+	if not group then return K.emblem(p, x, y, d, card, accent) end
+	local image = setPortrait(p, x, y, d, group.key, accent)
+	if image then return image end
+	local symbol = K.emblem(p, x, y, d, card, accent)
+	Art.onPortrait(group.key, symbol, function(old)
+		if setPortrait(old.Parent, x, y, d, group.key, accent) then old:Destroy() end
+	end)
+	return symbol
+end
+
+-- The dial is stationary so the icon and the copy retain a sharp edge.
+function K.relic(parent, rect, card, accent, span)
 	local d = rect.w
 	local cx, cy = rect.x + d / 2, rect.y + d / 2
 	if d >= 64 then
-		local warm = K.rich(accent)
-		local shafts = Art.part(parent, "rays", cx - d * 0.86, cy - d * 0.86, d * 1.72, d * 1.72, warm, 0.4)
-		if animated then K.spin(shafts, -46) end
-		K.glow(parent, cx, cy, d * 1.6, warm)
-		local seal = K.sigil(parent, cx, cy, d * 1.26, accent, 0.55, false)
-		if animated and card.tier >= 2 then K.spin(seal, 38 - card.tier * 4) end
+		local r = d * (if span then 0.63 else 0.57)
+		Art.part(parent, "dial", cx - r, cy - r, 2*r, 2*r, accent, 0.24)
 		if span then
-			for _, side in ipairs({ -1, 1 }) do
-				local gap = d * 0.69
-				local len = span * 0.5 - gap - 31
-				local x = cx + side * gap
-				if len >= 13 then
-					local beam = box(parent, if side == 1 then x else x - len, cy, len, 1, accent)
-					beam.BackgroundTransparency = 0.45
-					K.diamond(parent, x + side * len, cy, 5, accent, 0.3)
-					K.diamond(parent, x, cy, 6, accent, 0.1)
-					K.twinkle(parent, x + side * len * 0.45, cy - side * d * 0.29, 10, accent)
+			local gap = r + 4
+			local len = span * 0.5 - gap - 24
+			if len >= 13 then
+				for _, sign in ipairs({-1, 1}) do
+					local x = cx + sign * gap
+					local line = box(parent, if sign == 1 then x else x - len, cy, len, 1, accent)
+					line.BackgroundTransparency = 0.6
+					K.diamond(parent, x + sign * len, cy, 4, accent, 0.42)
+					K.diamond(parent, x, cy, 6, accent, 0.14)
 				end
 			end
 		end
 	end
-	K.emblem(parent, rect.x, rect.y, d, card, accent)
+	K.cardIcon(parent, rect.x, rect.y, d, card, accent)
 end
 
 function K.motif(parent, style, x, y, d, tint, fade)
@@ -803,7 +786,8 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 	local faceColor = if t.sealed then hex("D9C7C2") elseif blocked
 		then hex("D9C7C2")
 		elseif isJ then hex("EDE4F1")
-		elseif chosen then hex("FBEBC0")
+		elseif chosen then hex("FFE7A6")
+		elseif style.id == "ivory" then c.ivory:Lerp(c.white, 0.48)
 		else hex(style.face)
 	local suit = if isJ then 5 else t.c
 	local tint = K.inks[suit]

@@ -2,6 +2,10 @@
 // The generated fixture runs the actual UI source with deterministic signals, tween end points,
 // mock content and real game snapshots. No disk access, purchases or sounds in the simulated client.
 const { fixture, read } = require("./fixture.cjs");
+// An archived client can be replayed against exactly the same snapshots and input scripts.
+const client = process.env.UI_CLIENT || "src/client";
+const readClient = (name) => read(require("path").join(client, name + ".luau"));
+const trace = process.argv.includes("--controls");
 const banks = {};
 if (process.env.PREVIEW_ATLAS) {
   const dir = process.env.PREVIEW_ATLAS;
@@ -12,23 +16,24 @@ if (process.env.PREVIEW_ATLAS) {
 let content =
   "local bundledPortraits = {" + Object.entries(banks).map(([k,v])=>k+"={"+v+"}").join(",") + "}\n" +
   "local texturesDisabled=" + process.argv.includes("--fallback") + "\n" + read("tests/ui/Prelude.luau");
-content += "\nmodules.Portraits=(function()\n" + read("src/client/Activation/Portraits.luau") + "\nend)()\n";
-for (const name of ["Sprites", "Art", "Kit", "Signature", "Vfx", "Layout", "Lounge", "Mobile", "Home"]) {
+content += "\nmodules.Portraits=(function()\n" + readClient("Activation/Portraits") + "\nend)()\n";
+content += "\nmodules.Profiles=(function()\n" + readClient("Activation/Profiles") + "\nend)()\n";
+for (const name of ["Sprites", ...(require("fs").existsSync(require("path").join(client,"TableStyle.luau")) ? ["TableStyle"] : []), "Art", "Kit", "Signature", "Vfx", "Layout", "Lounge", "Mobile", "Home"]) {
   content +=
-    "\nmodules." + name + "=(function(script)\n" + read("src/client/" + name + ".luau") + "\nend)(child)\n";
+    "\nmodules." + name + "=(function(script)\n" + readClient(name) + "\nend)(child)\n";
 }
-for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Recordings", "Voice", "Cues", "Profiles", "Casts", "Motifs", "Cutin", "Controller", "Gallery", "Preview"]) {
+for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Recordings", "Voice", "Cues", "Casts", "Motifs", "Cutin", "Controller", "Gallery", "Preview"]) {
   content +=
-    "\nmodules." + name + "=(function(script)\n" + read("src/client/Activation/" + name + ".luau") + "\nend)(child)\n";
+    "\nmodules." + name + "=(function(script)\n" + readClient("Activation/" + name) + "\nend)(child)\n";
 }
 if (process.argv.includes("--audio-check")) {
   content += "\nlocal Random = {new=function() return {NextNumber=function() return 0 end} end}\n";
-  content += "local mixer = (function()\n" + read("src/client/Audio.luau") + "\nend)()\n";
+  content += "local mixer = (function()\n" + readClient("Audio") + "\nend)()\n";
   fixture(content + read("tests/ui/Audio.luau"), false);
   return;
 }
 content +=
-  "\nlocal function exercise(device,dump,clip,audit,effects)\n setSize(device)\n" + read("src/client/Game.client.luau");
+  "\nlocal function exercise(device,dump,clip,audit,effects)\n setSize(device)\n" + readClient("Game.client");
 const prismReel = process.argv.includes("--prism-reel");
 const reel = prismReel || process.argv.includes("--reel");
 const cutins = process.argv.includes("--cutins") || process.argv.includes("--cutin-check") || process.argv.includes("--cutin-reel");
@@ -38,6 +43,10 @@ if (movie && !["pc", "iphone-portrait", "iphone-landscape"].includes(movieDevice
   throw Error("CUTIN_DEVICE must be pc, iphone-portrait or iphone-landscape");
 const activation = cutins || reel || process.argv.includes("--activation") || process.argv.includes("--fx-check");
 let scenes = read("tests/ui/Scenes.luau");
+if (trace) {
+  scenes = read("tests/ui/Controls.luau") + "\n" + scenes.replace(
+    "local function capture(name, frozenBoard)", "$&\n traceInputs(name)");
+}
 if (cutins) {
   scenes = scenes.slice(0, scenes.indexOf("assert(requests[1].op")) +
     "\nlocal function exerciseCutins(movie)\n" + read("tests/ui/Cutins.luau") + "\nend\nexerciseCutins(" + movie + ")\n";
@@ -68,11 +77,19 @@ const sizes = [
 ];
 // Voice and other extras widen the button group. An ultra-wide and a square window stretch the page.
 if (audit) sizes.push(["pc-voice", 1100, 620, 0, 0, 0, 0, 300, true], ["pc-wide", 2560, 1080, 0, 0, 0, 0, 164, true], ["pc-square", 1000, 900, 0, 0, 0, 0, 164, true]);
+const only = process.argv.find(x => x.startsWith("--device="))?.slice(9).split(",");
+if (only?.some(id => !sizes.some(([name]) => name === id))) throw Error("Unknown --device");
 for (const [name, ...n] of sizes) {
+  if (only && !only.includes(name)) continue;
   if (reel && name !== "pc") continue;
   if (movie && name !== movieDevice) continue;
   if (activation && dump && name !== "pc" && !name.startsWith("iphone-")) continue;
   content += `exercise({"${name}",${n.join(",")}},${dump},${clip && name === "pc"},${audit},${effects && ["pc", "iphone-portrait", "iphone-landscape"].includes(name)})\n`;
 }
 const output = fixture(content, dump);
+if (trace && !process.exitCode) {
+  const lines = output.split("\n").filter(l => /^(KEY|TREE|MOVE)\t/.test(l));
+  require("fs").mkdirSync("tools", { recursive: true });
+  require("fs").writeFileSync(process.env.UI_TRACE || "tools/controls.tsv", lines.join("\n") + "\n");
+}
 if (audit && !process.exitCode) require("./typography.cjs")(output);

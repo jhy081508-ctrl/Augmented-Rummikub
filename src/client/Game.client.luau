@@ -714,7 +714,7 @@ local function updateDragVisuals(ps, screenPos)
 	pill.Position = UDim2.fromOffset(math.clamp(px-63,0,math.max(0,dragLayer.AbsoluteSize.X-126)),math.max(0,py-shift-28))
 	local pst = pill:FindFirstChildOfClass("UIStroke")
 	if pst then pst.Color = tint end
-	plbl.Text = msg
+	plbl.Text = if hit.allowed then msg else "×  " .. msg
 	plbl.TextColor3 = tint
 end
 
@@ -1240,7 +1240,7 @@ local function augmentChips(parent, left, topY, w, h)
 		local cw = math.max(math.floor(e.width * squeeze), math.ceil(Layout.span(e.label, 10) * 1.08) + side + 17)
 		local chip = K.hit(viewport, x, 4, cw, h - 8, e.fn, 7)
 		dressChip(chip, cw, h - 8, e.tint, e.hot, e.ready)
-		K.emblem(chip, 4, (h - 8 - side) / 2, side, e.def, e.tint)
+		K.cardIcon(chip, 4, (h - 8 - side) / 2, side, e.def, e.tint)
 		-- One line high, so a narrow chip gets smaller letters and never a second line.
 		K.fit(text(chip, side + 5, (h - 28) / 2, cw - side - 10, 20, e.label, size, if e.hot or e.ready then c.white else e.tint, "center", "bold"), 10)
 		chipRefs[e.id] = chip
@@ -1358,21 +1358,21 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 			dot.BackgroundTransparency = 0.2 + (i % 5) * 0.13
 		end
 	else
-		-- Cloth in the chosen colour, a lamp above the middle, then the walnut and brass rail.
-		K.grad(v,hex(felt.felt):Lerp(hex(felt.foil),0.10),hex(felt.felt):Lerp(hex(felt.shadow),0.6),90)
-		local lamp=K.part(v,"glow",w*0.05,-h*0.12,w*0.9,h*1.2,hex(felt.felt):Lerp(hex(felt.foil),0.5),0.5)
-		if lamp then
-			local round=math.min(h*0.82,w*0.6,430)
-			K.part(v,"sigil",(w-round)/2,h*0.54-round/2,round,round,hex(felt.foil),0.88)
-			K.part(v,"table",-4,-4,w+8,h+8)
-		else
-			K.stroke(v,hex(felt.foil),2,0.3)
+		-- Keep the grain, lamp and rim behind the original interactive area.
+		local house = felt.id == "ivory"
+		local cloth = if house then c.felt else hex(felt.felt)
+		local shade = if house then c.feltDark else cloth:Lerp(hex(felt.shadow), 0.6)
+		K.grad(v, cloth:Lerp(hex(felt.foil), 0.06), shade, 90)
+		K.part(v, "glow", w*0.05, -h*0.12, w*0.9, h*1.2, cloth:Lerp(hex(felt.foil), 0.34), 0.69)
+		K.part(v, "cloth", 4, 4, w-8, h-8, nil, if house then 0.13 else 0.58)
+		if not K.part(v, "table", -4, -4, w+8, h+8) then
+			K.stroke(v, hex(felt.foil), 2, 0.3)
 		end
 		Art.corners(v,felt,w,h)
 		local diameter = math.min(156,h*0.54)
 		local crest = Art.icon(v,felt.icon,(w-diameter)*0.5,h*0.54-diameter/2,diameter)
 		if crest then
-			crest.ImageTransparency = 0.82
+			crest.ImageTransparency = if house then 0.93 else 0.87
 		else
 			K.motif(v,felt,w/2,h*0.54,diameter,hex(felt.foil),0.89)
 		end
@@ -1476,8 +1476,8 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 		local state = check.states[i]
 		local staging = (state == "error" and #g.ids <= 2)
 		local invalidBig = (state == "error" and #g.ids >= 3)
-		local tint = if invalidBig then c.danger elseif staging then hex("E6B974") elseif g.ruleId then c.purple elseif state == "new" then c.accent else c.white
-		local bgCol = if invalidBig then c.red elseif staging then hex("402D14") elseif g.ruleId then hex("2D2240") elseif state == "new" then hex("3B331C") else c.deep
+		local tint = if invalidBig then c.danger elseif staging then hex("E6B974") elseif g.ruleId then c.purple elseif state == "new" then c.emerald else c.white
+		local bgCol = if invalidBig then c.red elseif staging then hex("402D14") elseif g.ruleId then hex("2D2240") elseif state == "new" then c.felt else c.deep
 		local group = box(area, 4 + pos.x, 8 + pos.y, pos.w, pos.h, bgCol, 12)
 		if K.dress(group, if state == "base" then "well" else "chip", pos.w, pos.h, 1, if state == "base" then nil else tint) then
 			if state == "new" then K.halo(group, pos.w, pos.h, tint, 0.1) end
@@ -1494,10 +1494,16 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 		grip.BackgroundColor3 = tint
 		grip.BackgroundTransparency = if planning then 0.86 else 1
 		local dotTint = if planning then tint:Lerp(c.white, 0.25) else c.dim
-		for row = 0, 2 do
-			local dy = (pos.h - 8) * 0.5 - 10 + row * 8
-			for col = 0, 1 do
-				box(grip, gripWidth*0.5-4 + col * 5, dy, 3, 3, dotTint, 2)
+		-- The glyph is a child of the very same drag handle. Nothing is
+		-- added to the placement model, even for an incomplete group.
+		local glyph = if invalidBig then "error" elseif staging then "pending" elseif state == "new" then "new" else "base"
+		local gw = math.min(gripWidth, 18, (pos.h - 8) * 2/3)
+		if not K.part(grip, "grip_" .. glyph, (gripWidth-gw)/2, (pos.h-8-gw*1.5)/2, gw, gw*1.5, dotTint) then
+			for row = 0, 2 do
+				local dy = (pos.h - 8) * 0.5 - 10 + row * 8
+				for col = 0, 1 do
+					box(grip, gripWidth*0.5-4 + col * 5, dy, 3, 3, dotTint, 2)
+				end
 			end
 		end
 		if planning then
@@ -1576,7 +1582,7 @@ end
 
 local startCast
 local function rack(parent, x, y, w, h, check, selection)
-	local v = K.panel(parent, x, y, w, h, nil, nil, 18)
+	local v = K.panel(parent, x, y, w, h, nil, nil, 18, "register")
 	rackBox = v
 	local hand = Layout.order(s.hand or {}, check.placed, tiles, byNumber, recent)
 	K.outline(text(v, 16, 6, 145, 34, "내 손패 " .. #hand .. "장", if touch then 20 else 18, c.white, "left", "display"), c.deep, 2)
@@ -1863,7 +1869,7 @@ local function cardView(v, w, h, o, isDraft)
 	local id = o.id
 	local card = C.byId[id]
 	local t = card.tier
-	local accent = K.cardFrame(v, w, h, t, not reduceMotion)
+	local accent = K.cardFrame(v, w, h, t, not reduceMotion, animate)
 	local catName = C.categories[card.category] or ""
 	local kindTag = if card.kind == "passive" then "자동" else "수동"
 	local syn = buildSynergyTexts(id, o.collabHint)
@@ -1910,7 +1916,7 @@ local function cardView(v, w, h, o, isDraft)
 		text(content, w - 122, m.pillY, 104, 22, kindTag .. " 발동", tagSize, c.sub, "right")
 	end
 
-	K.relic(content, m.icon, card, accent, not reduceMotion, if not m.compactHead then w else nil)
+	K.relic(content, m.icon, card, accent, if not m.compactHead then w else nil)
 	local titleAlign = if m.compactHead then "left" else "center"
 	K.outline(K.fit(text(content, m.title.x, m.title.y, m.title.w, m.title.h, card.name, m.titleSize + 2, c.white, titleAlign, "display"), 13), c.deep, 2.5)
 	K.fit(text(content, m.cond.x, m.cond.y, m.cond.w, m.cond.h, card.condition or "", tagSize, c.accent, titleAlign, "bold"), 9)
@@ -1962,7 +1968,10 @@ local function cardView(v, w, h, o, isDraft)
 		text(content, cx - 39, cy - 12, 78, 24, "단독 효과", tagSize, accent, "center")
 	end
 
-	btn(content, m.btn.x, m.btn.y, m.btn.w, m.btn.h, actionLabel, style, onAct, if m.btn.h < 40 then 17 elseif m.btn.h > 46 then 22 else 19)
+	-- Reuse the action button’s native press state. No additional hit area.
+	local focus = onAct and K.part(v, "edge_light", -4, -4, w+8, h+8, accent, 1)
+	btn(content, m.btn.x, m.btn.y, m.btn.w, m.btn.h, actionLabel, style, onAct,
+		if m.btn.h < 40 then 17 elseif m.btn.h > 46 then 22 else 19, focus)
 end
 
 local function resultRows(y, h)
@@ -2309,7 +2318,7 @@ local function buildView(v, w, h)
 		local isTemp = (id == p.tempAugment)
 		local accent = K.grades[card.tier]
 		local row = K.row(area, 3, 3 + (i - 1) * rowH, rw, rowH - 9, accent)
-		K.emblem(row, 8, 9, 60, card, accent)
+		K.cardIcon(row, 8, 9, 60, card, accent)
 		-- Per-match counters published by the server, such as charges and levels.
 		local memo = p.notes and p.notes[id]
 		local name = card.name .. (if isTemp then " (임시)" elseif p.stolen==id then " (탈취)" elseif id=="A154" and use and s.eggNumber then " · "..s.eggNumber.."번 "..s.eggGold.."G" elseif id=="A121" and p.luckyNumber then " · "..p.luckyNumber else "") .. (if memo then " · " .. memo else "")
@@ -2354,7 +2363,7 @@ local function orderView(v, w, h)
 		local note = if offer.missing == 1 then "구매 시 3/3 프리즘" else "구매 시 2/3 연계"
 		local status = if offer.slot then "진열" else "주문"
 		local rwText = if narrow then rw - 24 else rw - 186
-		K.emblem(row, 10, 10, 54, def, accent)
+		K.cardIcon(row, 10, 10, 54, def, accent)
 		K.fit(text(row, 74, 7, rwText - 62, 27, recipe.name .. "  ·  " .. note, 16, if offer.missing == 1 then c.emerald else c.sub, "left", "bold"), 10)
 		K.fit(text(row, 74, 35, rwText - 62, 29, C.tiers[def.tier] .. "  " .. def.name, 21, accent, "left", "display"), 11)
 		K.fit(text(row, 12, 66, rwText, if narrow then 35 else 48, if offer.missing == 1 then recipe.summary else recipe.pairName .. "  ·  " .. recipe.pairDesc, 15, c.white, "left", "regular", true), 9)
@@ -2386,9 +2395,8 @@ local function replaceView(v, w, h)
 	local area = K.scroll(v, 15, 140, w - 30, h - (if pendingReplace.op == "claimFree" then 214 else 154), #me.build * 84 + 4, positions, "replace")
 	for i, id in ipairs(me.build) do
 		local def = C.byId[id]
-		local row = box(area, 3, (i - 1) * 84, rw, 76, c.deep, 14)
-		row.BackgroundTransparency = 0.5
-		K.emblem(row, 8, 11, 54, def, K.grades[def.tier])
+		local row = K.row(area, 3, (i - 1) * 84, rw, 76, K.grades[def.tier])
+		K.cardIcon(row, 8, 11, 54, def, K.grades[def.tier])
 		K.fit(text(row, 72, 5, rw - 196, 26, def.name, 18, K.grades[def.tier]), 11)
 		K.fit(text(row, 72, 31, rw - 196, 41, def.desc, 14, c.white, nil, "regular", true), 9)
 		local needed = pendingReplace.order and table.find(C.comboById[pendingReplace.order.recipe].requiredIds, id)
@@ -2436,7 +2444,7 @@ local function recipes(v, w, h)
 		local accent = K.grades[def.tier + 1]
 		local row = K.row(area, 5, 6 + (i - 1) * rowH, rw - 4, rowH - 12, if item.left == 0 then c.emerald else accent)
 		if item.left == 0 then K.halo(row, rw - 4, rowH - 12, c.emerald, 0.35) end
-		K.emblem(row, 8, 8, 58, def, accent)
+		K.cardIcon(row, 8, 8, 58, def, accent)
 		local names = {}
 		for _, id in ipairs(def.requiredIds) do
 			table.insert(names, (if owned[id] then "✓ " else "") .. C.byId[id].name)
