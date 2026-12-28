@@ -3,14 +3,14 @@
 local Art = {}
 local hosted = {
 	rooftop = 0, reactions = 0, relics = 0, arsenal = 0, arcana = 0, inlay = 0, gilding = 0,
-	chrome = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0, signatures = 0, cutins = 0,
+	chrome = 0, salon = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0, signatures = 0, cutins = 0,
 }
 local sprites = require(script.Parent:WaitForChild("Sprites"))
 local bank = {}
 local sheets = { "relics", "arsenal", "arcana", "legends" }
 -- Part name to its sheet and cut-out.
 local parts = {}
-for _, sheet in ipairs({ "chrome", "stage" }) do
+for _, sheet in ipairs({ "chrome", "stage", "salon" }) do
 	for name, cut in pairs(sprites[sheet]) do
 		parts[name] = { sheet = sheet, cut = cut }
 	end
@@ -115,12 +115,12 @@ end
 -- Everything on the first screen loads at once, the rest a frame at a time.
 -- A sheet that a screen could not get earlier is tried again with more patience.
 function Art.preload()
-	for i, key in ipairs({ "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation", "signatures", "cutins" }) do
+	for i, key in ipairs({ "salon", "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation", "signatures", "cutins" }) do
 		if not bank[key] then
 			local ok, result = pcall(load, key, true)
 			if ok then bank[key] = result end
 		end
-		if i >= 4 then task.wait() end
+		if i >= 5 then task.wait() end
 	end
 	preloadPortraits()
 end

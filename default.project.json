@@ -16,6 +16,9 @@
       "StarterPlayerScripts": {
         "ChaosUI": {
           "$path": "src/client/Game.client.luau",
+          "TableStyle": {
+            "$path": "src/client/TableStyle.luau"
+          },
           "Kit": {
             "$path": "src/client/Kit.luau"
           },

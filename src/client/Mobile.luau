@@ -203,7 +203,7 @@ function Mobile.header(page, s, layout, o)
 	for i = #o.actions, 1, -1 do
 		local a = o.actions[i]
 		x -= bw + gap
-		K.iconButton(page, x, 4, bw, h, a.art, a.label, a.style, a.fn, if many then 13 else 14)
+		K.iconButton(page, x, 4, bw, h, a.art, a.label, if a.style == "secondary" then "nav" else a.style, a.fn, if many then 13 else 14)
 	end
 	x -= gap
 	layout.inline = false

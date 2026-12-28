@@ -17,7 +17,7 @@ let content =
   "local bundledPortraits = {" + Object.entries(banks).map(([k,v])=>k+"={"+v+"}").join(",") + "}\n" +
   "local texturesDisabled=" + process.argv.includes("--fallback") + "\n" + read("tests/ui/Prelude.luau");
 content += "\nmodules.Portraits=(function()\n" + readClient("Activation/Portraits") + "\nend)()\n";
-for (const name of ["Sprites", "Art", "Kit", "Signature", "Vfx", "Layout", "Lounge", "Mobile", "Home"]) {
+for (const name of ["Sprites", ...(require("fs").existsSync(require("path").join(client,"TableStyle.luau")) ? ["TableStyle"] : []), "Art", "Kit", "Signature", "Vfx", "Layout", "Lounge", "Mobile", "Home"]) {
   content +=
     "\nmodules." + name + "=(function(script)\n" + readClient(name) + "\nend)(child)\n";
 }
@@ -76,7 +76,10 @@ const sizes = [
 ];
 // Voice and other extras widen the button group. An ultra-wide and a square window stretch the page.
 if (audit) sizes.push(["pc-voice", 1100, 620, 0, 0, 0, 0, 300, true], ["pc-wide", 2560, 1080, 0, 0, 0, 0, 164, true], ["pc-square", 1000, 900, 0, 0, 0, 0, 164, true]);
+const only = process.argv.find(x => x.startsWith("--device="))?.slice(9).split(",");
+if (only?.some(id => !sizes.some(([name]) => name === id))) throw Error("Unknown --device");
 for (const [name, ...n] of sizes) {
+  if (only && !only.includes(name)) continue;
   if (reel && name !== "pc") continue;
   if (movie && name !== movieDevice) continue;
   if (activation && dump && name !== "pc" && !name.startsWith("iphone-")) continue;

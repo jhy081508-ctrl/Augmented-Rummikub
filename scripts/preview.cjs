@@ -168,7 +168,7 @@ function render(p) {
       im = imgs[key];
     if (!im) return;
     ctx.globalAlpha = 1 - p[24];
-    if (key === "chrome" || key === "stage" || key === "letters" || key === "activation" || key === "signatures" || key === "cutins" || key.startsWith("portrait") || key === "wordmark") part(im, p, w, h);
+    if (key === "salon" || key === "chrome" || key === "stage" || key === "letters" || key === "activation" || key === "signatures" || key === "cutins" || key.startsWith("portrait") || key === "wordmark") part(im, p, w, h);
     else if (+index) {
       let cols = key === "inlay" || key === "gilding" ? 3 : 4,
         sw = im.width / cols,

@@ -4,41 +4,9 @@ local Art=require(script.Parent:WaitForChild("Art"))
 local Wardrobe=require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"):WaitForChild("Wardrobe"))
 local K = {wear={},players={}}
 local hex = Color3.fromHex
--- Card club after dark: ink lacquer, aged brass, ivory, felt and oxblood.
-local c = {
-	bg = hex("0D1118"),
-	deep = hex("07090E"),
-	base = hex("191F2B"),
-	tile = hex("242C3B"),
-	raised = hex("3A465C"),
-	edge = hex("7F899B"),
-	dim = hex("ABAFB8"),
-	sub = hex("DFD8C8"),
-	white = hex("FBF5E7"),
-	accent = hex("E8C67E"),
-	bronze = hex("8A622A"),
-	active = hex("34506C"),
-	night = hex("2A1A09"),
-	gold = hex("D9AC55"),
-	purple = hex("C3A9D6"),
-	blue = hex("A3C1D8"),
-	danger = hex("E08478"),
-	felt = hex("1D4B3B"),
-	feltDark = hex("0E2C23"),
-	red = hex("5C1D25"),
-	emerald = hex("9ACDB0"),
-	-- Enamels of tags and markers.
-	leaf = hex("3F7F5D"),
-	flag = hex("A83F3E"),
-	mark = hex("CF5C54"),
-	amber = hex("B27A30"),
-	ink = hex("41628A"),
-	plum = hex("70518A"),
-}
-K.c = c
-K.grades = { hex("CFD7DF"), hex("E6BF6F"), hex("CBB0DF"), hex("E5A184") }
-K.seats = { c.accent, hex("DB9189"), hex("B6A2D2"), hex("9DC0CE") }
-K.inks = { hex("B22B32"), hex("21508F"), hex("26231F"), hex("B86F17"), hex("774A92") }
+local Style = require(script.Parent:WaitForChild("TableStyle"))
+local c = Style.colors
+K.c, K.grades, K.seats, K.inks = c, Style.grades, Style.seats, Style.inks
 
 local function make(class, p, x, y, w, h, color, r)
 	local v = Instance.new(class)
@@ -185,25 +153,14 @@ function K.fit(label, smallest)
 	return label
 end
 
--- top, bottom, side, ink, optional glyph outline
-local styles = {
-	primary = { hex("E0BC76"), hex("A67B37"), hex("35230C"), hex("2B1B08") },
-	go = { hex("3B7657"), hex("16432E"), hex("0A1F15"), c.white, hex("0A2217") },
-	rune = { hex("3A6E76"), hex("15383F"), hex("091B20"), c.white, hex("0A2025") },
-	ability = { hex("456589"), hex("1A2F4B"), hex("0A1626"), c.white, hex("0D1A2B") },
-	secondary = { hex("454F61"), hex("1F2634"), hex("0B0E15"), c.white, hex("0D1119") },
-	quiet = { hex("343C4B"), hex("181D27"), hex("090B11"), c.sub, hex("0B0E14") },
-	off = { hex("2B303C"), hex("1B1F28"), hex("0A0C12"), hex("878C97") },
-	red = { hex("93383A"), hex("4B151A"), hex("210709"), c.white, hex("2A090C") },
-	split = { hex("694A78"), hex("321F3D"), hex("170C1E"), c.white, hex("1D1026") },
-}
+local styles = Style.buttons
 K.styles = styles
 
 -- Gilded key cap: painted bezel and enamel face that sinks when pressed.
 function K.cap(p, x, y, w, h, style, fn, name)
 	local key = if fn then (if styles[style] then style else "secondary") else "off"
 	local palette = styles[key]
-	local r = math.min(8, math.floor(h * 0.18))
+	local r = math.min(5, math.floor(h * 0.12))
 	local v = K.hit(p, x, y, w, h, fn, r)
 	v.Name = name or "Action"
 	local depth = if h >= 60 then 6 elseif h >= 40 then 4 else 3
@@ -220,14 +177,25 @@ function K.cap(p, x, y, w, h, style, fn, name)
 	if fn then
 		local origin = face.Position
 		local function sink(d, shade)
-			K.tween(face, { Position = UDim2.fromOffset(origin.X.Offset, origin.Y.Offset + d) }, 0.07)
+			if not K.reduced then K.tween(face, { Position = UDim2.fromOffset(origin.X.Offset, origin.Y.Offset + d) }, 0.07) end
 			if skin then K.tween(skin, { ImageColor3 = shade }, 0.09) end
 		end
-		local lit, rest, down = Color3.new(1, 1, 1), hex("EDECEA"), hex("B2AEAA")
+		local lit, rest, down = Color3.new(1, 1, 1), hex("F2F1EC"), hex("B2ABA2")
 		if skin then skin.ImageColor3 = rest end
+		-- Reflect light across the plate, never scale or move the hit rectangle.
+		if skin and key == "play" and not K.reduced then
+			local sheen = K.gradSeq(skin, ColorSequence.new({
+				ColorSequenceKeypoint.new(0, hex("EDDABE")),
+				ColorSequenceKeypoint.new(0.5, lit),
+				ColorSequenceKeypoint.new(1, hex("EDDABE")),
+			}), 20)
+			sheen.Offset = Vector2.new(-0.42, 0)
+			Tween:Create(sheen, TweenInfo.new(3.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+				{ Offset = Vector2.new(0.42, 0) }):Play()
+		end
 		v.MouseEnter:Connect(function() sink(-1, lit) end)
 		v.MouseLeave:Connect(function() sink(0, rest) end)
-		v.MouseButton1Down:Connect(function() sink(3, down) end)
+		v.MouseButton1Down:Connect(function() sink(2, down) end)
 		v.MouseButton1Up:Connect(function() sink(0, rest) end)
 	end
 	return v, face, palette, h - depth
@@ -247,14 +215,22 @@ function K.button(p, x, y, w, h, caption, style, fn, size)
 	return v
 end
 
+local nav = {
+	["표현"] = "talk", ["꾸미기"] = "tiles", ["설정"] = "settings", ["도감"] = "book",
+	["관리자"] = "admin", ["규칙"] = "help", ["메뉴"] = "menu",
+}
+
 -- Picture first, caption second. `art` is an icon index or a function(parent, x, y, d).
 function K.iconButton(p, x, y, w, h, art, caption, style, fn, size, row)
 	local v, face, palette, fh = K.cap(p, x, y, w, h, style, fn, "Action · " .. caption)
 	size = size or 14
 	local d = if row then math.min(fh - 8, 52) else math.min(fh - size - 9, w - 8)
+	if style == "nav" then d = math.floor(d * 0.82) end
 	local px = if row then math.max(8, math.min(18, w * 0.07)) else (w - d) / 2
-	local py = if row then (fh - d) / 2 else 3
-	local pic = if type(art) == "function" then art(face, px, py, d) else Art.icon(face, art, px, py, d)
+	local py = if row then (fh - d) / 2 elseif style == "nav" then (fh - size - d) * 0.5 else 3
+	local pic
+	if style == "nav" and nav[caption] then pic = Art.part(face, "nav_" .. nav[caption], px, py, d, d) end
+	if not pic then pic = if type(art) == "function" then art(face, px, py, d) else Art.icon(face, art, px, py, d) end
 	if pic and not fn and pic:IsA("ImageLabel") then
 		pic.ImageTransparency = 0.45
 	end

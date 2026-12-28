@@ -49,8 +49,8 @@ function Home.scene(canvas, portrait)
 		return
 	end
 	img.Size = UDim2.fromScale(1, 1)
-	fade(canvas, hex("06080D"), 0, { { 0, 0.3 }, { 0.42, 0.55 }, { 0.62, 1 }, { 1, 1 } })
-	fade(canvas, hex("06080D"), 90, { { 0, 1 }, { 0.52, 1 }, { 0.78, 0.3 }, { 1, 0.08 } })
+	fade(canvas, hex("05141C"), 0, { { 0, 0.1 }, { 0.41, 0.28 }, { 0.62, 1 }, { 1, 1 } })
+	fade(canvas, hex("070E15"), 90, { { 0, 0.6 }, { 0.15, 1 }, { 0.54, 1 }, { 0.78, 0.32 }, { 1, 0.04 } })
 end
 
 -- Tables with a free seat come first, the fullest on top. Running matches can be watched.
@@ -94,7 +94,7 @@ function Home.new(send, refresh)
 				K.outline(K.fit(ink, 14), c.deep, 5)
 			end
 		end
-		if o.animate and not K.reduced then K.arrive(mark, 26, 0.05) end
+		if o.animate and not K.reduced then K.arrive(mark, 8, 0.03) end
 	end
 
 	-- The panel's heading with a brass count right behind it.
@@ -108,7 +108,7 @@ function Home.new(send, refresh)
 	local function roomRow(list, room, y, w, h)
 		local state = rank(room)
 		local open = state == 1
-		local row = K.row(list, 0, y, w, h, if open then c.accent else c.edge)
+		local row = K.panel(list, 0, y, w, h, if open then c.felt else c.tile, c.bg, 5, if open then "open" else "watching")
 		local d = h - 18
 		local medal = box(row, 13, 9, d, d, c.deep, d / 2)
 		K.dress(medal, "medal", d, d, 3)
@@ -129,7 +129,7 @@ function Home.new(send, refresh)
 
 	local function register(page, s, x, y, w, h, o)
 		local rooms = sorted(s.rooms)
-		local dock = K.panel(page, x, y, w, h, nil, nil, 18)
+		local dock = K.panel(page, x, y, w, h, nil, nil, 7, "register")
 		heading(dock, "열린 방", tostring(#rooms))
 		local note = s.error or (if #rooms > 0 then "빈자리가 있는 방부터 보여요" else "")
 		K.fit(text(dock, 190, 14, w - 214, 36, note, 15, if s.error then c.danger else c.sub, "right", "bold"), 10)
@@ -151,16 +151,21 @@ function Home.new(send, refresh)
 			K.fit(text(list, 10, top + d + 36, iw - 20, 26, "방을 만들면 다른 사람에게 바로 보여요", 15, c.sub, "center", "bold"), 10)
 		end
 
+		-- Only the unused space at the bottom of a short list gets a watermark.
+		local spare = ih - #rooms * step
+		if #rooms > 0 and spare >= 78 then
+			local mark = math.min(190, (spare - 24) * 208 / 96)
+			Art.part(list, "trio", (iw - mark) / 2, ih - spare / 2 - mark * 48 / 208, mark, mark * 96 / 208, c.accent, 0.68)
+		end
 		-- The two ways in share the foot of the register.
 		local by = h - foot - 18
 		local side = math.floor((w - 48) * 0.36)
 		local big = w - 48 - side - 8
-		local play = btn(dock, 24, by, big, foot, "바로 플레이", "go", function()
+		btn(dock, 24, by, big, foot, "바로 플레이", "play", function()
 			local best = rooms[1]
 			if best and rank(best) == 1 then enter(best) else create() end
 		end, 34)
-		K.pulse(play, 1.012, 1.3)
-		btn(dock, 32 + big, by, side, 50, "방 만들기", "primary", create, 21)
+		btn(dock, 32 + big, by, side, 50, "방 만들기", "go", create, 21)
 		btn(dock, 32 + big, by + 54, side, foot - 54, if hints then "추천 조합  켬" else "추천 조합  끔", if hints then "rune" else "quiet", function()
 			hints = not hints
 			refresh()
@@ -168,7 +173,7 @@ function Home.new(send, refresh)
 	end
 
 	local function waiting(page, s, x, y, w, h, o)
-		local dock = K.panel(page, x, y, w, h, nil, nil, 18)
+		local dock = K.panel(page, x, y, w, h, nil, nil, 7, "register")
 		heading(dock, "대기실", s.count .. "/" .. C.seats)
 		if s.error then K.fit(text(dock, 196, 14, w - 344, 36, s.error, 14, c.danger, "right", "bold"), 9) end
 		btn(dock, w - 142, 9, 122, 44, "방 나가기", "red", function() send("roomLeave") end, 16)
@@ -184,7 +189,7 @@ function Home.new(send, refresh)
 			local taken = i <= s.count
 			local cx, cy = 20 + (i - 1) % 2 * (cw + 10), top + math.floor((i - 1) / 2) * (ch + 10)
 			local card = box(dock, cx, cy, cw, ch, c.deep, 14)
-			if not K.dress(card, if not taken then "well" elseif i == s.seat then "seat_mine" else "seat", cw, ch) then
+			if not K.dress(card, if not taken then "vacant" elseif i == s.seat then "seat_mine" else "seat", cw, ch) then
 				card.BackgroundTransparency = if taken then 0.2 else 0.62
 			end
 			o.rects[i] = { x = x + cx, y = y + cy, w = cw, h = ch }
@@ -238,10 +243,9 @@ function Home.new(send, refresh)
 			send("setMode", { testMode = not s.testMode })
 		end else nil, 18)
 		local able = host and s.count >= 2
-		local start = btn(dock, 20, by + 56, w - 40, 74, if s.count < 2 then (if host then "친구 또는 봇을 기다리는 중" else "친구를 기다리는 중") elseif able then s.count .. "명이서 시작" else "방장이 곧 시작해요", "go", if able then function()
+		btn(dock, 20, by + 56, w - 40, 74, if s.count < 2 then (if host then "친구 또는 봇을 기다리는 중" else "친구를 기다리는 중") elseif able then s.count .. "명이서 시작" else "방장이 곧 시작해요", "play", if able then function()
 			send("start", { size = s.count })
 		end else nil, 28)
-		if able then K.pulse(start, 1.012, 1.3) end
 	end
 
 	-- o: animate, positions, rects
