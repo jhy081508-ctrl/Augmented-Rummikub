@@ -59,7 +59,7 @@ local function checkScene(scene)
 	local pool = scene.p
 	local root = if scene.cutin then scene.cutin.root else pool.root
 	assert(root.Parent and root.Visible and not root.Active)
-	local objects = if scene.cutin then scene.cutin.stage:GetChildren() else root:GetChildren()
+	local objects = if scene.cutin then (scene.cutin.stage or scene.cutin.page):GetChildren() else root:GetChildren()
 	for _, obj in ipairs(objects) do
 		assert(not obj.Active and obj.ClassName ~= "TextButton" and obj.ClassName ~= "ImageButton")
 		if not obj.Visible then continue end
@@ -147,7 +147,12 @@ local function checkCase(spec, index)
 			if scene.cutin then
 				local shot = scene.cutin
 				assert(shot.root == activation.show and shot.root.Parent == vfxLayer)
-				assert(job.duration == modules.Profiles.duration and job.profile == modules.Profiles.byId[job.id])
+				if job.reveal then
+					assert(job.mode == "unlock" and job.duration == modules.Reveal.duration)
+					assert(#shot.parts == 3 and shot.def == C.comboById[job.id])
+				else
+					assert(job.duration == modules.Profiles.duration and job.profile == modules.Profiles.byId[job.id])
+				end
 				assert(shot.title.TextScaled and shot.title.Text == modules.Profiles.title(C,job.id))
 				if skills[key] and job == current then
 					assert(shot.actor.Text:find(C.byId[skills[key]].name,1,true),key .. " actual technique")
@@ -160,7 +165,7 @@ local function checkCase(spec, index)
 			end
 			table.insert(samples, delta)
 			timings[id] = (timings[id] or 0) + delta
-			peaks[id] = math.max(peaks[id] or 0, if scene.cutin then scene.cutin.count else scene.p.live)
+			peaks[id] = math.max(peaks[id] or 0, if scene.cutin then scene.cutin.countPlates or scene.cutin.count else scene.p.live)
 			local isFirst = job == current
 			if isFirst and not captured and scene.t >= still then
 				captured = true
@@ -372,7 +377,7 @@ click(preview.panel, "폰 세로")
 click(preview.panel, "연출 1 / 2")
 assert(preview.demo.id == "C038" and preview.runner.show.Name == "Collab C038")
 click(preview.panel, "단계  ·  기술 발동")
-assert(preview.demo.duration == Vfx.timing("C038", true))
+assert(not preview.demo and preview.runner.current.job.reveal and preview.runner.current.job.duration == modules.Reveal.duration)
 click(preview.panel, "최후의 한 줄")
 assert(preview.demo.id == "C056" and preview.variant == 1)
 click(preview.panel, "7종 연속 재생")

@@ -1,7 +1,7 @@
 -- Times in seconds, beats in normalized scene time. The hit is only an
 -- audiovisual cue. The server result has already arrived before this plays.
--- Collabs share the finale of every other recipe (Vfx.finale). Their scene
--- performs on its stage: foot is where the drawing stands on the title band and
+-- Recipe completion uses Reveal. Techniques use the Vfx.finale stage.
+-- In a technique, foot is where the drawing stands on the title band and
 -- tall is its height, both in scene units. Without a foot it opens behind the band.
 local folder = script.Parent
 local function entry(id, grade, duration, hit, color, intro, impact, draw, frame)

@@ -46,13 +46,14 @@ local function putTarget(job, seat, ev)
 	if ev.count ~= nil then found.count = ev.count end
 end
 
-function Events.collect(batch, previous, s, tiles, specs)
+function Events.collect(batch, previous, s, tiles, specs, recipes)
 	local rest, jobs, indexed = {}, {}, {}
 	local played
 	local initial = not previous or previous.session ~= s.session
 	for _, ev in ipairs(batch) do
 		local id = ev.source
-		local kind = if specs[id] then mode(ev) else nil
+		local unlock = ev.kind == "collab_unlock" and recipes and recipes[id]
+		local kind = if specs[id] or unlock then mode(ev) else nil
 		if not kind then
 			-- The separate A161 grant is included in the reverse scene.
 			if id ~= "A161" or ev.kind ~= "effect" then table.insert(rest, ev) end

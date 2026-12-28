@@ -180,6 +180,7 @@ local activation = require(script:WaitForChild("Activation"):WaitForChild("Contr
 )
 activation.low = touch
 activation.occupied = Vfx.occupied
+activation.folio = require(script:WaitForChild("Activation"):WaitForChild("Folio")).new(root, K, Art, C, Audio)
 activation.vfx = Vfx
 if RunService:IsStudio() then
 	activation.preview = require(script:WaitForChild("Activation"):WaitForChild("Preview")).new(root, K, Art, Audio, C, Vfx, activation.voice)
@@ -1037,6 +1038,10 @@ local function processEvents(newEvents, previous)
 	local session = s.session
 	local live = previous ~= nil and previous.session == session
 	if live then
+		local finished = {}
+		for _, ev in ipairs(batch) do
+			if ev.kind == "collab_unlock" and ev.seat == s.seat then finished[ev.source] = true end
+		end
 		for _, ev in ipairs(batch) do
 			if ev.kind == "prism_win" and C.comboById[ev.source] then
 				if activation:scoreCast(ev) then return end
@@ -1051,7 +1056,7 @@ local function processEvents(newEvents, previous)
 				if #result > 0 then dispatchEvent(table.clone(ev), true, true) end
 				return
 			end
-			if ev.kind == "pair" and ev.seat == s.seat and C.comboById[ev.recipe] then
+			if ev.kind == "pair" and ev.seat == s.seat and not finished[ev.recipe] and C.comboById[ev.recipe] then
 				Vfx.pair(vfxLayer, W, C.comboById[ev.recipe])
 			end
 		end
@@ -2420,7 +2425,8 @@ local function replaceView(v, w, h)
 	end
 end
 
-local function recipes(v, w, h)
+local function recipes(v, w, h, x, y)
+	activation.folio:resize(x, y, w, h)
 	local all = Layout.recipes(C.combos, owned, focusRecipe)
 	local items = {}
 	for _, item in ipairs(all) do
@@ -2449,7 +2455,13 @@ local function recipes(v, w, h)
 		for _, id in ipairs(def.requiredIds) do
 			table.insert(names, (if owned[id] then "✓ " else "") .. C.byId[id].name)
 		end
-		local nameW = if stack then rw - 88 else 200
+		local bw = if stack then math.min(106, rw * .256) else 196
+		local function openPrint()
+			activation.folio:open(def, x, y, w, h, touch)
+		end
+		K.hit(row, 6, 6, 62, 62, openPrint).ZIndex = 3
+		btn(row, if stack then rw-bw-14 else 76, if stack then 12 else 77, bw, 46, "미리보기", "secondary", openPrint, 15)
+		local nameW = if stack then rw - 99 - bw else 200
 		K.fit(text(row, 76, 8, nameW, 28, def.name, 19, accent, "left", "display"), 11)
 		K.fit(text(row, 76, 37, nameW, 24, C.comboTierNames[def.tier] .. "  ·  재료 " .. item.have .. "/" .. #def.requiredIds, 15, c.white), 11)
 		local tx, ty, width = if stack then 14 else 290, if stack then 68 else 6, if stack then rw - 34 else rw - 308
@@ -2651,6 +2663,7 @@ end
 
 local shownModal
 show = function(which)
+	if which ~= "combos" then activation.folio:close() end
 	if which then cancelDrag() end
 	if popup then popup:Destroy(); popup = nil end
 	dialogTimer = nil
@@ -2758,7 +2771,7 @@ show = function(which)
 			end
 		end
 	elseif which == "combos" then
-		recipes(v, w, h)
+		recipes(v, w, h, x, y)
 	elseif which == "cast" then
 		castView(v, w, h)
 	elseif which == "orders" then
@@ -3012,7 +3025,8 @@ Input.InputBegan:Connect(function(input, processed)
 	end
 	if key==Enum.KeyCode.E and not modal and not s.pendingDrawPick then show("emotes")
 	elseif key == Enum.KeyCode.Escape then
-		if modal then Audio.play("click"); show(nil)
+		if activation.folio.panel then activation.folio:close()
+		elseif modal then Audio.play("click"); show(nil)
 		elseif canPlan() then selected = {}; refresh() end
 	elseif s.phase == "turn" and me and not modal then
 		if key == Enum.KeyCode.Z then undo()
@@ -3030,12 +3044,14 @@ end)
 activation.heartbeat = RunService.Heartbeat:Connect(function(dt)
 	clock()
 	activation:step(dt)
+	activation.folio:step(dt)
 	if activation.preview and activation.preview.open then activation.preview:step(dt) end
 end)
 -- PlayerGui persists across spawns. A shot belongs to the previous view,
 -- but the recording cap belongs to the match, so don't reset that counter.
 do
 	local function clearPresentation()
+		activation.folio:close()
 		if activation.preview and activation.preview.open then
 			activation.preview:close()
 		end

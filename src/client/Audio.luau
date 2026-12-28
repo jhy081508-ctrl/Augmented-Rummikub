@@ -328,13 +328,13 @@ function Audio.play(name, tierOrPitch, mixGain, immediate, impact, scope)
 		return
 	end
 	local generation = sfxGeneration
-	if impact then showGeneration += 1 end
+	if impact and not scope then showGeneration += 1 end
 	local show = showGeneration
 	local function schedule(spec, delay)
 		if scope and delay then delay /= scope.rate end
 		local function playLayer()
 			if scope and not scope.active then return end
-			if not sfxEnabled or generation ~= sfxGeneration or (impact and show ~= showGeneration) then return end
+			if not sfxEnabled or generation ~= sfxGeneration or (impact and not scope and show ~= showGeneration) then return end
 			local snd = Instance.new("Sound")
 			snd.SoundId = spec.id
 			local gain = mixGain or 1
@@ -383,10 +383,10 @@ end
 
 -- A preview owns only its own sounds. Closing it cannot stop a live cue.
 -- A stopped scope also cancels layers for which the delay has not elapsed.
-function Audio.cutin(name, gain, rate)
+function Audio.cutin(name, gain, rate, impact)
 	local scope = { active = true, sounds = {}, rate = rate or 1 }
 	if name == "rebound" then Audio.play("pulseDrum",nil,gain,false,nil,scope) end
-	Audio.play(name,nil,gain,false,nil,scope)
+	Audio.play(name,nil,gain,false,impact,scope)
 	return function()
 		scope.active = false
 		for _, s in ipairs(scope.sounds) do

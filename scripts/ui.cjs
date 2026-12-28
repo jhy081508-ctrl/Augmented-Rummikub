@@ -1,4 +1,4 @@
-// Non-interactive render and interaction checks. Run with node scripts/ui.cjs [luau-executable] [--dump] [--clip] [--effects] [--audit] [--fallback] [--audio-check] [--cutin-check | --cutins | --cutin-reel]
+// Non-interactive render and interaction checks. Run with node scripts/ui.cjs [luau-executable] [--dump] [--clip] [--effects] [--audit] [--fallback] [--audio-check] [--cutin-check | --cutins | --cutin-reel | --reveals]
 // The generated fixture runs the actual UI source with deterministic signals, tween end points,
 // mock content and real game snapshots. No disk access, purchases or sounds in the simulated client.
 const { fixture, read } = require("./fixture.cjs");
@@ -22,7 +22,7 @@ for (const name of ["Sprites", ...(require("fs").existsSync(require("path").join
   content +=
     "\nmodules." + name + "=(function(script)\n" + readClient(name) + "\nend)(child)\n";
 }
-for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Recordings", "Voice", "Cues", "Casts", "Motifs", "Cutin", "Controller", "Gallery", "Preview"]) {
+for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Recordings", "Voice", "Cues", "Casts", "Motifs", "Cutin", "Reveal", "Folio", "Controller", "Gallery", "Preview"]) {
   content +=
     "\nmodules." + name + "=(function(script)\n" + readClient("Activation/" + name) + "\nend)(child)\n";
 }
@@ -36,18 +36,21 @@ content +=
   "\nlocal function exercise(device,dump,clip,audit,effects)\n setSize(device)\n" + readClient("Game.client");
 const prismReel = process.argv.includes("--prism-reel");
 const reel = prismReel || process.argv.includes("--reel");
+const reveals = process.argv.includes("--reveals");
 const cutins = process.argv.includes("--cutins") || process.argv.includes("--cutin-check") || process.argv.includes("--cutin-reel");
 const movie = process.argv.includes("--cutin-reel");
 const movieDevice = process.env.CUTIN_DEVICE || "pc";
 if (movie && !["pc", "iphone-portrait", "iphone-landscape"].includes(movieDevice))
   throw Error("CUTIN_DEVICE must be pc, iphone-portrait or iphone-landscape");
-const activation = cutins || reel || process.argv.includes("--activation") || process.argv.includes("--fx-check");
+const activation = reveals || cutins || reel || process.argv.includes("--activation") || process.argv.includes("--fx-check");
 let scenes = read("tests/ui/Scenes.luau");
 if (trace) {
   scenes = read("tests/ui/Controls.luau") + "\n" + scenes.replace(
     "local function capture(name, frozenBoard)", "$&\n traceInputs(name)");
 }
-if (cutins) {
+if (reveals) {
+  scenes = scenes.slice(0, scenes.indexOf("assert(requests[1].op")) + read("tests/ui/RevealFrames.luau");
+} else if (cutins) {
   scenes = scenes.slice(0, scenes.indexOf("assert(requests[1].op")) +
     "\nlocal function exerciseCutins(movie)\n" + read("tests/ui/Cutins.luau") + "\nend\nexerciseCutins(" + movie + ")\n";
 } else if (activation) {
@@ -58,7 +61,7 @@ if (cutins) {
 content += "\nlocal function runScenes()\n" + scenes + "\nend\nrunScenes()\nend\n";
 const clip = process.argv.includes("--clip"),
   effects = process.argv.includes("--effects"),
-  dump = movie || process.argv.includes("--cutins") || clip || effects || reel || process.argv.includes("--activation") || process.argv.includes("--dump");
+  dump = reveals || movie || process.argv.includes("--cutins") || clip || effects || reel || process.argv.includes("--activation") || process.argv.includes("--dump");
 const audit = process.argv.includes("--audit");
 // name, full screen, insets left/top/right/bottom, width taken by the Roblox buttons, mouse.
 // Phones keep only the logo button. A desktop window also has the menu and the chat icon.

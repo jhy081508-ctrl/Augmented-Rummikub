@@ -47,27 +47,53 @@ function sourceRect(im) {
   return [0, 0, w, h];
 }
 
-for (const name of names) {
-  const src = "assets/collab/source/" + name + ".png";
-  if (!fs.existsSync(src)) continue;
-  const im = PNG.sync.read(fs.readFileSync(src));
-  const rect = sourceRect(im), scale = Math.min(1, 768 / Math.max(rect[2], rect[3]));
-  const w = Math.max(1, Math.round(rect[2] * scale)), h = Math.max(1, Math.round(rect[3] * scale));
-  const tex = createCanvas(im.width, im.height);
-  tex.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0);
-  const ctx = createCanvas(w, h).getContext("2d");
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(tex, ...rect, 0, 0, w, h);
-  const rgba = Buffer.from(ctx.getImageData(0, 0, w, h).data);
+// One shared contact sheet is available before any of the full-resolution
+// originals. Keep the rect in the generated copy, never in the public catalogue.
+const entries = names.filter(name => fs.existsSync("assets/collab/source/" + name + ".png"));
+const cols = Math.ceil(Math.sqrt(entries.length)), cell = cols <= 3 ? 288 : 248;
+const album = createCanvas(Math.max(1, cols * cell), Math.max(1, Math.ceil(entries.length / (cols || 1)) * cell));
+const mini = album.getContext("2d");
+mini.imageSmoothingQuality = "high";
+function writeTexture(key, canvas) {
+  const { width: w, height: h } = canvas;
+  const rgba = Buffer.from(canvas.getContext("2d").getImageData(0, 0, w, h).data);
   const packed = z.zstdCompressSync(rgba, { params: { [z.constants.ZSTD_c_compressionLevel]: 12 } });
-  assert(z.zstdDecompressSync(packed).equals(rgba));
   const chunks = packed.toString("base64").match(/.{1,120000}/g);
-  const key = "portrait" + name.replaceAll("_", "");
   const save = (suffix, value) => fs.writeFileSync(path.join(dir, "assets/packed", key + suffix + ".txt"), value);
   chunks.forEach((chunk, i) => save("_" + (i + 1), chunk));
   save("", [w, h, chunks.length].join(" "));
-  manifest[name] = { key, rect, width: w, height: h };
+}
+
+for (const [i,name] of entries.entries()) {
+  const src = "assets/collab/source/" + name + ".png";
+  const im = PNG.sync.read(fs.readFileSync(src));
+  const rect = sourceRect(im), scale = Math.min(1, 1024 / Math.max(rect[2], rect[3]));
+  const w = Math.max(1, Math.round(rect[2] * scale)), h = Math.max(1, Math.round(rect[3] * scale));
+  const tex = createCanvas(im.width, im.height);
+  tex.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0);
+  const original = createCanvas(w, h);
+  const ctx = original.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(tex, ...rect, 0, 0, w, h);
+  const key = "portrait" + name.replaceAll("_", "");
+  writeTexture(key, original);
+  const k = (cell - 6) / Math.max(w,h);
+  const thumb = [i % cols * cell + 3, Math.floor(i / cols) * cell + 3, Math.max(1, Math.round(w*k)), Math.max(1, Math.round(h*k))];
+  mini.drawImage(original, ...thumb);
+  manifest[name] = { key, rect, width: w, height: h, thumb };
 }
 assert(Object.keys(manifest).length, "No PNGs in assets/collab/source/");
+writeTexture("portraitfolio", album);
+const config = path.join(activation, "Portraits.luau");
+const bound = new Set();
+const data = fs.readFileSync(config, "utf8").replace(/^(\s*)(\w+)\s*=\s*\{[ \t]*/gm, (line, space, key) => {
+  const item = manifest[key];
+  if (!item) return line;
+  assert(!bound.has(key), "Duplicate portrait slot " + key);
+  bound.add(key);
+  return line + "thumb = { " + item.thumb.join(", ") + " }, ";
+});
+for (const name of entries) assert(bound.has(name), "Missing portrait slot " + name);
+fs.writeFileSync(config, data);
 fs.writeFileSync(path.join(dir, "portraits.json"), JSON.stringify(manifest, null, 2));
 console.log(dir);

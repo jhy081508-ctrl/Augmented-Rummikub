@@ -145,8 +145,8 @@ end
 press(profiles.groups.gojo.name)
 press("대사 듣기")
 assert(activation.voice.current and not next(activation.voice.uses))
-preview:step(1.61)
-assert(not preview.shot and activation.voice.current, "visual end truncated the recording")
+preview:step(modules.Reveal.duration + .03)
+assert(preview.held and preview.shot and activation.voice.current, "visual end truncated the recording")
 press("다시 재생")
 assert(not activation.voice.current)
 press("누락 테스트")
@@ -155,7 +155,7 @@ press("원화 복귀")
 assert(not preview.shot.missing)
 press("모션 감소")
 preview:step(0.17)
-local photo = preview.shot.photo
+local photo = preview.shot.photo or preview.shot.seal.obj
 local x, y = photo.Position.X.Offset, photo.Position.Y.Offset
 preview:step(0.63)
 assert(preview.shot.reduced and photo.Position.X.Offset == x and photo.Position.Y.Offset == y)
@@ -171,7 +171,7 @@ assert(preview.rate == 0.5 and math.abs(preview.elapsed - 0.24) < 0.001)
 press("효과음 끔")
 press("반복 끔")
 local before = preview.shot.root
-preview:step(3.2)
+preview:step((preview.shot.duration or profiles.duration) / preview.rate + .1)
 assert(preview.shot and not before.Parent)
 press("15종 연속")
 local groups = {}
@@ -180,9 +180,9 @@ for i = 1, 15 do
 	assert(not groups[p.key] and not preview.loop)
 	groups[p.key] = true
 	assert(preview.shot.title.Text == (if p.recipe then profiles.title(C, p.recipe) else "미연결 프리셋"))
-	preview:step(3.2)
+	preview:step((preview.shot.duration or profiles.duration) / preview.rate + .1)
 end
-assert(not preview.shot and not preview.tourIndex and not preview.series)
+assert(preview.held and preview.shot and not preview.tourIndex and not preview.series)
 press("정지")
 assert(not preview.shot and preview.status.Text == "정지")
 press("다시 재생")
