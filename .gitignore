@@ -8,3 +8,6 @@ sourcemap.json
 tools/
 !play/RummyChaos.rbxl
 node_modules/
+# Keep private cut-in art and local Studio builds off the public branch.
+/assets/collab/source/
+/assets/collab/private/

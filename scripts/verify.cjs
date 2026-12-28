@@ -4,7 +4,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs"),
   z = require("node:zlib");
 const read = (p) => fs.readFileSync(p, "utf8").replaceAll("\r", "");
-const model = read(process.argv[2] || "tools/check.rbxlx");
+const args = process.argv.slice(2);
+const model = read(args.find(x => !x.startsWith("--")) || "tools/check.rbxlx");
 const scripts = new Map(),
   values = new Map();
 for (const [, type, body] of model.matchAll(
@@ -18,6 +19,17 @@ for (const [, type, body] of model.matchAll(
     assert(!scripts.has(name), name);
     scripts.set(name, body.match(/<string name="Source"><!\[CDATA\[([\s\S]*?)\]\]><\/string>/)[1]);
   }
+}
+// Optional release gate for a shareable place built without personal media.
+if (args.includes("--public")) {
+  assert(![...values.keys()].some(k => k.startsWith("portrait")), "bundled personal portrait in public file");
+  const voice = scripts.get("Recordings") || "";
+  const portrait = scripts.get("Portraits") || "";
+  const entries = [...voice.matchAll(/^\s*\w+\s*=\s*([^,]+),/gm)];
+  assert(entries.length && entries.every(m => m[1].trim() === "0"), "recording ID in public file");
+  const slots = [...portrait.matchAll(/\bid\s*=\s*([^,}\n]+)/g)];
+  assert(slots.length === 15 && slots.every(m => m[1].trim() === "0"), "portrait ID in public file");
+  console.log("PASS public file has", entries.length, "empty voice slots and 15 empty portrait slots");
 }
 const total = scripts.size;
 for (const folder of ["shared", "server", "client", "client/Activation"]) {
@@ -58,5 +70,5 @@ for (const key of Array.from(values.keys()).filter((key) => !key.includes("_")))
   pixels += w * h;
 }
 assert.equal(values.size, 0, "orphaned atlas fragments");
-assert.equal(sheets, 15);
+assert.equal(sheets, 16 + packed.filter(name => /^portrait[a-z]+\.txt$/.test(name)).length);
 console.log("PASS Rojo", total, "scripts", sheets, "atlases", parts, "values", pixels, "pixels");

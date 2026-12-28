@@ -57,8 +57,10 @@ end
 local function checkScene(scene)
 	local job = scene.job
 	local pool = scene.p
-	assert(pool.root.Visible and not pool.root.Active)
-	for _, obj in ipairs(pool.root:GetChildren()) do
+	local root = if scene.cutin then scene.cutin.root else pool.root
+	assert(root.Parent and root.Visible and not root.Active)
+	local objects = if scene.cutin then scene.cutin.stage:GetChildren() else root:GetChildren()
+	for _, obj in ipairs(objects) do
 		assert(not obj.Active and obj.ClassName ~= "TextButton" and obj.ClassName ~= "ImageButton")
 		if not obj.Visible then continue end
 		assert(obj.Size.X.Offset >= 0 and obj.Size.Y.Offset >= 0)
@@ -142,14 +144,23 @@ local function checkCase(spec, index)
 			end
 		elseif scene then
 			local job = scene.job
-			if job.framed then
+			if scene.cutin then
+				local shot = scene.cutin
+				assert(shot.root == activation.show and shot.root.Parent == vfxLayer)
+				assert(job.duration == modules.Profiles.duration and job.profile == modules.Profiles.byId[job.id])
+				assert(shot.title.TextScaled and shot.title.Text == modules.Profiles.title(C,job.id))
+				if skills[key] and job == current then
+					assert(shot.actor.Text:find(C.byId[skills[key]].name,1,true),key .. " actual technique")
+				end
+				framed = C.comboById[job.id] ~= nil
+			elseif job.framed then
 				framed = true
 				assert(activation.show.Name == "Collab " .. id and job.duration == Vfx.timing(id, job.acquire, job.mode))
 				assert(scene.p.root.Parent.Name == "Stage")
 			end
 			table.insert(samples, delta)
 			timings[id] = (timings[id] or 0) + delta
-			peaks[id] = math.max(peaks[id] or 0, scene.p.live)
+			peaks[id] = math.max(peaks[id] or 0, if scene.cutin then scene.cutin.count else scene.p.live)
 			local isFirst = job == current
 			if isFirst and not captured and scene.t >= still then
 				captured = true
@@ -226,26 +237,18 @@ if not reel then
 	advance(5)
 	events, tracks, motionTime, recording = {}, {}, 0, true
 	update(cases.C038.after[1], seq)
-	local clock
-	for _, item in ipairs(vfxLayer:GetChildren()) do
-		if item.Name == "Collab C038" then clock = item end
-	end
-	assert(clock and clock.Parent)
-	sample(.39)
+	RunService.Heartbeat.fn(.39)
+	local clock = assert(activation.show)
+	assert(clock.Name == "Cutin zilean" and clock.Parent)
+	local played = activation.played
 	update(cases.timeWin.after[1],seq)
-	assert(clock.Parent and activation.carry == clock)
-	sample(2.6)
-	for _, item in ipairs(clock:GetDescendants()) do
-		assert(item.Name ~= "PrismVictory", "result revealed before the clock broke")
-	end
-	sample(2.72)
-	local scored = 0
-	for _, item in ipairs(clock:GetDescendants()) do
-		if item.Name=="PrismVictory" then scored += 1 end
-	end
-	assert(scored==1,"clock score must land on the original cue")
-	sample(5.2)
-	assert(not clock.Parent)
+	assert(clock.Parent and activation.show == clock and activation.current.job.finish)
+	RunService.Heartbeat.fn(.43)
+	assert(activation.current.cutin.detail.Name ~= "PrismVictory", "result ahead of the dial")
+	RunService.Heartbeat.fn(.08)
+	assert(activation.current.cutin.detail.Name == "PrismVictory")
+	RunService.Heartbeat.fn(.7)
+	assert(not clock.Parent and activation.played == played and not activation:busy())
 	recording = false
 end
 do
@@ -257,26 +260,23 @@ do
 		advance(5)
 		events, tracks, motionTime, recording = {}, {}, 0, true
 		update(case.after[1], seq)
-		local duration, strike = Vfx.timing(id, false)
+		local duration, strike = modules.Profiles.duration, modules.Profiles.impact
 		local count = math.ceil(duration * 20)
 		for i=0,count-1 do
+			RunService.Heartbeat.fn(if i == 0 then 0 else .05)
 			sample(i / 20)
 			if reel then reelFrame(id, id) end
-			if not reel and id == "C060" and i == math.ceil((strike+.52)*20) then capture("hit-"..id) end
 			if i == math.ceil((strike+0.12)*20) then
-				local winner, skill = false, false
-				for _, item in ipairs(vfxLayer:GetDescendants()) do
-					if item.Name == "PrismVictory" then winner = true end
-					if item.Name == "ActiveSkill" then skill = true end
-				end
-				if not reel and id ~= "C060" then capture("hit-"..id) end
-				assert(skill and winner == (id == "C056" or id == "C059"), "missing technique or wrong result " .. id)
+				local shot = assert(activation.current and activation.current.cutin,id)
+				assert(shot.profile.recipe == id and shot.title.Text == C.comboById[id].name)
+				if not reel then capture("hit-"..id) end
+				local winner = shot.detail.Name == "PrismVictory"
+				assert(winner == (id == "C056" or id == "C059"),"wrong result " .. id)
 			end
 		end
+		RunService.Heartbeat.fn(.06)
 		sample(duration+1)
-		for _, item in ipairs(vfxLayer:GetChildren()) do
-			assert(item.Name ~= "Collab " .. id, "stale " .. id)
-		end
+		assert(not activation:busy() and not activation.show, "stale "..id)
 		recording = false
 	end
 end
@@ -331,6 +331,8 @@ local function key(code) Input.InputBegan.fn({ KeyCode = code }, false) end
 events, tracks, motionTime, recording = {}, {}, 0, true
 key(Enum.KeyCode.F8)
 assert(preview.open and preview.runner and preview.runner ~= activation)
+assert(preview.gallery and preview.shot)
+click(preview.panel, "연출실")
 for i = 1, 26 do
 	preview:step(0.05)
 	sample(i * 0.05)

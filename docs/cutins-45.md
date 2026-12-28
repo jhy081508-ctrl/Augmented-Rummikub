@@ -1,0 +1,86 @@
+# 4.5 캐릭터별 공통 컷인
+
+[플레이 방법](../README.md) · [Studio 파일](../play/RummyChaos.rbxl) · [음성 연결표](collab-sound.md)
+
+**Studio에서 Play를 시작하고 F8을 누르면 15명 중 한 명을 골라 볼 수 있습니다.** 공개본에는 색과 효과를 구분할 수 있는 공통 실루엣이 들어 있습니다. 개인 그림과 녹음 ID는 포함하지 않습니다.
+
+[![공개본의 15종 미리보기 모의 렌더링](cutins-45.png)](cutins-45.png)
+
+## 미리보기 조작
+
+- 인물을 고른 뒤 **기술 변경**을 눌러 콜라보와 단독 증강을 순서대로 봅니다. 카드가 없는 다섯 자리는 **미연결 프리셋**으로 표시합니다.
+- **다시 재생**이나 모의 손패를 누르면 처음부터 재생합니다. **15종 연속**은 현재 선택한 위치에서 한 바퀴 돌고 멈춥니다. 속도는 1배, 0.5배, 0.25배, 1.5배, 2배로 바뀝니다.
+- **누락 테스트**는 연결된 이미지를 일시적으로 숨깁니다. **원화 복귀**로 되돌립니다. 저사양, 모션 감소, PC, 폰 가로, 폰 세로도 독립적으로 선택할 수 있습니다.
+- 미리보기 효과음은 처음에 꺼져 있습니다. 해당 계열에 녹음이 연결돼 있으면 **대사 듣기**가 나타납니다. 경기 중 스킬 음성이 켜져 있어야 들립니다. 이 버튼으로 듣는 대사는 매치별 횟수를 쓰지 않습니다.
+- **연출실**에서 이전 두 페이지의 상세 연출도 볼 수 있습니다. F8이나 Esc로 닫습니다. Studio 밖에서는 이 메뉴를 만들지 않습니다.
+
+## 실전 연결표
+
+[Profiles](../src/client/Activation/Profiles.luau)에서 각 줄의 ID가 한 프로필을 공유합니다. 첫 ID는 완성 조합입니다. 같은 계열은 그림, 모션, 시간, 효과음, 대표 대사를 공유합니다. 제목은 [게임 도감](../CATALOG.md)의 현재 이름입니다. 부제와 결과에는 실제 시전자와 발동 기술, 공개된 판정값만 씁니다.
+
+| 그룹 | 콜라보 | 단독 증강 | 공통 동작 | 대표 녹음 키 |
+| --- | --- | --- | --- | --- |
+| 성진우 `jinwoo` | C052 그림자 군주 성진우 | A159 나 혼자만 레벨업 · A160 그림자 추출 | 눈빛과 그림자 군단 | A160 |
+| 고죠 사토루 `gojo` | C051 최강 고죠 사토루 | A161 반전 술식 · A162 무하한 주술 · A163 허식 무라사키 · A164 영역 전개 | 눈빛, 회전 궤도와 유리 균열 | A164 |
+| 손오공 `goku` | C053 손오공 · 무의식의 극의 | A167 에네르기파 · A171 초사이어인 | 황금 오라와 충격파 | A171 |
+| 야가미 라이토 `light` | C056 최후의 한 줄 | A166 데스노트 | 노트 필기와 암전 | A166_verdict |
+| 사이타마 `saitama` | C059 단 한 방 | A170 진심 펀치 | 흑백 명암과 펀치 충격파 | A170 |
+| 나루토 `naruto` | C060 백영진 | A172 그림자 분신술 | 차크라와 나선 구체 | A172 |
+| 탄지로 `tanjiro` | C057 홍련 검무 | A168 히노카미 카구라 | 검의 궤적과 원형 화염 | A168 |
+| 질리언 `zilean` | C038 질리언 · 시간의 특이점 | A053 달빛 봉인 · A054 섬광 베기 · A060 시간 정지 | 시침 정지와 역회전 | C038 |
+| 루피 `luffy` | C058 반동 폭풍 | A169 고무고무 총 | 두 번의 북소리와 구름 반동 | A169 |
+| 스쿠나 `sukuna` | C055 잔월 연참 | A165 술식 해체 | 영역과 연속 참격 | A165 |
+
+아이젠 `aizen`은 거울 분열, 디오 `dio`는 정지와 색 반전, 로 `law`는 공간 구체, 트위스티드 페이트 `twisted_fate`는 세 장의 회전 카드, 에코 `ekko`는 되감기 잔상을 사용합니다. 명확히 대응하는 기존 카드가 없어 이 다섯 연출은 Studio에서만 재생합니다. 일반 재료, 다른 시간 기술 A059, 두 재료의 연계에는 새 인물 ID를 부여하지 않았습니다.
+
+## 표시와 판정
+
+[Controller](../src/client/Activation/Controller.luau)에서 기존 이벤트의 순번과 결과를 받아 [Casts](../src/client/Activation/Casts.luau)가 한 번의 광역 공격과 여러 대상, 같은 계열의 보조 결과를 묶습니다. 같은 스냅샷과 시전자 안에서 콜라보가 우선입니다. 새 캐릭터 연출은 재생 중인 한 장 외에 최대 두 장을 기다립니다. 질리언의 시간 초과로 승리가 확정되면 표시 중인 시계를 승리 자막으로 갱신합니다. 라이토가 숫자를 기록할 때 상대에게 기록한 숫자를 보여 주지 않습니다.
+
+[Cutin](../src/client/Activation/Cutin.luau)과 [Motifs](../src/client/Activation/Motifs.luau)는 기존 클라이언트 프레임 신호를 사용합니다. 처음 0.15초 동안 배경이 열리고 0.55초까지 원화가 들어옵니다. 0.87초 전후에 주 효과가 나타나고 1.15초부터 1.55초까지 사라집니다. 손패와 버튼은 그대로 누를 수 있습니다. 단축된 내 턴에는 기존 긴급 표시 규칙에 따라 연출 레이어를 숨깁니다. 모션 감소 시 한 프레임을 고정하며 터치 장치에서는 추가 잔상과 장식 수를 줄입니다.
+
+획득, 연계, 해금과 일반 타일 배치에는 각자의 기존 표시 규칙이 적용됩니다. 연출은 서버에 요청을 보내거나 턴 시간을 변경하지 않습니다. 실전 대사는 다른 대사와 겹치지 않으며 같은 녹음의 재생 시도는 전 좌석과 라운드를 합쳐 매치당 최대 두 번입니다. 1.55초가 지나도 시작된 대사는 끝까지 재생할 수 있습니다.
+
+## 개인용 에셋 연결
+
+- 직접 제공받아 사용할 수 있는 투명 PNG 한 장씩을 준비합니다. 1024×1024 이상, 상반신 중심과 가장자리 여백을 권장합니다. 눈, 손, 무기 레이어는 선택 사항입니다.
+- Roblox에서 승인된 이미지가 있으면 [Portraits](../src/client/Activation/Portraits.luau)의 해당 그룹에 `id`, `width`, `height`를 지정합니다. 이미지의 실제 픽셀 크기를 입력하세요. `aim`은 두 눈의 중심, `glints`는 두 눈 각각의 좌표입니다. 왼쪽 위가 (0, 0), 오른쪽 아래가 (1, 1)입니다. 그림이 바뀌면 좌표를 조정하거나 `glints`를 생략합니다.
+- [Recordings](../src/client/Activation/Recordings.luau)의 대표 키에 해당 경험에서 재생할 수 있는 녹음 ID를 설정합니다. 긴 ID는 숫자 문자열로 보관할 수 있습니다. 0, 로딩 실패, 권한이 없는 음성은 건너뜁니다.
+- 이미지가 준비되지 않았으면 기다리지 않고 실루엣을 사용합니다. 실루엣 시트마저 없으면 기본 도형을 그립니다. 실제 승인은 Roblox에서 따로 확인합니다.
+
+### 로컬 Studio용 사본
+
+그룹 이름으로 저장한 PNG를 `assets/collab/source/<group>.png`에 둡니다. [개인 빌드 스크립트](../scripts/cutins.cjs)는 원본을 읽어 별도 작업 폴더의 시트로 묶습니다. 녹음표 인자를 생략하면 현재 프로젝트 설정을 사용합니다. 이 폴더와 원본 폴더는 Git에서 제외합니다.
+
+Node.js 24, Rojo, `@napi-rs/canvas`, `pngjs`가 있는 환경의 PowerShell 예시입니다.
+
+```powershell
+$localProject = node scripts/cutins.cjs
+rojo build "$localProject/default.project.json" -o "$localProject/Personal.rbxl"
+rojo build "$localProject/default.project.json" -o "$localProject/Personal.rbxlx"
+$check = (Resolve-Path scripts/verify.cjs).Path
+Push-Location -LiteralPath $localProject
+try { node $check Personal.rbxlx } finally { Pop-Location }
+```
+
+이 방식은 그림을 업로드하지 않습니다. 내장된 그림은 Studio에서만 표시하지만 파일 자체에 그림 데이터가 있으므로 사본을 공개하거나 커밋하지 마세요. 외부 공개 전에는 사용 권한과 플랫폼 승인을 확인하세요.
+
+## 검사
+
+```text
+luau tests/cutins.luau
+node scripts/ui.cjs --cutin-check
+node scripts/ui.cjs --cutin-check --fallback
+node scripts/ui.cjs --audio-check
+node scripts/ui.cjs --fx-check
+node scripts/ui.cjs --fx-check --fallback
+node scripts/ui.cjs --audit
+rojo build -o tools/check.rbxlx
+node scripts/verify.cjs tools/check.rbxlx --public
+```
+
+- `--cutin-check`는 각 기기에서 15종 465프레임, 실제 엔진의 27개 ID와 관전자를 포함한 97개 시점, 중복 수신, 전체 순환, 닫기, 리스폰 및 연결 해제를 검사합니다. 마지막 기기에서는 모의 이미지의 성공, 대기, 거부와 예외도 검사합니다.
+- `--cutins`는 PC와 폰 가로·세로의 129장에 대한 UI 데이터를 기록합니다. `node scripts/preview.cjs gallery-45_ cast- cutin-`으로 모의 화면을 렌더링합니다. `--cutin-reel`은 24fps용 프레임을 기록합니다. `CUTIN_DEVICE`는 `pc`, `iphone-landscape`, `iphone-portrait` 중 하나입니다. 입력 시트 경로는 `PREVIEW_ATLAS`로 설정할 수 있습니다.
+- `--public`은 개인 그림 시트와 설정된 녹음·이미지 ID가 포함된 파일을 거부합니다. 공개본 검사 전에 개인용 환경 변수를 제거하세요.
+
+이 검사는 Luau CLI와 모의 Roblox 서비스로 실행합니다. 실제 기기의 렌더링 성능, Studio의 권한과 네트워크에 따른 소리 재생은 별개입니다.

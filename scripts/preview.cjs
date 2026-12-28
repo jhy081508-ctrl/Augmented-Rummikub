@@ -73,7 +73,7 @@ function finish() {
   inset = false;
   systemButton();
   fs.mkdirSync("tools/preview", { recursive: true });
-  if (shot.startsWith("clipfx")) {
+  if (shot.startsWith("clipfx") || shot.startsWith("clipcut-")) {
     fs.writeFileSync(out + shot + ".webp", canvas.toBuffer("image/webp", 75));
   } else if (shot.startsWith("clip")) {
     const small = createCanvas(960, 540);
@@ -88,7 +88,8 @@ function frame(p) {
   finish();
   shot = p[1];
   // Logical units at 2x the physical pixels of the simulated device.
-  const width = shot.startsWith("clipfx") ? 800 : 960;
+  const width = shot.startsWith("clipfx") ? 800 :
+    (shot.startsWith("clipcut-") && shot.endsWith("iphone-portrait")) ? 560 : 960;
   const px = shot.startsWith("clip") ? width / +p[2] : 2 * (+p[6] || 1);
   unscale = rawSlices ? 1 / (+p[6] || 1) : 1;
   safeX = +p[4] || 0;
@@ -167,7 +168,7 @@ function render(p) {
       im = imgs[key];
     if (!im) return;
     ctx.globalAlpha = 1 - p[24];
-    if (key === "chrome" || key === "stage" || key === "letters" || key === "activation" || key === "signatures" || key === "wordmark") part(im, p, w, h);
+    if (key === "chrome" || key === "stage" || key === "letters" || key === "activation" || key === "signatures" || key === "cutins" || key.startsWith("portrait") || key === "wordmark") part(im, p, w, h);
     else if (+index) {
       let cols = key === "inlay" || key === "gilding" ? 3 : 4,
         sw = im.width / cols,
@@ -355,8 +356,9 @@ function part(im, p, w, h) {
 function drawBatch() {
   const lines = fs.readFileSync(0, "utf8").split("\n");
   // Render the exact packed pixels from the shipped atlases.
-  const packed = (key) => fs.readFileSync("assets/packed/" + key + ".txt", "utf8");
-  for (let f of fs.readdirSync("assets/packed").filter((f) => /^[a-z]+\.txt$/.test(f))) {
+  const dir = process.env.PREVIEW_ATLAS || "assets/packed";
+  const packed = (key) => fs.readFileSync(dir + "/" + key + ".txt", "utf8");
+  for (let f of fs.readdirSync(dir).filter((f) => /^[a-z]+\.txt$/.test(f))) {
     const key = f.split(".")[0];
     const [w, h, n] = packed(key).split(" ").map(Number);
     const data = Buffer.from(

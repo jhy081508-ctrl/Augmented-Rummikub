@@ -699,14 +699,17 @@ do
 			vfxLayer:ClearAllChildren()
 			events, tracks, motionTime, recording = {}, {}, 0, true
 			fn()
+			local previousTime = 0
 			for _, at in ipairs(times) do
+				if name == "judgment" then RunService.Heartbeat.fn(at - previousTime) end
+				previousTime = at
 				sample(at)
 				if name == "judgment" then
 					local revealed = false
 					for _, obj in ipairs(vfxLayer:GetDescendants()) do
 						if obj.Name == "PrismVictory" then revealed = true end
 					end
-					assert(revealed == (at >= 3.48), "wrong frame for winner reveal")
+					assert(revealed == (at >= modules.Profiles.impact and at < modules.Profiles.duration), "wrong frame for winner reveal")
 				end
 				capture("fx-" .. name .. string.format("-%03d", at * 100))
 			end
@@ -759,14 +762,14 @@ do
 		still("prism", { 0.2, 0.85, 2.35, 2.72, 3.45 }, function()
 			dispatchEvent(event("C046", "collab_unlock"), true)
 		end)
-		still("judgment", { 0.94, 2.4, 3.63, 4.47 }, function()
+		still("judgment", { 0.23, 0.76, 0.93, 1.26, 1.61 }, function()
 			local old = lastEventSeq
 			processEvents({
 				event("A166", "trigger", {seq = old + 1, number = 7, to = 2}),
 				event("C056", "prism_win", {seq = old + 2, match = true, points = 1, text = "상대가 기록한 숫자 7을 냈습니다"}),
 				event(nil, "match_win", {seq = old + 3}),
 			}, s)
-			assert(not activation:busy() and lastEventSeq == old + 3)
+			assert(activation:busy() and lastEventSeq == old + 3)
 			lastEventSeq = old
 		end)
 		still("round", { 0.1, 0.3, 0.9 }, function() dispatchEvent(event(nil, "round_win", { name = "루나", text = "루나 · 1점 획득", tier = 0 })) end)

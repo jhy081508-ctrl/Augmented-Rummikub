@@ -1,8 +1,16 @@
-# RUMMY CHAOS 4.4 · 달빛 옥상
+# RUMMY CHAOS 4.5 · 달빛 옥상
 
 [플레이와 조작](../README.md) · [전체 도감](../CATALOG.md) · [Studio 장소 파일](../play/RummyChaos.rbxl)
 
-## 4.4 변경점
+## 4.5 캐릭터별 공통 컷인
+
+[![15종 선택과 공통 컷인](cutins-45.png)](cutins-45.md)
+
+- Studio의 F8에서 15종을 골라 기술명, 대체 이미지, 모션 감소와 화면 비율을 비교합니다. [연결표와 개인용 빌드 방법](cutins-45.md)을 참고하세요.
+- 기존 10개 콜라보와 단독 증강 17개의 실제 발동을 1.55초로 표시합니다. 서버 판정과 타일 규칙, 매칭과 상점, 기본 화면 배치는 유지됩니다. 예전 연출 예시는 F8의 **연출실**에서 볼 수 있습니다.
+- **공개본**은 실루엣과 효과음으로 동작합니다. 그림과 녹음 ID를 추가한 로컬 사본은 개인 검수용으로만 보관하세요.
+
+## 4.4 변경 기록
 
 [![전용 기술 10계열과 손패 봉인 예시](signature-44.png)](signature-44.md)
 
@@ -31,7 +39,7 @@
 - **가로와 세로**. 세로는 점수판, 테이블, 손패, 큰 버튼 세 개 순서입니다. 가로는 점수판과 시계를 맨 윗줄에 합치고 큰 버튼을 오른쪽에 세웁니다. 회전해도 고른 패와 배치는 그대로입니다.
 - **덜 헷갈리게**. 지금 쓸 수 있는 편집 버튼만 나타납니다. 모바일에서는 낼 수 있는 조합이 있을 때 **패 먹기**를 한 번 더 확인합니다. 3초와 0.2초 턴은 한 번만 누르면 됩니다. 빈 테이블에는 두 가지 기본 조합을 타일 그림으로 보여 줍니다.
 - **새 그림**. 오래된 카드 클럽을 떠올리며 짙은 옻칠 판, 놋쇠 테두리, 녹색 펠트로 모든 화면을 다시 그렸습니다. 버튼은 금박 선을 두른 차분한 색으로 맞추고, 로고와 타일 숫자, 발동 글자는 새긴 듯한 세리프체로 바꿨습니다. 증강 카드는 실버, 골드, 프리즘, 초월마다 틀이 다릅니다. A159~A172와 C051~C053에는 전용 그림을 넣었습니다.
-- **증강 5종과 콜라보 3종**은 발동자와 표적을 잇는 [전용 연출](activation-vfx.md)을 사용합니다. 4.4에서는 이 세 계열을 포함한 총 10개 콜라보에 개별 타격 장면이 있습니다.
+- **전용 연출**은 4.5부터 [공통 컷인](cutins-45.md)으로 표시합니다. 이전 [증강 5종과 콜라보 3종](activation-vfx.md)의 동작과 대상 표시도 Studio 연출실에서 확인할 수 있습니다.
 - **일반 조합과 제출**에서는 칭찬, 축포, 섬광을 없앴습니다. 판이 끝나면 승자와 승점을 작게 표시합니다. 기존 최종 결과 화면은 유지합니다.
 
 ## 증강 규칙
@@ -76,7 +84,7 @@ A145~A150은 폭탄을 심거나 상대 패를 낚아 조합을 만들 수 있�
 
 이 저장소는 빌드된 장소 파일을 제공합니다. GitHub 머지는 Roblox 경험 게시나 판매 개시를 수행하지 않습니다.
 
-1. **그림 표시**. [Art](../src/client/Art.luau)가 내장된 15개 이미지의 105개 저장 값을 읽습니다. [EncodingService](https://create.roblox.com/docs/reference/engine/classes/EncodingService)로 압축을 풀고 클라이언트에서 필요한 이미지만 한 번씩 만듭니다. 게시 환경의 기본 설정에서는 이미지 생성이 제한됩니다. 경험의 사용 자격과 약관을 확인한 후 Creator Dashboard의 Configure → Settings → Enable Mesh / Image APIs 또는 Studio의 Experience Settings → Security → Allow Mesh / Image APIs 설정을 확인하세요. [Roblox EditableImage 안내](https://create.roblox.com/docs/reference/engine/classes/EditableImage) 14장을 모두 펼치면 RGBA 픽셀 기준 약 27.3MB입니다. 기기의 이미지 메모리가 모자라면 만들지 못한 그림만 기본 도형으로 바뀝니다. Studio에는 이 제한이 없으므로 저사양 휴대폰에서 따로 확인하세요.
+1. **그림 표시**. [Art](../src/client/Art.luau)가 공개본에 들어 있는 시트 16개와 저장 값 109개를 읽습니다. [EncodingService](https://create.roblox.com/docs/reference/engine/classes/EncodingService)로 압축을 풉니다. 전체 시트를 펼친 RGBA 크기는 약 34.1 MiB입니다. 게시 환경과 기기에 따라 [EditableImage](https://create.roblox.com/docs/reference/engine/classes/EditableImage) 생성이 제한되거나 메모리가 부족할 수 있습니다. 캐릭터 원화를 직접 읽을 수 없으면 실루엣을, 실루엣 시트도 읽지 못하면 기본 도형을 사용합니다.
 2. **호스팅 이미지**. 승인된 Roblox 이미지 ID를 사용하는 경우 `node scripts/atlas.cjs --hosted`로 `tools/hosted`에 같은 크기의 업로드용 PNG를 내보냅니다. 이미지마다 [Art의 hosted](../src/client/Art.luau)에 해당 ID를 지정합니다. 내장 이미지를 만들 수 없으면 기본 도형과 텍스트로 조작을 유지합니다.
 3. **관리자**. Studio에서는 전부 체험 가능합니다. 비공개·예약 서버에서는 개인 소유 경험의 제작자 또는 [CommerceConfig](../src/server/CommerceConfig.luau)의 `admins`에 등록한 사용자 ID만 허용합니다. 그룹 소유 경험은 사용자 ID를 명시합니다. 공개 서버에서는 허용 목록과 무관하게 차단합니다. [연습실](../src/server/Lab.luau)의 경기, 이모티콘, 스킨은 본 경기와 분리하며 관리자 착용은 저장하지 않습니다.
 4. **모바일 접속**. 게시할 경험에서 휴대폰·태블릿을 지원 장치로 지정합니다. 기기별 여백, 회전 전환, 드래그와 손패 페이지 전환은 실기기에서 확인할 항목입니다.
@@ -89,6 +97,8 @@ A145~A150은 폭탄을 심거나 상대 패를 낚아 조합을 만들 수 있�
 - 골드 구매, 유료 증강, 유료 추첨 경로는 없습니다. 미스터리 팩의 재화는 경기에서 벌어야 합니다. 유료 재화를 추가할 경우 간접 구매까지 포함하는 [Roblox 유료 무작위 아이템 정책](https://create.roblox.com/docs/production/monetization/paid-random-items)을 다시 검토해야 합니다.
 
 ## 자동 검사 결과
+
+4.5에서 [컷인 검사](../tests/ui/Cutins.luau)를 기본, 시트 로드 실패, 개인 그림을 포함한 세 가지 조건으로 실행했습니다. 11개 화면 크기에서 조건별 5,115프레임과 실제 발동을 받은 1,067개 화면 상태를 확인했습니다. 14개 화면의 문구 검사에서는 42,972개 중 넘친 항목이 없었습니다. 아래는 이전 판의 검증 기록입니다.
 
 | 범위 | 4.4 결과 |
 | --- | --- |
@@ -142,12 +152,15 @@ luau tests/balance.luau -a 48 2 time
 node scripts/server.cjs
 node scripts/ui.cjs
 node scripts/ui.cjs --fallback
+luau tests/cutins.luau
+node scripts/ui.cjs --cutin-check
+node scripts/ui.cjs --cutin-check --fallback
 node scripts/ui.cjs --audio-check
 node scripts/ui.cjs --fx-check
 node scripts/ui.cjs --fx-check --fallback
 node scripts/ui.cjs --audit
 rojo build -o tools/check.rbxlx
-node scripts/verify.cjs
+node scripts/verify.cjs --public
 luau scripts/catalog.luau > CATALOG.md
 ```
 
@@ -159,6 +172,7 @@ luau scripts/catalog.luau > CATALOG.md
 npm install --no-save --package-lock=false pngjs@7.0.0 @napi-rs/canvas@0.1.80
 LETTERING=글꼴폴더 node scripts/art/build.cjs
 node scripts/art/signatures.cjs
+node scripts/art/cutins.cjs
 node scripts/atlas.cjs --hosted
 node scripts/ui.cjs --audit
 node scripts/ui.cjs --clip

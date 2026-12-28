@@ -71,7 +71,7 @@ local function find(case, viewer, source, kind)
 	error("Missing " .. source .. " " .. kind .. " event")
 end
 
-local function cases()
+local function cases(includeSingles)
 	local data = {}
 	do
 		local m, p, q = fresh({ "A161" })
@@ -236,6 +236,45 @@ local function cases()
 		table.insert(board[1].ids, value(m,p,1,5,4))
 		data.C059 = results(m, function() command(m,1,{op="play",board=board}) end)
 		assert(find(data.C059,0,"C059","prism_win"))
+	end
+	if includeSingles then
+		-- Capture the remaining linked IDs through the actual rule engine.
+		for _, id in ipairs({"A053","A054","A060","A159","A164","A165","A167","A168","A169","A170","A171","A172"}) do
+			local m,p,q=fresh({id},{},2)
+			local request
+			if id=="A164" then
+				request={op="use",id=id}
+			elseif id=="A165" then
+				for i=1,#q.hand do value(m,q,i,i,1) end
+				request={op="use",id=id,target=2}
+			elseif id=="A172" then
+				request={op="use",id=id,tiles={value(m,p,1,2,1),value(m,p,2,4,2)}}
+			elseif id=="A054" or id=="A169" then
+				local group={}
+				for i=1,4 do group[i]=value(m,p,i,i+5,1) end
+				request={op="play",board={{ids=group}}}
+			elseif id=="A170" then
+				command(m,1,{op="draw"})
+				submit(m,2)
+				p.boredom=3
+				local board=Rules.copyBoard(m.board)
+				table.insert(board[1].ids,value(m,p,1,5,4))
+				request={op="play",board=board}
+			elseif id=="A167" then
+				command(m,1,{op="draw"})
+				command(m,2,{op="draw"})
+			end
+			data[id]=results(m,function()
+				if request then command(m,1,request)
+				elseif id=="A171" then Attack.resolve(m,2,1,5,{unbound=true})
+				else submit(m,1,id=="A060" or id=="A159") end
+			end)
+			local produced=false
+			for _,ev in ipairs(data[id].after[0].events) do
+				if ev.source==id then produced=true end
+			end
+			assert(produced,id.." missing from public feed")
+		end
 	end
 	return data
 end

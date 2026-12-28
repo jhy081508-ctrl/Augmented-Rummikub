@@ -20,7 +20,7 @@ function Queue:push(job, spec, round, preview)
 	local repeatable = job.mode == "join" or job.mode == "ward" or job.mode == "attack" or job.mode == "charge"
 	job.short = not preview and repeatable and self.played[key] == round
 	self.played[key] = round
-	job.priority = if job.short then 0 elseif job.mode == "unlock" then 50
+	job.priority = if job.finish then 100 elseif job.profile then spec.grade * 10 elseif job.short then 0 elseif job.mode == "unlock" then 50
 		elseif job.mode == "acquire" then 5 else spec.grade * 10
 	local queue = self.pending
 	local index = #queue + 1
@@ -28,6 +28,15 @@ function Queue:push(job, spec, round, preview)
 		index -= 1
 	end
 	table.insert(queue, index, job)
+	-- At most two more character shots behind the active one. Discard a
+	-- superseded low priority cue, not an unrelated unlock or result.
+	if job.profile and not preview then
+		local total = 0
+		for i, prior in ipairs(queue) do
+			if prior.profile then total += 1 end
+			if total > 2 then return table.remove(queue, i) ~= job end
+		end
+	end
 	return true
 end
 
