@@ -343,7 +343,7 @@ local function rollShopSlots(m, p, preserveLocked)
 	if preserveLocked then
 		for slot = 1, slotCount do
 			local prev = p.offer[slot]
-			if prev and prev ~= false and prev.locked and prev.tier >= minTier and not p.owned[prev.id] then
+			if prev and prev ~= false and prev.locked and not p.owned[prev.id] then
 				used[prev.id] = true
 				slots[slot] = { id = prev.id, tier = prev.tier, locked = true, collabHint = prev.collabHint == true }
 			end
@@ -353,7 +353,7 @@ local function rollShopSlots(m, p, preserveLocked)
 		for _, id in ipairs(p.lockedOffers) do
 			if idx > slotCount then break end
 			local def = C.byId[id]
-			if def and def.tier >= minTier and not p.owned[id] and not used[id] then
+			if def and not p.owned[id] and not used[id] then
 				used[id] = true
 				slots[idx] = { id = id, tier = def.tier, locked = true }
 				idx += 1
@@ -363,7 +363,7 @@ local function rollShopSlots(m, p, preserveLocked)
 	end
 
 	-- Reserve an actual missing piece (or a first piece for a fresh build).
-	-- Locked slots are never overwritten, even if the entire shelf is pinned.
+	-- Pinned offers survive the auction upgrade, even when the entire shelf is pinned.
 	local function reserve(id, hint)
 		if not id then return end
 		for index = slotCount, 1, -1 do

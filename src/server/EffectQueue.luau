@@ -5,6 +5,7 @@ local MatchState = require("./MatchState")
 local AttackResolver = require("./AttackResolver")
 
 local TimeControl = require("./TimeControl")
+local Prism = require("./Prism")
 local Midnight = require("./Midnight")
 local Awakened = require("./Awakened")
 local EffectQueue = {}
@@ -77,7 +78,6 @@ function EffectQueue.onRoundStart(m:MatchState.RoundState)
 
 	for _, p in ipairs(m.players) do
 		MatchState.resetPlayerRound(p)
-		if p.combos.C052 then p.soldiers = math.max(3, p.soldiers) end
 		p.startedSoleLast = (soleLast == p.seat)
 		local dealt = m.TilePool.draw(m.pile, C.opening)
 		for _, id in ipairs(dealt) do
@@ -102,10 +102,12 @@ function EffectQueue.onRoundStart(m:MatchState.RoundState)
 			end
 		end
 
-		-- C004 and C022 upgrade the same opening effect. Only the top tier applies.
-		if MatchState.hasAugment(p, "A013") then
-			local source = if MatchState.hasCollab(p, "C022") then "C022" elseif MatchState.hasCollab(p, "C004") then "C004" else "A013"
-			local count = if source == "C022" then 4 elseif source == "C004" then 2 else 1
+		-- Pair and trio upgrades replace the opening count instead of stacking it.
+		Prism.deal(m, p)
+		if p.links.C037 or MatchState.hasAugment(p, "A013") then
+			local base = if MatchState.hasAugment(p, "A013") then 1 else 0
+			local count = if p.combos.C037 then 4 else base + (if p.links.C037 then 1 else 0)
+			local source = if p.combos.C037 then "C037" elseif p.links.C037 then "link:C037" else "A013"
 			jokerize(m, p, count, source)
 			markR1(m, p)
 		end
@@ -143,18 +145,10 @@ function EffectQueue.onRoundStart(m:MatchState.RoundState)
 			markR1(m, p)
 		end
 
-		-- Collabs that start every round with free conversions.
-		for cid, count in pairs({ C022 = 3, C029 = 4, C044 = 3 }) do
-			if MatchState.hasCollab(p, cid) then
-				p.pendingFreeConvert += count
-				markR1(m, p)
-				MatchState.emitAugment(m, "convert", cid, { seat = p.seat, text = "자유 변환권 +" .. count })
+		for _, cid in ipairs({ "C029", "C034", "C044" }) do
+			if p.combos[cid] then
+				MatchState.emitAugment(m, "combo", cid, { seat = p.seat, text = m.C.comboById[cid].summary })
 			end
-		end
-
-		-- C034 신성한 방벽: two tiles fewer.
-		if MatchState.hasCollab(p, "C034") then
-			MatchState.grantReturn(m, p, 2, "C034")
 		end
 		Midnight.deal(m, p)
 	end
@@ -179,8 +173,7 @@ function EffectQueue.onBaseTurnStart(m:MatchState.RoundState, seat, now)
 	Midnight.beginTurn(m, p)
 	-- C037 광대의 신
 	if MatchState.hasCollab(p, "C037") then
-		jokerize(m, p, 1, "C037")
-		MatchState.grantReturn(m, p, 1, "C037")
+		MatchState.grantReturn(m, p, 1, "C037", true)
 	end
 
 	m.turnStartTime = now
@@ -304,7 +297,7 @@ function EffectQueue.openTilePick(m:MatchState.RoundState, p, opts): (boolean, s
 		return false, "더미에 남은 타일이 없어요."
 	end
 
-	-- A104 예언자의 조커 (first ordinary reveal) / C044 전지전능의 눈 (always) / C041 완벽한 예지 (draws, round 3)
+	-- A104 예언자의 조커 (first ordinary reveal) / C044 전지전능의 눈 (always)
 	local hasJokerAlready = false
 	for _, tid in ipairs(picked) do
 		local t = m.tiles[tid]
@@ -318,9 +311,6 @@ function EffectQueue.openTilePick(m:MatchState.RoundState, p, opts): (boolean, s
 		local triggered = nil
 		if MatchState.hasCollab(p, "C044") then
 			triggered = "C044"
-		elseif opts.source == "C041" and (p.roundUses.C041 or 0) < 3 then
-			MatchState.recordUsed(p, "C041")
-			triggered = "C041"
 		elseif MatchState.hasAugment(p, "A104") and not p.roundUses.A104 then
 			MatchState.recordUsed(p, "A104")
 			triggered = "A104"
@@ -435,12 +425,7 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		AttackResolver.resolve(m, seat, targetSeat, 2, { sourceId = "A001", isSingleTarget = true })
 	elseif id == "A005" then
 		if not targetSeat then return "공격 대상이 없어요." end
-		local amt, homing = 3, false
-		if MatchState.hasCollab(p, "C002") and targetSeat == MatchState.defaultTarget(m, seat) then
-			amt, homing = 8, true
-			MatchState.addEvent(m, "combo", { seat = seat, source = "C002", to = targetSeat, text = "선두 대상 · 8장 공격" })
-		end
-		AttackResolver.resolve(m, seat, targetSeat, amt, { sourceId = "A005", isSingleTarget = true, unbound = homing })
+		AttackResolver.resolve(m, seat, targetSeat, 3, { sourceId = "A005", isSingleTarget = true })
 	elseif id == "A015" then
 		local jid = action.jokerTile
 		local nid = action.tile
@@ -484,10 +469,6 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 			roll = 6
 			p.pendingFreeConvert += 1
 			MatchState.emitAugment(m, "luck", "C027", { seat = seat, text = "주사위 6 · 자유 변환권 +1" })
-		elseif MatchState.hasCollab(p, "C015") then
-			roll = 6
-			p.pendingFreeConvert += 1
-			MatchState.emitAugment(m, "luck", "C015", { seat = seat, text = "무조건 6! 자유 변환권 +1" })
 		end
 		if roll == 1 then
 			p.pendingHalfConvert += 1
@@ -654,18 +635,17 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		if #m.pile < 1 then
 			return "더미에 남은 타일이 없어요."
 		end
-		local hasC042 = MatchState.hasCollab(p, "C042")
-		local cnt = if hasC042 then 6 else 3
-		local title = if hasC042 then "보물 사냥꾼: 6장 중 1장 선택" else "타일 교체 탐색: 3장 중 1장 선택"
+		local cnt = 3
+		local title = "타일 교체 탐색: 3장 중 1장 선택"
 		local ok, err = EffectQueue.openTilePick(m, p, {
 			count = cnt,
-			source = if hasC042 then "C042" else "A102",
+			source = "A102",
 			title = title,
 			endTurn = false,
 			replaceHandId = action.tile,
 		})
 		if not ok then return err end
-		MatchState.emitAugment(m, "luck", if hasC042 then "C042" else "A102", { seat = seat, text = title })
+		MatchState.emitAugment(m, "luck", "A102", { seat = seat, text = title })
 	elseif id == "A103" then
 		if p.pendingDrawPick then
 			return "먼저 탐색 타일을 선택하세요."
@@ -801,20 +781,12 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 	-- 2) Freeze collab overrides for this commit event.
 	local override = {}
 	local fireC036 = false
-	local fireC021 = false
 
 	if MatchState.hasCollab(p, "C036") and stats.usedCount >= 3 and (p.roundUses.C036 or 0) < 1 then
 		fireC036 = true
-		for _, oid in ipairs({ "A010", "A004", "A003", "A096", "C021", "A007" }) do
+		for _, oid in ipairs({ "A010", "A004", "A003", "A096", "A007" }) do
 			override[oid] = true
 		end
-	end
-	if not override.C021 and MatchState.hasCollab(p, "C021")
-		and stats.usedCount >= 3 and MatchState.hasAugment(p, "A003") and (p.roundUses.C021 or 0) < 2
-	then
-		fireC021 = true
-		override.A003 = true
-		override.A096 = true
 	end
 	local allowEcho = not override.A096
 
@@ -919,13 +891,11 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 			})
 		end
 	end
-	-- C021 융단 폭격 (Prism collab)
-	if fireC021 then
-		MatchState.recordUsed(p, "C021")
-		MatchState.addEvent(m, "combo", { seat = seat, source = "C021", text = "모든 상대 4장 공격" })
-		for _, os in ipairs(opps) do
-			AttackResolver.resolve(m, seat, os, 4, {
-				sourceId = "C021", fromCommit = true, isSingleTarget = false, allowEcho = false, unbound = true,
+	if not p.combos.C036 and p.links.C036 and stats.usedCount >= 3 and not p.roundUses.linkBomb then
+		MatchState.recordUsed(p, "linkBomb")
+		if targetSeat then
+			AttackResolver.resolve(m, seat, targetSeat, 2, {
+				sourceId = "link:C036", isSingleTarget = true, fromCommit = true, allowEcho = false,
 			})
 		end
 	end

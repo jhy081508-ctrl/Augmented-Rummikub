@@ -270,12 +270,17 @@ function Audio.setVoiceActive(active)
 end
 
 local skillSounds = {attack=true,block=true,reflect=true,joker=true,convert=true,extra=true,combo=true,transcendent=true,reroll=true}
-local sfxGeneration = 0
+local sfxGeneration, showGeneration = 0, 0
 function Audio.cancelCues()
 	sfxGeneration += 1
 end
 
-function Audio.play(name, tierOrPitch, mixGain, immediate)
+-- The stage and sound share a strike time. Ungraded clicks and compact
+-- notifications keep their original timing and cannot queue a second hit.
+local prismLift = { id = "rbxassetid://9125805579", vol = 0.30, speed = 1.05, maxDur = 0.75 }
+local prismBell = { id = "rbxassetid://9116395089", vol = 0.36, speed = 0.94, maxDur = 1.16 }
+local prismDepth = { id = "rbxassetid://9125404320", vol = 0.42, speed = 0.9, maxDur = 0.94 }
+function Audio.play(name, tierOrPitch, mixGain, immediate, impact)
 	if not sfxEnabled then
 		return
 	end
@@ -287,9 +292,11 @@ function Audio.play(name, tierOrPitch, mixGain, immediate)
 		return
 	end
 	local generation = sfxGeneration
-	for _, spec in ipairs(layers) do
+	if impact then showGeneration += 1 end
+	local show = showGeneration
+	local function schedule(spec, delay)
 		local function playLayer()
-			if not sfxEnabled or generation ~= sfxGeneration then return end
+			if not sfxEnabled or generation ~= sfxGeneration or (impact and show ~= showGeneration) then return end
 			local snd = Instance.new("Sound")
 			snd.SoundId = spec.id
 			local gain = mixGain or 1
@@ -321,11 +328,17 @@ function Audio.play(name, tierOrPitch, mixGain, immediate)
 				end
 			end)
 		end
-		if spec.delay and not immediate then
-			task.delay(spec.delay, function() pcall(playLayer) end)
+		if delay and delay > 0 and not immediate then
+			task.delay(delay, function() pcall(playLayer) end)
 		else
 			pcall(playLayer)
 		end
+	end
+	for _, spec in ipairs(layers) do schedule(spec, spec.delay) end
+	if collabSounds[name] and impact and not immediate then
+		schedule(prismLift, impact - 0.63)
+		schedule(prismDepth, impact)
+		schedule(prismBell, impact + 0.06)
 	end
 end
 

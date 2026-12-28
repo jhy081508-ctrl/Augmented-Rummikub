@@ -207,7 +207,7 @@ end
 
 -- Allow manual augments, conversions, and exchanges off-turn too!
 local function canUseManual()
-	if not s or s.phase ~= "turn" or not me or s.pendingDrawPick then
+	if not s or s.phase ~= "turn" or not me or s.pendingDrawPick or (s.prison or 0) > 0 then
 		return false
 	end
 	if myTurn() and (s.turnEdited or s.retryActive) then
@@ -982,7 +982,8 @@ local function dispatchEvent(ev, headline, live)
 	end
 
 	if headline then
-		Vfx.finale(vfxLayer, W, H, ev, cardDef, who, reduceMotion, C)
+		local host = Vfx.finale(vfxLayer, W, H, ev, cardDef, who, reduceMotion, C)
+		if ev.kind == "collab_unlock" or ev.kind == "prism_win" then activation.carry = host end
 	elseif ev.isCollab or ev.kind == "trigger" then
 		-- Consequent damage, sparks and beams belong to the same headline.
 	elseif isBig then
@@ -1009,6 +1010,7 @@ local function dispatchEvent(ev, headline, live)
 	Vfx.playCategoryFx(vfxLayer, W, H, ev, scoreRects, tableRect, reduceMotion)
 
 	local label = eventBurstLabel(ev)
+	if label and ev.link and ev.name then label = ev.name .. " " .. label end
 	local recipient = if ev.kind == "time" then ev.to else ev.seat
 	if label and recipient and scoreRects[recipient] then
 		Vfx.playerBurst(vfxLayer, W, scoreRects[recipient], label, tint, reduceMotion)
@@ -1030,9 +1032,23 @@ local function processEvents(newEvents, previous)
 			table.insert(batch, ev)
 		end
 	end
-	batch = activation:consume(batch, previous, s, tiles, recentTriggered)
 	local session = s.session
 	local live = previous ~= nil and previous.session == session
+	if live then
+		for _, ev in ipairs(batch) do
+			if ev.kind == "prism_win" and C.comboById[ev.source] then
+				activation:reset()
+				vfxLayer:ClearAllChildren()
+				local result = activation:consume(batch, previous, s, tiles, recentTriggered, ev)
+				if #result > 0 then dispatchEvent(table.clone(ev), true, true) end
+				return
+			end
+			if ev.kind == "pair" and ev.seat == s.seat and C.comboById[ev.recipe] then
+				Vfx.pair(vfxLayer, W, C.comboById[ev.recipe])
+			end
+		end
+	end
+	batch = activation:consume(batch, previous, s, tiles, recentTriggered)
 	local round = s.round
 	if #batch == 0 or (not live and not s.lab) then return end
 	activation:after(function()
@@ -1041,7 +1057,7 @@ local function processEvents(newEvents, previous)
 		local stack = 0
 		if best then dispatchEvent(best, true, live) end
 		for _, ev in ipairs(batch) do
-			if ev.kind == "trigger" or ev == original then continue end
+			if ev.kind == "trigger" or ev.kind == "pair" or ev == original then continue end
 			if
 				best
 				and ev.kind ~= "attack"
@@ -1167,11 +1183,16 @@ local function augmentChips(parent, left, topY, w, h)
 		table.insert(entries, { id = id, def = def, label = label, tint = tint, ready = ready, fn = fn, width = width, hot = (recentTriggered[id] or 0) > nowT })
 		total += width + 5
 	end
-	for _, cid in ipairs(me.combos or {}) do
-		local def = C.comboById[cid]
-		if def then
-			add(cid, def, def.name, if def.tier >= 3 then K.grades[4] else c.purple, true, function() openRecipes() end)
-		end
+	for _, entry in ipairs(Layout.recipes(C.combos, owned)) do
+		if entry.have < 2 then break end
+		local def = entry.recipe
+		local full = entry.have == 3
+		local track = me.notes and me.notes[def.id]
+		local label = if not full then "2/3  " .. def.pairName
+			elseif track then def.name .. "  ·  " .. track else "3/3  " .. def.name
+		add(def.id, def, label, if full then c.accent else c.emerald, true, function()
+			openRecipes(def.requiredIds[1])
+		end)
 	end
 	local ids = table.clone(me.build or {})
 	if me.tempAugment then table.insert(ids, me.tempAugment) end
@@ -1208,7 +1229,7 @@ local function augmentChips(parent, left, topY, w, h)
 	viewport.ScrollingDirection = Enum.ScrollingDirection.X
 	local x = 3
 	for _, e in ipairs(entries) do
-		local cw = math.floor(e.width * squeeze)
+		local cw = math.max(math.floor(e.width * squeeze), math.ceil(Layout.span(e.label, 10) * 1.08) + side + 17)
 		local chip = K.hit(viewport, x, 4, cw, h - 8, e.fn, 7)
 		dressChip(chip, cw, h - 8, e.tint, e.hot, e.ready)
 		K.emblem(chip, 4, (h - 8 - side) / 2, side, e.def, e.tint)
@@ -1416,7 +1437,7 @@ local function drawFelt(parent, x, y, w, h, check, selection)
 		local ty = (h - 59) * 0.5
 		local cw = w - 42
 		K.outline(K.fit(text(area, 10, ty - 31, cw, 32, "무  량  공  처", 24, hex("DDE8FF"), "center", "display"), 15), hex("080923"), 2)
-		K.outline(K.fit(text(area, 10, ty + 3, cw, 25, "내 턴이 끝날 때까지 손패로 새 조합만 낼 수 있어요", 16, hex("B7C6FB"), "center"), 11), hex("080923"), 2)
+		K.outline(K.fit(text(area, 10, ty + 3, cw, 25, if (s.prison or 0) > 0 then "능력 봉인 " .. s.prison .. "턴  ·  손패로 새 조합만 가능" else "이번 차례까지 손패로 새 조합만 낼 수 있어요", 16, hex("B7C6FB"), "center"), 11), hex("080923"), 2)
 		return
 	end
 	if #draft == 0 then
@@ -1798,16 +1819,14 @@ local function buildSynergyTexts(id, collabHint)
 			table.insert(reqNames, C.byId[rid].name)
 		end
 	end
-	local headerTxt = if nextRecipe.left == 1 and not owned[id]
-		then "완성 가능   ·   " .. rec.name
-		elseif nextRecipe.left == 0 then "완성   ·   " .. rec.name
-		elseif collabHint then "연계   ·   " .. rec.name .. " (" .. nextRecipe.have .. "/" .. #rec.requiredIds .. ")"
-		else "콜라보 · " .. rec.name .. "  " .. nextRecipe.have .. "/" .. #rec.requiredIds
-	local accent = if nextRecipe.left <= 1 or collabHint then c.accent else K.grades[math.clamp(rec.tier + 1, 1, 4)]
+	local after = nextRecipe.have + (if owned[id] then 0 else 1)
+	local headerTxt = (if after == 3 then "3/3  프리즘" elseif after == 2 then "2/3  연계" else "1/3  재료")
+		.. "  ·  " .. rec.name
+	local accent = if after >= 2 or collabHint then c.accent else K.grades[math.clamp(rec.tier + 1, 1, 4)]
 	return {
 		header = headerTxt,
-		reqs = if #reqNames > 0 then "더 필요  ·  " .. table.concat(reqNames, " + ") elseif owned[id] then "모든 재료 보유" else "이 증강으로 완성",
-		desc = rec.summary,
+		reqs = if after == 3 then rec.summary elseif after == 2 then rec.pairDesc else "더 필요  ·  " .. table.concat(reqNames, " + "),
+		desc = if after == 3 then "2단계  ·  " .. rec.pairDesc elseif after == 2 then "남은 재료  ·  " .. reqNames[1] else "2개  ·  " .. rec.pairDesc,
 		accent = accent,
 		hot = nextRecipe.left <= 1 or collabHint == true,
 	}
@@ -1931,7 +1950,10 @@ local function resultRows(y, h)
 		local v = K.panel(page, P + col * (sw + 12), y + row * (h + 10), sw, h, nil, nil, 14, if i == 1 then "seat_live" elseif r.seat == s.seat then "seat_mine" else "seat")
 		K.badge(v,12,(h-38)/2,38,Wardrobe.style(player.wear and player.wear.aura))
 		K.outline(K.fit(text(v, 60, h / 2 - 25, sw - 70, 25, i .. "위 " .. player.name .. " (" .. player.vp .. "/" .. targetVP() .. ")", 17, c.white), 10), c.deep, 1.6)
-		text(v, 60, h / 2 + 2, sw - 66, 22, "+" .. (r.points or 0) .. "점  +" .. (r.gold or 0) .. "G", 15, if i == 1 then hex("F3E3BC") else c.sub)
+		local win = s.prismResult
+		local recipe = win and win.seat == r.seat and C.comboById[win.id]
+		local reward = "+" .. (r.points or 0) .. "점" .. (if recipe then "  ·  " .. recipe.name else "")
+		K.fit(text(v, 60, h / 2 + 2, sw - 66, 22, reward, 15, if i == 1 then hex("F3E3BC") else c.sub), 10)
 	end
 	return y + (h + 10) * math.ceil(#s.results / columns)
 end
@@ -1983,7 +2005,7 @@ local function market()
 		ty += if compact then 74 elseif port then 118 else 100
 		K.outline(K.fit(text(page, P, ty, W - 2 * P, if compact then 40 else 58, (if s.seat == s.winner then "" else "우승자  ") .. (p and p.name or "") .. "  ·  " .. (p and p.vp or 0) .. "승", if compact then 30 else 42, c.white, "center", "display"), 18), c.deep, 3)
 		if not compact then
-			K.fit(text(page, P, ty + 60, W - 2 * P, 50, if p and #p.names > 0 then table.concat(p.names, " · ") else "", 17, c.sub, "center", nil, true), 11)
+			K.fit(text(page, P, ty + 60, W - 2 * P, 50, if s.prismResult and s.prismResult.match then s.prismResult.text elseif p and #p.names > 0 then table.concat(p.names, " · ") else "", 17, c.sub, "center", nil, true), 11)
 		end
 		return
 	end
@@ -2181,12 +2203,13 @@ local tips = {
 	{ "판과 승점", "2~4명이 12장씩 받습니다. 첫 제출 점수 제한은 없어요. 손패를 비우면 기본 1점, 먼저 3점(테스트 2점)이면 우승입니다." },
 	{ "직접 배치", "같은 색 연속 숫자 3장 이상, 또는 같은 숫자 다른 색 3~4장을 고르고 묶으세요. 표의 모든 묶음이 유효하고 내 패를 1장 이상 썼으면 제출할 수 있어요." },
 	{ "증강과 골드", "무료 증강은 총 " .. C.freePicks .. "개입니다. 정규전 상점 기본 수입은 5G, 두 번째는 7G예요. 골드는 판 사이 상점에서만 쓰며 남은 돈은 이월됩니다. 증강은 최대 " .. C.limit .. "개까지 보유합니다." },
-	{ "콜라보", "재료를 한 개 이상 갖고 있으면 상점마다 빠진 재료 하나를 골라 살 수 있어요. 진열된 재료는 주문 횟수가 줄지 않아요." },
+	{ "프리즘 콜라보", "같은 계열 영구 증강을 2개 모으면 연계 보너스, 3개를 모으면 프리즘이 열립니다. 도감에 적힌 조건을 만족하면 남은 패와 관계없이 이길 수 있어요." },
+	{ "재료 주문", "재료 하나부터 상점에서 빠진 재료를 골라 살 수 있어요. 진열된 재료는 주문 횟수를 쓰지 않아요. 재료를 교체하면 연계와 프리즘도 바뀝니다." },
 	{ "자유 패 조작", "타일(또는 왼쪽 ⋮⋮ 손잡이로 조합 전체)을 끌어 빈 테이블·다른 조합·손패로 자유롭게 이동하세요. 우클릭 시 손패는 한 장 내려놓기, 테이블 타일은 복귀·떼어놓기." },
 	{ "떼기/쪼개기", "나누기를 누르고 오른쪽 묶음의 첫 타일을 탭하세요. 타일을 선택한 뒤 끼워 넣기를 누르면 기준 타일 앞에 들어갑니다. ＋는 끝에 붙입니다." },
 	{ "타이머", "증강 선택 " .. C.draftSeconds .. "초, 상점 " .. C.shopSeconds .. "초(모두 완료 시 즉시 진행). 기본 턴 " .. C.turnSeconds .. "초. 패 먹기 시 다음 턴. 판 전체 " .. C.roundSeconds .. "초." },
-	{ "시간 기술", "단축은 표적 3초, 시간의 특이점은 상대 전원 0.2초예요. 미리 짜 둔 조합을 내거나 바로 패를 먹으세요. 봉인은 한 사람당 판에 한 번만 차례를 건너뜁니다." },
-	{ "암흑 세계", "상대의 무량공처에 걸리면 내 차례가 끝날 때까지 공용 보드가 가려져요. 내 손패로 새 조합을 내거나 패를 먹을 수 있어요." },
+	{ "시간 기술", "단축은 표적 3초, 시간의 특이점은 상대 전원 0.2초예요. 전원이 시간을 넘기면 시전자가 이깁니다. 한 명이라도 미리 짠 조합을 내거나 패를 먹으면 막을 수 있어요." },
+	{ "암흑 세계", "공용 보드가 가려지면 손패로 새 조합을 내거나 패를 먹을 수 있어요. 프리즘 무량공처는 두 차례 동안 내 능력과 변환·반납도 봉인해요." },
 	{ "상점", "실버 3G · 골드 5G · 프리즘 8G · 초월 12G. 무료 리롤 1회. 잠근 카드는 다음 상점까지 유지돼요. 팩은 무작위 증강 1개입니다." },
 	{ "패 탐색(보고 고르기)", "삼지선다·타일 교체 탐색·색상 탐색기·운명의 서고·비밀 봉투 발동 시 중앙에 최대 6장 선택창이 열리며 원하는 1장을 골라 가져옵니다." },
 	{ "미리 구상/증강", "내 턴이 아니어도 손패를 미리 묶어 구상하고, 수동 증강·변환권을 미리 사용할 수 있습니다. (확정 제출·패 먹기만 내 턴)" },
@@ -2302,13 +2325,13 @@ local function orderView(v, w, h)
 		local def, recipe = C.byId[offer.id], C.comboById[offer.recipe]
 		local accent = K.grades[def.tier]
 		local row = K.row(area, 4, 2 + (i - 1) * rh, rw, rh - 10, accent)
-		local note = if offer.missing == 1 then "구매 시 완성 효과" else "재료 " .. (#recipe.requiredIds - offer.missing) .. "/" .. #recipe.requiredIds
+		local note = if offer.missing == 1 then "구매 시 3/3 프리즘" else "구매 시 2/3 연계"
 		local status = if offer.slot then "진열" else "주문"
 		local rwText = if narrow then rw - 24 else rw - 186
 		K.emblem(row, 10, 10, 54, def, accent)
 		K.fit(text(row, 74, 7, rwText - 62, 27, recipe.name .. "  ·  " .. note, 16, if offer.missing == 1 then c.emerald else c.sub, "left", "bold"), 10)
 		K.fit(text(row, 74, 35, rwText - 62, 29, C.tiers[def.tier] .. "  " .. def.name, 21, accent, "left", "display"), 11)
-		K.fit(text(row, 12, 66, rwText, if narrow then 35 else 48, if offer.missing == 1 then recipe.desc else def.desc, 15, c.white, "left", "regular", true), 9)
+		K.fit(text(row, 12, 66, rwText, if narrow then 35 else 48, if offer.missing == 1 then recipe.summary else recipe.pairName .. "  ·  " .. recipe.pairDesc, 15, c.white, "left", "regular", true), 9)
 		local allowed = offer.slot ~= nil or left > 0
 		local label = if not allowed then "주문 소진" elseif me.gold < offer.cost then (offer.cost - me.gold) .. "G 부족"
 			else status .. "  " .. offer.cost .. "G" .. (if #me.build >= C.limit then " · 교체" else "")
@@ -2379,7 +2402,7 @@ local function recipes(v, w, h)
 		end, 15)
 	end
 	local stack = w < 700
-	local rowH = if stack then 168 else 122
+	local rowH = if stack then 222 else 158
 	local area = K.scroll(v, 14, 130, w - 28, h - 144, #items * rowH + 4, positions, "combos")
 	local rw = w - 42
 	for i, item in ipairs(items) do
@@ -2395,13 +2418,11 @@ local function recipes(v, w, h)
 		local nameW = if stack then rw - 88 else 200
 		K.fit(text(row, 76, 8, nameW, 28, def.name, 19, accent, "left", "display"), 11)
 		K.fit(text(row, 76, 37, nameW, 24, C.comboTierNames[def.tier] .. "  ·  재료 " .. item.have .. "/" .. #def.requiredIds, 15, c.white), 11)
-		if stack then
-			K.fit(text(row, 14, 70, rw - 28, 28, table.concat(names, "  +  "), 16, c.accent, nil, "bold"), 9)
-			K.fit(text(row, 14, 98, rw - 28, 56, def.desc, 15, c.white, nil, "regular", true), 9)
-		else
-			K.fit(text(row, 290, 6, rw - 304, 36, table.concat(names, "  +  "), 16, c.accent, nil, "bold", true), 9)
-			K.fit(text(row, 290, 43, rw - 304, 64, def.desc, 15, c.white, nil, "regular", true), 9)
-		end
+		local tx, ty, width = if stack then 14 else 290, if stack then 68 else 6, if stack then rw - 34 else rw - 308
+		K.fit(text(row, tx, ty, width, 30, table.concat(names, "  +  "), 16, c.accent, nil, "bold", true), 10)
+		local pair = "2개   " .. def.pairName .. "  ·  " .. def.pairDesc
+		K.fit(text(row, tx, ty + 32, width, 28, pair, 15, if item.have >= 2 then c.emerald else c.sub, nil, "bold", true), 10)
+		K.fit(text(row, tx, ty + 62, width, rowH - ty - 80, "3개   " .. def.desc, 15, c.white, nil, "regular", true), 10)
 	end
 end
 
@@ -2826,7 +2847,7 @@ remote.OnClientEvent:Connect(function(update)
 		scoreRects={}
 		chipRefs={}
 	elseif s.round ~= update.round then
-		activation:reset()
+		activation:nextRound()
 	end
 	local prevRound = s and s.round
 	local prevTurnId = s and s.turnId

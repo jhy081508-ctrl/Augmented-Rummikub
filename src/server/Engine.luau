@@ -93,9 +93,9 @@ return function(C, Rules)
 
 		local playerViews = {}
 		for i, p in ipairs(self.players) do
-			local shieldCount = 0
+			local shieldCount = math.max(0, (p.linkShields or 0) - (p.roundUses.linkShield or 0))
 			if MatchState.hasAugment(p, "A041") then
-				shieldCount += math.max(0, (if MatchState.hasCollab(p, "C012") then 4 else 1) - (p.roundUses.A041 or 0))
+				shieldCount += math.max(0, 1 - (p.roundUses.A041 or 0))
 			end
 			if MatchState.hasAugment(p, "A047") then
 				shieldCount += math.max(0, 2 - (p.roundUses.A047 or 0))
@@ -104,7 +104,7 @@ return function(C, Rules)
 			if MatchState.hasAugment(p, "A050") then
 				reflectCount += math.max(0, 1 - (p.roundUses.A050 or 0))
 			end
-			if MatchState.hasAugment(p, "A043") then
+			if MatchState.hasAugment(p, "A043") or p.links.C025 then
 				local maxRef = if MatchState.hasCollab(p, "C025") then 4 else 1
 				reflectCount += math.max(0, maxRef - (p.roundUses.A043 or 0))
 			end
@@ -206,6 +206,8 @@ return function(C, Rules)
 			emptyPasses = self.emptyPasses,
 			board = Rules.copyBoard(publicBoard),
 			eclipsed = eclipsed or nil,
+			prison = if eclipsed then me.prison else 0,
+			prismResult = self.prismResult and table.clone(self.prismResult),
 			hand = if me then table.clone(me.hand) else {},
 			visible = visible,
 			players = playerViews,
@@ -222,7 +224,7 @@ return function(C, Rules)
 			pendingHalfConvert = if me then me.pendingHalfConvert else 0,
 			eggNumber = if me then me.eggNumber else nil,
 			eggGold = if me then me.eggGold else nil,
-			pendingReturn = if me then me.pendingReturn else 0,
+			pendingReturn = if me and me.prison == 0 then me.pendingReturn else 0,
 			lastHit = if me then table.clone(me.lastAttackAddedIds) else {},
 			armedNumber = if me then me.armedNumber else nil,
 			jackpotChance = if me and me.owned.A067 and not me.roundUses.A067 then ({25,50,100})[me.jackpotRolls+1] else nil,

@@ -88,7 +88,7 @@ function frame(p) {
   finish();
   shot = p[1];
   // Logical units at 2x the physical pixels of the simulated device.
-  const px = shot.startsWith("clipfx") ? 0.75 : 2 * (+p[6] || 1);
+  const px = shot.startsWith("clip") ? 960 / +p[2] : 2 * (+p[6] || 1);
   unscale = rawSlices ? 1 / (+p[6] || 1) : 1;
   safeX = +p[4] || 0;
   safeY = +p[5] || 0;
@@ -407,7 +407,7 @@ function main() {
     );
   if (!frames.length) throw Error("No matching frames. Run scripts/ui.cjs with --dump or --clip.");
   const animation = frames.map((f) => f.split("\t", 2)[1]).filter((s) => s.startsWith("clip"));
-  const batch = animation.length && animation.every((s) => s.startsWith("clipfx")) ? 15 : 3;
+  const batch = animation.length ? 12 : 3;
   for (let i = 0; i < frames.length; i += batch) {
     let logs = cp.execFileSync(process.execPath, [__filename, "--batch"], {
       input: frames.slice(i, i + batch).join(""),
@@ -418,7 +418,7 @@ function main() {
     if (i % 30 === 0) console.log(i + 1, "/", frames.length);
   }
   fs.writeFileSync("tools/overflow.json", JSON.stringify(issues, null, 2));
-  if (animation.length === 96 || (animation.length && animation.every((name) => name.startsWith("clipfx")))) {
+  if (animation.length === 168 || (animation.length && animation.every((name) => name.startsWith("clipfx")))) {
     const webp = require("./webp.cjs");
     fs.writeFileSync(
       out + (animation[0].startsWith("clipfx") ? "activation.webp" : "combos.webp"),

@@ -3,6 +3,7 @@
 
 local MatchState = require("./MatchState")
 
+local Prism = require("./Prism")
 local AttackResolver = {}
 
 local function pickOtherOpponent(m, attackerSeat, excludedSeat)
@@ -81,7 +82,15 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 	-- 1) C034 신성한 방벽: immune to every attack.
 	if MatchState.hasCollab(target, "C034") then
 		emitAttackTrigger()
-		MatchState.emitAugment(m, "block", "C034", { seat = targetSeat, text = "신성한 방벽!" })
+		if not isDerived and attacker ~= target then
+			MatchState.recordUsed(target, "C034")
+			if target.roundUses.C034 >= 2 then
+				Prism.claim(m, target, "C034", "신성한 방벽 · 두 번째 공격 봉쇄")
+			end
+		end
+		MatchState.emitAugment(m, "block", "C034", {
+			seat = targetSeat, text = "직접 공격 봉쇄 " .. (target.roundUses.C034 or 0) .. "/2",
+		})
 		rewardGoldArmor(m, target)
 		return 0
 	end
@@ -103,22 +112,21 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 
 	if not pierce then
 		-- 3) A041 보호막 before A047 절대 방패.
-		if MatchState.hasAugment(target, "A041") then
-			local hasC012 = MatchState.hasCollab(target, "C012")
-			local maxShield = if hasC012 then 4 else 1
-			local used = target.roundUses.A041 or 0
-			if used < maxShield then
-				MatchState.recordUsed(target, "A041")
-				if m.round == 1 then target.stats.round1Triggers += 1 end
-				emitAttackTrigger()
-				if used >= 1 and hasC012 then
-					MatchState.emitAugment(m, "block", "C012", { seat = targetSeat, text = "철벽 요새 추가 방어!" })
-				else
-					MatchState.emitAugment(m, "block", "A041", { seat = targetSeat, text = "보호막!" })
-				end
-				rewardGoldArmor(m, target)
-				return 0
-			end
+		-- Pair shields do not require either underlying active augment.
+		if not isDerived and (target.roundUses.linkShield or 0) < (target.linkShields or 0) then
+			MatchState.recordUsed(target, "linkShield")
+			emitAttackTrigger()
+			MatchState.addEvent(m, "block", { seat = targetSeat, text = "연계 방어!" })
+			rewardGoldArmor(m, target)
+			return 0
+		end
+		if MatchState.hasAugment(target, "A041") and not target.roundUses.A041 then
+			MatchState.recordUsed(target, "A041")
+			if m.round == 1 then target.stats.round1Triggers += 1 end
+			emitAttackTrigger()
+			MatchState.emitAugment(m, "block", "A041", { seat = targetSeat, text = "보호막!" })
+			rewardGoldArmor(m, target)
+			return 0
 		end
 		if MatchState.hasAugment(target, "A047") then
 			if (target.roundUses.A047 or 0) < 2 then
@@ -131,54 +139,39 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 			end
 		end
 
-		-- 4) Reflect (A050 신의 거울 BEFORE A043 반사 거울). Derived attacks cannot reflect.
-		if not isDerived and amount > 0 then
-			local hasC013 = MatchState.hasCollab(target, "C013")
-			local reflectBonus = if hasC013 then 4 else 0
-			if MatchState.hasAugment(target, "A050") and (target.roundUses.A050 or 0) < 1 then
-				MatchState.recordUsed(target, "A050")
-				if m.round == 1 then target.stats.round1Triggers += 1 end
-				local back = amount * 2 + reflectBonus
-				emitAttackTrigger()
-				if hasC013 then
-					MatchState.emitAugment(m, "effect", "C013", { seat = targetSeat, skill = "A050", text = "역반격 +4장 추가!" })
-				end
-				MatchState.emitAugment(m, "reflect", "A050", { seat = targetSeat, to = attackerSeat, amount = back, text = "신의 거울 반사 +" .. back })
-				rewardGoldArmor(m, target)
-				AttackResolver.resolve(m, targetSeat, attackerSeat, back, {
-					sourceId = "A050",
-					isDerived = true,
-					isTranscendent = true,
-					unbound = hasC013,
-				})
-				return 0
+		-- Resolve the actual return before granting a counter victory. A shield,
+		-- immunity or an exhausted pile can still reduce the reflected hit to zero.
+		if not isDerived and amount > 0 and attacker ~= target then
+			local pair = target.links.C025
+			local full = target.combos.C025
+			local mirror
+			if MatchState.hasAugment(target, "A050") and not target.roundUses.A050 then
+				mirror = "A050"
+			elseif (pair or MatchState.hasAugment(target, "A043"))
+				and (target.roundUses.A043 or 0) < (if full then 4 else 1) then
+				mirror = "A043"
 			end
-			if MatchState.hasAugment(target, "A043") then
-				local hasC025 = MatchState.hasCollab(target, "C025")
-				local maxRef = if hasC025 then 4 else 1
-				local usedRef = target.roundUses.A043 or 0
-				if usedRef < maxRef then
-					MatchState.recordUsed(target, "A043")
-					if m.round == 1 then target.stats.round1Triggers += 1 end
-					local back = (if hasC025 then amount * 2 else amount) + reflectBonus
-					emitAttackTrigger()
-					if hasC013 then
-						MatchState.emitAugment(m, "effect", "C013", { seat = targetSeat, skill = "A043", text = "역반격 +4장 추가!" })
-					end
-					if hasC025 then
-						MatchState.emitAugment(m, "reflect", "C025", { seat = targetSeat, to = attackerSeat, amount = back, text = "절대 반사 +" .. back })
-						MatchState.grantReturn(m, target, 1, "C025")
-					else
-						MatchState.emitAugment(m, "reflect", "A043", { seat = targetSeat, to = attackerSeat, amount = back, text = "반사 거울 +" .. back })
-					end
-					rewardGoldArmor(m, target)
-					AttackResolver.resolve(m, targetSeat, attackerSeat, back, {
-						sourceId = "A043",
-						isDerived = true,
-						unbound = hasC013,
-					})
-					return 0
+			if mirror then
+				MatchState.recordUsed(target, mirror)
+				if m.round == 1 then target.stats.round1Triggers += 1 end
+				local back = if full or mirror == "A050" then amount * 2 else amount
+				if pair and not target.roundUses.linkMirror then
+					MatchState.recordUsed(target, "linkMirror")
+					back += 2
 				end
+				emitAttackTrigger()
+				rewardGoldArmor(m, target)
+				local source = if mirror == "A043" and not MatchState.hasAugment(target, mirror) then "link:C025" else mirror
+				local dealt = AttackResolver.resolve(m, targetSeat, attackerSeat, back, {
+					sourceId = source, isDerived = true, isTranscendent = mirror == "A050", unbound = full,
+				})
+				MatchState.emitAugment(m, "reflect", if full then "C025" else source, {
+					seat = targetSeat, to = attackerSeat, amount = dealt, text = "반사 +" .. dealt .. "장",
+				})
+				if full and dealt > 0 then
+					Prism.claim(m, target, "C025", "반사 " .. dealt .. "장 적중")
+				end
+				return 0
 			end
 		end
 
@@ -387,17 +380,14 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		end
 	end
 
-	-- Attacker A096 메아리: first successful single-target commit-triggered attack -> repeat actual (+4 if C001 on A003).
+	-- Attacker A096 메아리: first successful single-target commit-triggered attack -> repeat the actual damage.
 	if not isDerived and opts.fromCommit and opts.isSingleTarget and opts.allowEcho ~= false
 		and MatchState.hasAugment(attacker, "A096") and (attacker.roundUses.A096 or 0) < 1
 	then
 		MatchState.recordUsed(attacker, "A096")
 		if m.round == 1 then attacker.stats.round1Triggers += 1 end
-		local echoBonus = if MatchState.hasCollab(attacker, "C001") and opts.sourceId == "A003" then 4 else 0
-		AttackResolver.resolve(m, attackerSeat, targetSeat, actual + echoBonus, {
-			sourceId = if echoBonus > 0 then "C001" else "A096",
-			isDerived = true,
-			unbound = echoBonus > 0,
+		AttackResolver.resolve(m, attackerSeat, targetSeat, actual, {
+			sourceId = "A096", isDerived = true,
 		})
 	end
 

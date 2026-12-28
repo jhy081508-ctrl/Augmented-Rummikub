@@ -6,6 +6,7 @@ local ShopService = require("./ShopService")
 local EffectQueue = require("./EffectQueue")
 
 local TimeControl = require("./TimeControl")
+local Prism = require("./Prism")
 local TurnTransaction = {}
 
 local function beginTurn(m:MatchState.RoundState, seat, now)
@@ -21,6 +22,7 @@ local function beginTurn(m:MatchState.RoundState, seat, now)
 end
 
 local function startRound(m:MatchState.RoundState, now)
+	m.prismClaim, m.prismResult = nil, nil
 	EffectQueue.onRoundStart(m)
 	m.phase = "turn"
 	m.roundDeadline = now + m.C.roundSeconds
@@ -65,7 +67,7 @@ local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, no
 
 	local ranked = MatchState.rankPlayers(m)
 	if forcedWinnerSeat then
-		-- Put forced winner (hand 0) at rank 1.
+		-- A hand-clear or a server-confirmed finisher ranks ahead of hand size.
 		for i, r in ipairs(ranked) do
 			if r.seat == forcedWinnerSeat then
 				table.remove(ranked, i)
@@ -82,6 +84,8 @@ local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, no
 		r.gold = 0
 	end
 	m.results = ranked
+	local finish = m.prismClaim
+	m.prismClaim = nil
 	MatchState.logHistory(m, string.format("판 %d 종료 (%s) · %d번 +%d승점", m.round, reason, winSeat, points))
 
 	local matchWinner = nil
@@ -92,6 +96,20 @@ local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, no
 		matchWinner = winSeat
 	elseif m.round >= m.C.maxRounds then
 		matchWinner = MatchState.overallLeader(m)
+	end
+
+	-- The round winner and the match winner may differ at the round cap.
+	if not finish and MatchState.hasCollab(m.players[winSeat], "C040") then
+		finish = { seat = winSeat, id = "C040", text = "규칙 지배 · 한 판으로 매치 우승" }
+	elseif not finish and points == 2 then
+		finish = { seat = winSeat, id = "C035", text = "단독 최하위에서 역전" }
+	end
+	if finish and finish.seat == winSeat then
+		m.prismResult = { seat = winSeat, id = finish.id, text = finish.text,
+			points = points, match = matchWinner == winSeat }
+		MatchState.emitAugment(m, "prism_win", finish.id, {
+			seat = winSeat, text = finish.text, points = points, match = matchWinner == winSeat,
+		})
 	end
 
 	if matchWinner then
@@ -114,12 +132,20 @@ local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, no
 	end
 end
 
+-- Settle only after all effects in the successful command have resolved.
+local function settlePrism(m, now)
+	local claim = m.prismClaim
+	if not claim then return false end
+	settleRound(m, claim.seat, m.C.comboById[claim.id].name, now)
+	return true
+end
+
 TurnTransaction.settleRound = settleRound
 TurnTransaction.startRound = startRound
 
 local function advanceTurn(m:MatchState.RoundState, now)
 	local p = m.players[m.active]
-	p.eclipsed = false
+	MatchState.endEclipseTurn(p)
 	-- Promote earned conversion rights right away so the player can use them off-turn too.
 	if p.nextTurnFreeConvert > 0 then
 		p.pendingFreeConvert += p.nextTurnFreeConvert
@@ -139,6 +165,7 @@ local function finishZeroPlaceTurn(m:MatchState.RoundState, seat, drew, now)
 		m.emptyPasses += 1
 	end
 	EffectQueue.onBaseTurnZeroPlace(m, seat)
+	if settlePrism(m, now) then return end
 	if #m.pile == 0 and m.emptyPasses >= m.C.emptyPassLimit then
 		m.stats.emptyEnds += 1
 		settleRound(m, nil, "더미 소진 4연속 패스", now)
@@ -186,20 +213,20 @@ local function doDraw(m:MatchState.RoundState, seat, now)
 		return
 	end
 	p.stats.draws += 1
-	-- A101 삼지선다 (and C041 완벽한 예지): peek 3 (or 5) tiles on draw and pick 1!
+	-- A101 draws offer three tiles. C044 adds two more choices.
 	if #m.pile >= 2 and not p.pendingDrawPick and MatchState.hasAugment(p, "A101") then
-		local hasC041 = MatchState.hasCollab(p, "C041")
-		local cnt = if hasC041 then 5 else 3
-		local title = if hasC041 then "완벽한 예지: 5장 중 1장 선택" else "삼지선다: 3장 중 1장 선택"
+		local eye = MatchState.hasCollab(p, "C044")
+		local cnt = if eye then 5 else 3
+		local title = if eye then "전지전능의 눈 · 5장 중 1장 선택" else "삼지선다: 3장 중 1장 선택"
 		local ok = EffectQueue.openTilePick(m, p, {
 			count = cnt,
-			source = if hasC041 then "C041" else "A101",
+			source = if eye then "C044" else "A101",
 			title = title,
 			endTurn = true,
 		})
 		if ok then
 			if m.round == 1 then p.stats.round1Triggers += 1 end
-			MatchState.emitAugment(m, "luck", if hasC041 then "C041" else "A101", { seat = seat, text = title })
+			MatchState.emitAugment(m, "luck", if eye then "C044" else "A101", { seat = seat, text = title })
 			return
 		end
 	end
@@ -372,22 +399,31 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 		if not chosen then
 			return "선택할 뽑기 카드가 없어요."
 		end
+		-- Count actual selections only, before any A012 conversion on receipt.
+		Prism.pick(m, p, chosen)
 		if meta and meta.endTurn then
 			applyDrawTile(m, p, chosen)
-			afterDraw(m, p, now)
+			if not settlePrism(m, now) then afterDraw(m, p, now) end
 		else
 			table.insert(p.hand, chosen)
 			m.revision += 1
 			MatchState.addEvent(m, "luck", { seat = seat, source = (meta and meta.source) or "scry", text = "탐색 타일 획득!" })
+			settlePrism(m, now)
 		end
 		return nil
+	end
+
+	if p.prison > 0 and (op == "use" or op == "returnChosen" or op == "convert") then
+		return "무한 회랑에서 벗어나면 능력을 쓸 수 있어요."
 	end
 
 	if op == "use" then
 		if p.pendingDrawPick or (seat == m.active and p.retryActive) then
 			return "지금은 능력을 쓸 수 없어요."
 		end
-		return EffectQueue.executeManualAbility(m, seat, action, now)
+		local err = EffectQueue.executeManualAbility(m, seat, action, now)
+		if not err then settlePrism(m, now) end
+		return err
 	elseif op == "returnChosen" then
 		if seat == m.active and p.retryActive then return "재시도 중에는 반납할 수 없어요." end
 		local err = MatchState.returnChosen(m,p,action.tiles,p.pendingReturn,"return")
@@ -469,6 +505,8 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 
 		-- §4.2 Pipeline: effects -> attack/defense/reflect -> gold/convert -> next-seat clock marks.
 		EffectQueue.onCommit(m, seat, res)
+		Prism.commit(m, p, res)
+		if settlePrism(m, now) then return nil end
 
 		-- §4.4 Win check MUST happen AFTER reflect/attacks (attacker hand may increase from reflect!).
 		if #p.hand == 0 then

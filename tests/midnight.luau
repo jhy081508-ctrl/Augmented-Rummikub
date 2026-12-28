@@ -1,72 +1,10 @@
--- Deterministic scenarios against the production rules and command path.
-local C = require("../src/shared/Catalog")
-local Rules = require("../src/shared/Rules")
-local Engine = require("../src/server/Engine")(C, Rules)
+local Fixture = require("./MatchFixture")
+local C, Rules, Engine = Fixture.C, Fixture.Rules, Fixture.Engine
+local State, Effects, Shop = Engine.MatchState, Engine.EffectQueue, Engine.ShopService
+local Attack, Pool = Engine.AttackResolver, Engine.TilePool
+local grant, fresh, check = Fixture.grant, Fixture.fresh, Fixture.check
+local send, refuse, set = Fixture.send, Fixture.refuse, Fixture.set
 local Lab = require("../src/server/Lab")
-local State = Engine.MatchState
-local Effects = Engine.EffectQueue
-local Shop = Engine.ShopService
-local Attack = Engine.AttackResolver
-local Pool = Engine.TilePool
-local function grant(m, p, ids)
-	for _, id in ipairs(ids or {}) do
-		assert(Shop.grantAugment(m, p, id))
-	end
-end
-local function fresh(ids, enemy, n, seed)
-	local m = Engine.new(seed or 5118, 0, n or 2)
-	local p, q = m.players[1], m.players[2]
-	grant(m, p, ids)
-	grant(m, q, enemy)
-	m:startRound(0)
-	return m, p, q
-end
-local function check(m)
-	local seen = {}
-	local count = 0
-	local function put(ids)
-		for _, id in ipairs(ids or {}) do
-			local t = m.tiles[id]
-			assert(t and t.id == id and not seen[id], "Duplicate or invalid physical tile " .. tostring(id))
-			if t.joker then
-				assert(t.c == 0 and t.n == 0)
-			else
-				assert(t.c >= 1 and t.c <= 4 and t.n >= 1 and t.n <= 13)
-			end
-			seen[id] = true
-			count += 1
-		end
-	end
-	put(m.pile)
-	for _, g in ipairs(m.board) do
-		put(g.ids)
-	end
-	for _, p in ipairs(m.players) do
-		put(p.hand)
-		put(p.pendingDrawPick)
-		local meta = p.pendingDrawPickMeta
-		if meta and meta.replaceHandId then
-			assert(table.find(p.hand, meta.replaceHandId))
-		end
-		assert(p.gold >= 0 and p.gold <= C.maxGold and #p.build <= C.limit)
-		assert(#p.hand > 0 or m.phase ~= "turn")
-	end
-	assert(count == 106, "Missing tiles " .. count)
-end
-local function send(m, seat, data, now)
-	local err = m:command(seat, data, now or 1)
-	assert(not err, (data.id or data.op) .. " " .. tostring(err))
-	check(m)
-end
-local function refuse(m, seat, data)
-	assert(m:command(seat, data, 1) ~= nil, "Unexpected success " .. (data.id or data.op))
-	check(m)
-end
-local function set(m, p, index, n, c)
-	local id = p.hand[index]
-	assert(Pool.convertTile(m.tiles, id, n, c, n == 0))
-	return id
-end
 local function extra(m, p, n)
 	for _, id in ipairs(Pool.draw(m.pile, n)) do
 		table.insert(p.hand, id)
@@ -188,7 +126,7 @@ do
 	send(m,1,use("A145",{tile=id}))
 	assert(m:view(1).armedNumber==8 and not m:view(2).armedNumber)
 	meld(m,p,{{8,1},{8,2},{8,3}})
-	assert(p.roundUses.C047 and not p.armedNumber and p.pendingReturn==2)
+	assert(p.roundUses.C047 and not p.armedNumber and p.pendingReturn==3 and m.prismResult.id=="C047")
 	assert(#q.hand==12 and #m.players[3].hand==16 and contains(m,"C047","combo"))
 end
 do
@@ -201,7 +139,7 @@ do
 	assert(has(p.hand,wanted) and has(q.hand,payment))
 	q.gold=2
 	meld(m,p,{{5,2},{6,2},{7,2},{8,2}})
-	assert(m.active==2 and p.pendingFreeConvert==1 and p.pendingReturn==2 and p.gold==2 and q.gold==0)
+	assert(m.prismResult.id=="C048" and p.pendingFreeConvert==1 and p.pendingReturn==2 and p.gold==7 and q.gold==5)
 	assert(contains(m,"C048","combo") and p.roundUses.C048==1)
 end
 do
@@ -232,7 +170,7 @@ end
 do
 	local m,p,q=fresh(C.comboById.C049.requiredIds)
 	meld(m,p,{{6,2},{7,2},{8,2}})
-	assert(m.active==2 and p.gold==14 and p.pendingFreeConvert==2 and p.bonusOrders==1)
+	assert(m.prismResult.id=="C049" and p.gold==19 and p.pendingFreeConvert==2 and p.bonusOrders==1)
 	assert(p.roundUses.A067 and contains(m,"C049","combo") and #q.hand==15)
 	for _,ev in ipairs(m.events) do
 		if ev.source=="C049" and ev.kind=="combo" then assert(string.find(ev.text,"+14G",1,true)) end
@@ -249,8 +187,8 @@ do
 	table.insert(ids,set(m,p,1,4,2))
 	for _,id in ipairs(m.board[2].ids) do table.insert(ids,id) end
 	send(m,1,{op="play",board={{ids=ids}}})
-	assert(p.gold==7 and p.pendingFreeConvert==1 and p.pendingReturn==2 and contains(m,"C050","combo"))
-	assert(#q.hand==10 and q.gold==2 and #p.hand==13)
+	assert(m.prismResult.id=="C050" and p.gold==12 and p.pendingFreeConvert==2 and p.pendingReturn==2 and contains(m,"C050","combo"))
+	assert(#q.hand==10 and q.gold==7 and #p.hand==13)
 end
 do
 	local m,p,q=fresh({"A154","A155","A158"})
@@ -268,7 +206,7 @@ do
 	local m,p,q=fresh(C.comboById.C049.requiredIds)
 	p.roundUses.A067=1
 	meld(m,p,{{7,1},{7,2},{7,3}})
-	assert(p.gold==7 and p.pendingFreeConvert==2 and m.active==2 and #q.hand==15)
+	assert(p.gold==12 and p.pendingFreeConvert==2 and m.prismResult.id=="C049" and #q.hand==15)
 	assert(not contains(m,"A067","luck"))
 end
 do
@@ -320,8 +258,8 @@ do
 	assert(#q.hand == before + 3 and p.roundUses.A160 == 1 and p.soldiers == 3)
 end
 do
-	local m, p, q = fresh({ "A159", "A160" })
-	assert(p.soldiers == 3)
+	local m, p, q = fresh(C.comboById.C052.requiredIds)
+	assert(p.soldiers == 6)
 	Attack.resolve(m, 1, 2, 25, { sourceId = "A005", unbound = true })
 	assert(p.soldiers == 6)
 	local before = #q.hand
@@ -395,9 +333,9 @@ do
 	assert(#q.hand == before - 3 + 4 and not p.noteNumber)
 end
 do
-	local m, p, q = fresh({ "A167", "A171" })
+	local m, p, q = fresh(C.comboById.C053.requiredIds)
 	pass(m, p)
-	assert(p.ki == 1)
+	assert(p.ki == 3)
 	Attack.resolve(m, 2, 1, 5, { unbound = true })
 	assert(p.ki == 3 and p.limitBreak and p.roundUses.A171 == 1 and jokers(m, p.hand) >= 2)
 	nextTurn(m)
@@ -470,7 +408,7 @@ do
 	assert(p.domain and p.pendingReturn == 2 and p.pendingFreeConvert == 2)
 	assert(contains(m, "C054", "combo") and q.eclipsed and not p.eclipsed)
 	local committed = board(m, p, { { 5, 1 }, { 5, 2 }, { 5, 3 } })
-	assert(p.pendingHalfConvert == 1 and p.roundUses.A173)
+	assert(p.pendingHalfConvert == 3 and p.roundUses.A173)
 	assert(#m:view(0).board == 1 and #m:view(1).board == 1)
 	local masked = m:view(2)
 	assert(masked.eclipsed and #masked.board == 0 and #masked.visible == #q.hand)
@@ -480,8 +418,13 @@ do
 	assert(#m.board == 1 and q.eclipsed)
 	local run = { set(m,q,1,8,1), set(m,q,2,9,1), set(m,q,3,10,1) }
 	send(m, q.seat, { op = "play", board = { { ids = run } } })
-	assert(#m.board == 2 and not q.eclipsed and #m:view(2).board == 2)
+	assert(#m.board == 2 and q.eclipsed and q.prison == 1 and #m:view(2).board == 0)
 	assert(m:view(3).eclipsed and #m:view(3).board == 0)
+	pass(m, m.players[3])
+	assert(m:view(3).prison == 1)
+	pass(m, p)
+	pass(m, q)
+	assert(not q.eclipsed and #m:view(2).board == 2)
 	pass(m, m.players[3])
 	assert(not m:view(3).eclipsed and #m:view(3).board == 2)
 end
@@ -494,16 +437,16 @@ do
 	assert(#q.hand == 20 and #m.players[3].hand == 16 and #m.players[4].hand == 12)
 	assert(contains(m,"C055","combo") and not m.players[4].eclipsed)
 	board(m,p,{{5,1},{5,2},{5,3}})
-	assert(p.pendingReturn == 1 and p.roundUses.A174)
+	assert(p.pendingReturn == 2 and p.roundUses.A174 and m.prismResult.id == "C055")
 end
 do
 	local m, p, q = fresh(C.comboById.C056.requiredIds, { "A047" })
 	send(m, 1, use("A166", { tile = set(m,p,1,7,1), target = 2 }))
 	assert(m:view(1).players[1].notes.A166 and not m:view(2).players[1].notes.A166)
 	board(m,p,{{7,1},{7,2},{7,3}})
-	assert(p.pendingFreeConvert == 1 and p.roundUses.A175)
+	assert(p.pendingFreeConvert == 2 and p.roundUses.A175)
 	board(m,q,{{6,1},{7,1},{8,1}})
-	assert(contains(m,"C056","combo") and #q.hand == 19 and p.pendingReturn == 2 and not p.noteNumber)
+	assert(contains(m,"C056","prism_win") and #q.hand == 9 and m.results[1].seat == 1 and not p.noteNumber)
 end
 do
 	local m, p, q = fresh(C.comboById.C057.requiredIds, {}, 3)
@@ -513,21 +456,13 @@ do
 	nextTurn(m)
 	local before = #q.hand
 	board(m,p,RUN3)
-	assert(#q.hand == before + 7 and p.pendingReturn == 3 and p.roundUses.A176 == 1 and contains(m,"C057","combo"))
-	nextTurn(m)
-	before = #q.hand
-	board(m,p,RUN3)
-	assert(#q.hand == before + 3 and p.pendingReturn == 3)
+	assert(#q.hand == before and p.pendingReturn == 1 and p.roundUses.A176 == 1 and contains(m,"C057","prism_win"))
 end
 do
 	local m, p, q = fresh(C.comboById.C058.requiredIds, {}, 3)
 	send(m, 1, { op = "target", target = 2 })
 	board(m,p,{{1,2},{2,2},{3,2},{4,2},{5,2},{6,2}})
-	assert(#q.hand == 22 and #m.players[3].hand == 22 and p.pendingHalfConvert == 1 and contains(m,"C058","combo"))
-	nextTurn(m)
-	local before = #q.hand
-	board(m,p,RUN3)
-	assert(#q.hand == before + 1 and p.pendingHalfConvert == 1)
+	assert(#q.hand == 22 and #m.players[3].hand == 22 and p.pendingHalfConvert == 2 and m.prismResult.id == "C058")
 end
 for _, immune in ipairs({ false, true }) do
 	local m, p, q = fresh(C.comboById.C059.requiredIds, if immune then C.comboById.C034.requiredIds else { "A047", "A043" })
@@ -537,8 +472,8 @@ for _, immune in ipairs({ false, true }) do
 	local proposal = Rules.copyBoard(m.board)
 	table.insert(proposal[1].ids, set(m, p, 1, 4, 3))
 	send(m, 1, { op = "play", board = proposal })
-	assert(#q.hand == before + (if immune then 0 else 12) and p.pendingReturn == (if immune then 0 else 2))
-	assert(p.roundUses.A170 == 1 and p.pendingHalfConvert == 1 and contains(m,"C059","combo"))
+	assert(#q.hand == before and m.prismResult.id == "C059" and p.vp == 1)
+	assert(p.roundUses.A170 == 1 and p.pendingHalfConvert == 1 and contains(m,"C059","prism_win"))
 end
 do
 	local m, p = fresh(C.comboById.C060.requiredIds)
@@ -548,16 +483,13 @@ do
 	send(m,1,use("A172",{tiles={p.hand[1],p.hand[2]}}))
 	assert(p.pendingFreeConvert == 3 and p.pendingReturn == 2 and contains(m,"C060","combo"))
 	board(m,p,{{7,1},{7,2},{7,3}})
-	nextTurn(m)
-	normalHand(m,p)
-	send(m,1,use("A172",{tiles={p.hand[1],p.hand[2]}}))
-	assert(p.pendingFreeConvert == 3 and p.pendingReturn == 3 and p.roundUses.A179 == 1)
+	assert(m.prismResult.id == "C060" and p.pendingFreeConvert == 3 and p.pendingReturn == 3 and p.roundUses.A179 == 1)
 end
 print("PASS 7 awakened finishers and catalysts, immunity, eclipse views, submission and re-entry")
 
 -- Every catalogue entry can be equipped on its own in a private lab. Exercise each
 -- manual command, its prerequisites, resolution and the no-replay guarantee.
-assert(#C.items == 179 and #C.combos == 39)
+assert(#C.items == 179 and #C.combos == 27)
 local manual, seen = 0, {}
 for index, def in ipairs(C.items) do
 	local id = def.id
@@ -685,7 +617,7 @@ do
 	local m, p, q = fresh({ "A114", "A074" }, { "A102", "A013", "A112" })
 	local formerBuild = table.concat(q.build)
 	send(m, 1, use("A114", { target = 2 }))
-	assert(p.stolen == "A102" and not p.owned.A102 and not p.combos.C042)
+	assert(p.stolen == "A102" and not p.owned.A102 and #p.comboIds == 0)
 	assert(m:view(1).manualRem.A102 == 1 and m:view(2).manualRem.A102 == 1)
 	local chosen = set(m, p, 1, 8, 4)
 	send(m, 1, use("A102", { tile = chosen }))
@@ -842,7 +774,7 @@ do
 	m.players[4].attackAttemptsInCycle = 4
 	m.players[4].attackAddedInCycle = 10
 	normalHand(m, p)
-	local boardIds = meld(m, p, { { 7, 1 }, { 7, 2 }, { 7, 3 } })
+	local boardIds = meld(m, p, { { 6, 1 }, { 7, 1 }, { 8, 1 } })
 	assert(p.roundUses.C046 == 1 and not p.roundUses.A139)
 	redeem(m,p,2)
 	assert(p.pendingFreeConvert == 2 and #p.hand == 7 and contains(m, "C046", "combo"))
@@ -854,7 +786,7 @@ do
 		pass(m, m.players[i])
 	end
 	meld(m, p, { { 6, 3 }, { 7, 3 }, { 8, 3 } })
-	assert(p.pendingFreeConvert == 2 and #p.hand == 4 and #m.players[4].hand == 20)
+	assert(m.prismResult.id == "C046" and p.pendingFreeConvert == 2 and #p.hand == 4 and #m.players[4].hand == 20)
 	m:startRound(5)
 	for _, id in ipairs(boardIds) do
 		assert(not m.tiles[id].placedBy)
@@ -1133,12 +1065,12 @@ do
 	m:settle(2, 1)
 	assert(p.gold == 15)
 	local a, b = fresh({ "A013" })
-	local c, d = fresh(C.comboById.C004.requiredIds)
+	local c, d = fresh({ "A013", "A015" })
 	local baseline, user = fresh({})
 	assert(jokers(a, b.hand) == jokers(baseline, user.hand) + 1)
 	assert(jokers(c, d.hand) == jokers(baseline, user.hand) + 2)
-	local e, f = fresh(C.comboById.C022.requiredIds)
-	assert(jokers(e, f.hand) == jokers(baseline, user.hand) + 4 and f.pendingFreeConvert == 3)
+	local e, f = fresh(C.comboById.C037.requiredIds)
+	assert(jokers(e, f.hand) == jokers(baseline, user.hand) + 4 and f.pendingReturn == 1)
 end
 for _, rule in ipairs({ "A083", "A111" }) do
 	local m, p, q = fresh({ rule })
@@ -1202,11 +1134,11 @@ do
 	for _ = 1, 30 do
 		Shop.startShop(m, 3)
 		for i = 1, C.shopSlots do
-			assert(p.offer[i].tier >= 3)
+			assert(p.offer[i].locked or p.offer[i].tier >= 3)
 		end
 		p.offer[2] = { id = "A001", tier = 1, locked = true }
 		assert(not Shop.reroll(m, p))
-		assert(p.offer[2].tier >= 3)
+		assert(p.offer[2].locked and p.offer[2].id == "A001")
 	end
 	local x, y = fresh({})
 	Shop.startShop(x, 3)

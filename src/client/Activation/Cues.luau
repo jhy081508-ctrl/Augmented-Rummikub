@@ -50,24 +50,18 @@ end
 -- Some effects belong to the complete recipe, rather than a single component.
 -- A server supplied skill (e.g. the particular theft or mirror) takes priority.
 local component = {
-	C001 = "A096",
-	C002 = "A005",
-	C004 = "A013",
-	C012 = "A041",
-	C015 = "A063",
-	C021 = "A003",
 	C025 = "A043",
-	C026 = "A059",
 	C027 = "A063",
 	C036 = "A010",
 	C038 = "A060",
-	C041 = "A101",
-	C042 = "A102",
 	C046 = "A139",
 	C047 = "A145",
 	C048 = "A150",
 	C049 = "A151",
 	C050 = "A152",
+	C051 = "A163",
+	C052 = "A160",
+	C053 = "A167",
 	C054 = "A164",
 	C055 = "A165",
 	C056 = "A166",
@@ -77,10 +71,7 @@ local component = {
 	C060 = "A172",
 }
 local combined = {
-	C013 = "추가 반격",
-	C022 = "조커 소환",
 	C029 = "자유 변환",
-	C030 = "특수 조합",
 	C034 = "공격 무효",
 	C035 = "역전 승리",
 	C037 = "조커 소환",
@@ -111,14 +102,14 @@ end
 -- A single command can fire several recipes. Keep one headline per
 -- recipe/actor, with the tile totals that actually survived mitigation.
 local sweeps =
-	{ C002 = true, C021 = true, C036 = true, C045 = true, C046 = true, C047 = true, C049 = true, C050 = true }
+	{ C036 = true, C045 = true, C046 = true, C047 = true, C049 = true, C050 = true }
 
 function Cues.headline(batch, catalog, players, shown, round)
 	local entries, byKey, damage = {}, {}, {}
 	for _, ev in ipairs(batch) do
 		local actor = if ev.kind == "attack" then ev.from else ev.seat
 		if ev.kind == "attack" and ev.source and actor then
-			local source = if ev.source == "A005" then "C002" else ev.source
+			local source = ev.source
 			local key = source .. "_" .. actor
 			local hits = damage[key] or { tiles = 0, seats = 0 }
 			hits.tiles += ev.amount or 0

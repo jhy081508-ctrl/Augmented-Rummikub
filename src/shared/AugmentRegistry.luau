@@ -1,9 +1,9 @@
--- RUMMY CHAOS v4.2: 179 augments (A001-A179) + core constants.
+-- RUMMY CHAOS v4.3: 179 augments (A001-A179) + core constants.
 -- Zero Roblox globals so the exact same module runs in Studio and standalone Luau CLI tests.
 
 local AugmentRegistry = {}
 
-AugmentRegistry.version = "4.2"
+AugmentRegistry.version = "4.3"
 AugmentRegistry.seats = 4
 AugmentRegistry.minSeats = 2
 AugmentRegistry.target = 3

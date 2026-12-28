@@ -439,23 +439,11 @@ local glyphs = {
 }
 -- Each recipe gets its own central relic. Small ingredients orbit it in the finale.
 local recipeGlyphs = {
-	C001 = 17,
-	C002 = 18,
-	C004 = 2,
-	C012 = 5,
-	C013 = 22,
-	C015 = 7,
-	C041 = 16,
-	C042 = 44,
-	C021 = 20,
-	C022 = 37,
 	C025 = 47,
-	C026 = 30,
 	C027 = 38,
 	C029 = 8,
 	C034 = 23,
 	C035 = 14,
-	C030 = 9,
 	C036 = 19,
 	C037 = 34,
 	C038 = 32,

@@ -14,6 +14,7 @@ Catalog.combos = CollabRegistry.combos
 Catalog.comboById = CollabRegistry.byId
 Catalog.comboTierNames = CollabRegistry.tierNames
 Catalog.comboList = CollabRegistry.active
+Catalog.progress = CollabRegistry.progress
 Catalog.collabsFor = CollabRegistry.forAugment
 
 -- Legacy-friendly aliases used by UI strings.
