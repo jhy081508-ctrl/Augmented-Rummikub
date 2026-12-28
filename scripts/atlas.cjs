@@ -8,11 +8,11 @@ const keys = process.argv.slice(2).filter((k) => !k.startsWith("--"));
 const emit = process.argv.includes("--hosted");
 if (emit) fs.mkdirSync("tools/hosted", { recursive: true });
 fs.mkdirSync(root, { recursive: true });
-for (const key of ["rooftop", "reactions", "relics", "arsenal", "arcana", "inlay", "gilding", "chrome", "wordmark", "legends", "lounge", "stage", "letters", "activation"]) {
+for (const key of ["rooftop", "reactions", "relics", "arsenal", "arcana", "inlay", "gilding", "chrome", "wordmark", "legends", "lounge", "stage", "letters", "activation", "signatures"]) {
   if (keys.length && !keys.includes(key)) continue;
   const im = PNG.sync.read(fs.readFileSync("assets/original/" + key + ".png"));
   const w =
-    { rooftop: 1024, chrome: 1024, reactions: 640, inlay: 384, gilding: 384, wordmark: 512, lounge: 320, legends: 640, stage: 640, letters: 1024, activation: 1024 }[key] || 640;
+    { rooftop: 1024, chrome: 1024, reactions: 640, inlay: 384, gilding: 384, wordmark: 512, lounge: 320, legends: 640, stage: 640, letters: 1024, activation: 1024, signatures: 1024 }[key] || 640;
   const h = Math.round((im.height * w) / im.width);
   const out = Buffer.alloc(w * h * 4);
   // Area resampling in premultiplied alpha. Output uses straight RGBA.

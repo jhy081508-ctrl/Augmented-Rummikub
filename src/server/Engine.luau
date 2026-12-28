@@ -71,6 +71,7 @@ return function(C, Rules)
 					c = t.c,
 					joker = t.joker,
 					converted = t.converted,
+					sealed = if me then me.seals[id] else nil,
 					placedBy = t.placedBy,
 				})
 			end

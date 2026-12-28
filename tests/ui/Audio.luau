@@ -86,12 +86,13 @@ voice.current.Ended.fn()
 assert(not voice.current and music.Volume == full)
 local play = common.Play
 function common:Play() end
-assert(voice:play("C051","attack"))
+assert(not voice:play("C051","attack"))
+assert(voice:play("C051","reverse"))
 advance(1.51)
 assert(not voice.current and music.Volume == full)
 common.Play = play
 mixer.setBgmEnabled(false)
-assert(voice:play("C054","combo"))
+assert(voice:play("C052","attack"))
 voice:setEnabled(false)
 assert(not voice.current and music.Volume == 0)
 advance(9)

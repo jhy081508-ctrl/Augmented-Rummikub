@@ -4,10 +4,10 @@ local Voice = {}
 Voice.__index = Voice
 
 local signature = {
+	C038 = { "C038", "chronos" }, -- 시간의 특이점 · 개인 녹음 슬롯
 	C051 = { "A164", "void" },    -- 고죠 · 무량공처
 	C052 = { "A160", "arise" },   -- 성진우 · 일어나라
-	C053 = { "A167", "beam" },    -- 에네르기파
-	C054 = { "A164", "void" },    -- 같은 영역, 같은 대사
+	C053 = { "A171", "instinct" }, -- 무의식의 극의
 	C055 = { "A165", "cleave" },  -- 스쿠나 · 마다마다
 	C056 = { "A166_verdict", "page" },
 	C057 = { "A168", "blaze" },
@@ -46,21 +46,29 @@ function Voice.new(ids, play, audio)
 		local key = assetId(ids[profile[1]])
 		if key then clips[id] = "rbxassetid://" .. key end
 	end
-	return setmetatable({ clips = clips, enabled = true, pending = {}, playClip = play, audio = audio }, Voice)
+	return setmetatable({ clips = clips, uses = {}, enabled = true, pending = {}, playClip = play, audio = audio }, Voice)
 end
 
 local function duck(self, active)
 	if self.audio and self.audio.setVoiceActive then self.audio.setVoiceActive(active) end
 end
 
-function Voice:stop()
+function Voice:stop(keep)
 	table.clear(self.pending)
+	-- A 0.2s timeout may score while the original line is still playing.
+	if keep and self.activeClip and self.activeClip == self.clips[keep] then return end
+	self.activeClip = nil
 	local sound = self.current
 	if sound then
 		self.current = nil
 		sound:Destroy()
 		duck(self, false)
 	end
+end
+
+function Voice:newMatch()
+	self:stop()
+	table.clear(self.uses)
 end
 
 function Voice:setEnabled(value)
@@ -71,10 +79,11 @@ end
 -- Never layer two lines. An inaccessible asset releases the channel and
 -- music mix quickly. The next queued line does not block any UI or action.
 local function begin(self, clip)
+	self.activeClip = clip
 	local sound
 	local function clear()
 		if self.current ~= sound then return end
-		self.current = nil
+		self.current, self.activeClip = nil, nil
 		sound:Destroy()
 		local nextClip = table.remove(self.pending, 1)
 		if nextClip then
@@ -116,8 +125,13 @@ function Voice:play(id, mode)
 	if not self.enabled or not clip or mode == "acquire" or mode == "unlock" or mode == "collab_unlock" then
 		return false
 	end
-	-- Deduplication is by command/actor in Events and Cues. A second real
-	-- cast can therefore use the same recording, even inside four seconds.
+	-- Count by the actual recording across all seats and rounds in this match.
+	-- A charge, dodge or the red/blue follow-through never repeats the line.
+	if mode == "charge" or mode == "miss" or mode == "echo" then return false end
+	if id == "C051" and mode ~= "reverse" then return false end
+	if self.activeClip == clip then return false end
+	if (self.uses[clip] or 0) >= 2 or table.find(self.pending, clip) then return false end
+	self.uses[clip] = (self.uses[clip] or 0) + 1
 	if self.current then
 		table.insert(self.pending, clip)
 	else

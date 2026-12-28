@@ -1,10 +1,10 @@
 # Midnight artwork
 
-Every source PNG is preserved in `original/`. Seven sheets were generated with the built-in image tool and their prompts follow. The other seven are painted by [scripts/art](../scripts/art).
+Every source PNG is preserved in `original/`. Seven sheets were generated with the built-in image tool and their prompts follow. The other eight are painted by [scripts/art](../scripts/art).
 
 ## Painted by code
 
-`LETTERING=<font folder> node scripts/art/build.cjs` repaints these sheets, then `node scripts/atlas.cjs` packs them.
+`LETTERING=<font folder> node scripts/art/build.cjs` repaints the interface art. Run `node scripts/art/activation.cjs` and `node scripts/art/signatures.cjs` for the two effects sheets. Then `node scripts/atlas.cjs` packs the textures.
 
 | Sheet | Contents | Script |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ Every source PNG is preserved in `original/`. Seven sheets were generated with t
 | stage.png | slashes, bolts, flames, smoke, the title card band, the trophy | stage.cjs |
 | letters.png | engraved Korean letters for headings and counters | stage.cjs |
 | activation.png | original layered sprites for eight effects, including lancers, spatial rifts, charged flames, ink strokes and the brass nameplate | activation.cjs |
+| signatures.png | 16 seeded cells for glass, clock, crown, wisps, slash marks, sealed tile, ledger, ink, flame, spring, shock, smoke and light | signatures.cjs |
 | wordmark.png | RUMMY CHAOS logo | chrome.cjs |
 | legends.png | 17 relics for A159-A172 and C051-C053, icons for music, sound and help | legends.cjs |
 | lounge.png | rooftop.png out of focus under a dim lamplight grade | build.cjs |

@@ -46,10 +46,10 @@ function Controller:setReduced(value)
 	end
 end
 
-function Controller:reset()
+function Controller:reset(keepVoice)
 	self.carry = nil
 	self:stop()
-	self.voice:stop()
+	self.voice:stop(keepVoice)
 	if not self.sandbox and self.audio and self.audio.cancelCues then self.audio.cancelCues() end
 	self.queue:clear()
 	self.pool:destroy()
@@ -146,15 +146,14 @@ function Controller:collab(id, mode, live, secondary, compact)
 		local gain = if voiced then 0.35 elseif mode == "unlock" then 0.8 else 1
 		local hit
 		if self.vfx and self.vfx.timing and not (self.reduced or compact) then
-			local _, strike = self.vfx.timing(id, mode == "unlock")
+			local _, strike = self.vfx.timing(id, mode == "unlock", mode)
 			hit = strike / self.speed
 		end
 		self.audio.play(Voice.effect(id, recipe.tier), nil, gain, self.reduced or compact, hit)
 	end
 end
 
--- Every collab opens with the same finale. The dedicated scene joins in when
--- its ingredients meet, on a stage between the burst and the title band.
+-- The shared title band and the live seat animation use one impact time.
 local function frame(self, j, scene)
 	local view, vfx = self.view(), self.vfx
 	local recipe = self.catalog.comboById[j.id]
@@ -165,14 +164,17 @@ local function frame(self, j, scene)
 		match = j.finish and j.finish.match,
 		points = j.finish and j.finish.points,
 		name = recipe.name,
-		skill = j.skill,
-		technique = if j.skill then self.catalog.byId[j.skill].name else nil,
+		skill = j.skill, mode = j.mode, soldiers = j.soldiers, power = j.power, dodge = j.dodge,
+		technique = if j.domain then "영역 전개 · 무량공처"
+			elseif j.id == "C053" and j.mode == "attack" then "무의식의 극의 · 일격"
+			elseif j.dodge then "무의식의 극의 · 회피"
+			elseif j.skill then self.catalog.byId[j.skill].name else nil,
 		text = if j.finish then j.finish.text elseif unlock then recipe.summary else Cues.result(j) or scene:caption(),
 	}, recipe, if actor then actor.name else "연습실", self.reduced, self.catalog, self.sandbox)
 	if not host then return end
 	self.show = host
 	j.framed = { top = top, middle = middle }
-	local duration, impact = vfx.timing(j.id, unlock)
+	local duration, impact = vfx.timing(j.id, unlock, j.mode)
 	j.duration = if self.reduced then vfx.finaleStill else duration
 	j.impact = impact
 	if not self.reduced then scene.p = Pool.new(stage, self.pool.kit, self.pool.art) end
@@ -220,7 +222,14 @@ local function start(self, j)
 	end
 	j.collab = self.catalog.comboById[j.id] ~= nil
 	if j.collab then
-		self:collab(j.id, j.mode, not j.preview, false, simple)
+		local live = not j.preview
+		if j.mode == "attack" and not j.finish then
+			live = false
+			for _, target in ipairs(j.targets) do
+				if (target.amount or 0) > 0 then live = not j.preview break end
+			end
+		end
+		self:collab(j.id, j.mode, live, false, simple)
 	elseif not simple and not j.acquire then
 		sound(self, j.spec.intro)
 	end
@@ -237,9 +246,11 @@ function Controller:legacy(ev, headline, live)
 		ev.skill, ev.technique = Cues.legacy(ev, self.catalog)
 	end
 	if not headline or not live or self.sandbox or self.silent then return end
-	for i, cue in ipairs(ev.cues or { ev }) do
-		self:collab(cue.source, if cue.kind == "collab_unlock" then "unlock" else "action", true, i > 1)
-	end
+	-- Secondary procs are listed on the same card without queued dialogue.
+	-- Time refunds and a subsequent timeout score are consequences of one cast.
+	local speak = not (ev.source == "C038" and ev.kind ~= "combo")
+		and not (ev.source == "C055" and ev.locked == 0 and ev.cuts == 0)
+	self:collab(ev.source, if ev.kind == "collab_unlock" then "unlock" else "action", speak, false)
 end
 
 function Controller:step(dt)

@@ -143,3 +143,32 @@ print(
 	"final combos",
 	combos
 )
+
+-- Force every winning line through the sealed tile. A bot must draw for
+-- two personal turns, then play the same group when that exact ID unlocks.
+do
+	local m = Engine.new(4709,0,2)
+	m:startRound(0)
+	local p = m.players[1]
+	while #p.hand>3 do table.insert(m.pile,table.remove(p.hand)) end
+	for i,id in ipairs(p.hand) do assert(Engine.TilePool.convertTile(m.tiles,id,8,i,false)) end
+	local locked = p.hand[2]
+	p.seals[locked] = 2
+	Engine.MatchState.snapshotTurnStart(m,p)
+	local room = { match=m, seats={{bot=true},{}}, botState={} }
+	for i=1,3 do
+		local now = i*5
+		assert(not Bots.tick(room,now,Engine,suggest))
+		assert(Bots.tick(room,now+2,Engine,suggest))
+		audit(m)
+		if i<3 then
+			assert(#m.board==0 and #p.hand==4 and (p.seals[locked] or 0)==2-i)
+			assert(m.active==2)
+			table.insert(m.pile,table.remove(p.hand))
+			assert(m:command(2,{op="draw"},now+3)==nil)
+		else
+			assert(#m.board==1 and table.find(m.board[1].ids,locked) and m.results[1].seat==1)
+		end
+	end
+end
+print("PASS bot respects sealed groups and plays after release")

@@ -80,7 +80,7 @@ end
 
 local function reelFrame(key, id)
 	if prismReel then
-		capture(string.format("clipvoice-%s-%04d", id, frame), key)
+		capture(string.format("clipvoice-%s-%04d", if key == "C051" then "fusion" else id, frame), key)
 	else
 		capture(string.format("clipfx%04d", frame), key)
 	end
@@ -144,7 +144,7 @@ local function checkCase(spec, index)
 			local job = scene.job
 			if job.framed then
 				framed = true
-				assert(activation.show.Name == "Collab " .. id and job.duration == Vfx.timing(id, job.acquire))
+				assert(activation.show.Name == "Collab " .. id and job.duration == Vfx.timing(id, job.acquire, job.mode))
 				assert(scene.p.root.Parent.Name == "Stage")
 			end
 			table.insert(samples, delta)
@@ -158,7 +158,9 @@ local function checkCase(spec, index)
 					local shown = false
 					for _, item in ipairs(activation.show:GetDescendants()) do
 						if item.Name == "ActiveSkill" then
-							assert(item.Text == C.byId[skills[key]].name and item.TextScaled)
+							local label = ({ reverseAll="영역 전개 · 무량공처", release="무의식의 극의 · 일격",
+								C053="무의식의 극의 · 회피" })[key] or C.byId[skills[key]].name
+							assert(item.Text == label and item.TextScaled, key .. "/" .. item.Text)
 							shown = true
 						end
 					end
@@ -194,12 +196,60 @@ end
 
 for i, spec in ipairs(replay) do
 	if prismReel then
-		if i == 1 or i == 2 or i == 4 then checkCase(spec, i) end
+		if i == 1 or i == 2 or i == 4 or i == 11 then checkCase(spec, i) end
 	elseif not reel or i <= 13 then checkCase(spec, i) end
 end
 -- Capture the full take, even when the round has already scored.
-if prismReel or not reel then
-	for _, id in ipairs({"C054","C055","C056","C060"}) do
+if not reel then
+	-- Watch a real hit as its recipient. Unavailable tiles must never
+	-- register a selection gesture, even while the player can plan.
+	apply(cases.C055,2)
+	advance(6)
+	local shown = 0
+	for _, node in ipairs(page:GetDescendants()) do
+		if node.Name == "SealClock" then shown += 1 end
+	end
+	assert(shown > 0 and string.find(handNotes(),"봉인",1,true))
+	assert(positions.hand==1, "automatic paging hid every playable tile")
+	for _,id in ipairs(s.hand) do
+		if tiles[id].sealed then
+			mark(id)
+			assert(not selected[id] and tiles[id].sealed == 2)
+		end
+	end
+	capture("act-seals")
+	-- The actual 0.2s round can end before the clock shatters. Never
+	-- restart the scene or show the win before the authoritative result.
+	seq += 1
+	events, tracks, motionTime, recording = {}, {}, 0, false
+	update(cases.C038.before[1], seq)
+	advance(5)
+	events, tracks, motionTime, recording = {}, {}, 0, true
+	update(cases.C038.after[1], seq)
+	local clock
+	for _, item in ipairs(vfxLayer:GetChildren()) do
+		if item.Name == "Collab C038" then clock = item end
+	end
+	assert(clock and clock.Parent)
+	sample(.39)
+	update(cases.timeWin.after[1],seq)
+	assert(clock.Parent and activation.carry == clock)
+	sample(2.6)
+	for _, item in ipairs(clock:GetDescendants()) do
+		assert(item.Name ~= "PrismVictory", "result revealed before the clock broke")
+	end
+	sample(2.72)
+	local scored = 0
+	for _, item in ipairs(clock:GetDescendants()) do
+		if item.Name=="PrismVictory" then scored += 1 end
+	end
+	assert(scored==1,"clock score must land on the original cue")
+	sample(5.2)
+	assert(not clock.Parent)
+	recording = false
+end
+do
+	for _, id in ipairs({"C038","C055","C056","C057","C058","C059","C060"}) do
 		local case = cases[id]
 		seq += 1
 		events, tracks, motionTime, recording = {}, {}, 0, false
@@ -211,14 +261,16 @@ if prismReel or not reel then
 		local count = math.ceil(duration * 20)
 		for i=0,count-1 do
 			sample(i / 20)
-			if prismReel then reelFrame(id, id) end
+			if reel then reelFrame(id, id) end
+			if not reel and id == "C060" and i == math.ceil((strike+.52)*20) then capture("hit-"..id) end
 			if i == math.ceil((strike+0.12)*20) then
 				local winner, skill = false, false
 				for _, item in ipairs(vfxLayer:GetDescendants()) do
 					if item.Name == "PrismVictory" then winner = true end
 					if item.Name == "ActiveSkill" then skill = true end
 				end
-				assert(skill and winner == (id == "C056"), "missing technique or wrong result " .. id)
+				if not reel and id ~= "C060" then capture("hit-"..id) end
+				assert(skill and winner == (id == "C056" or id == "C059"), "missing technique or wrong result " .. id)
 			end
 		end
 		sample(duration+1)
@@ -315,6 +367,23 @@ for _ = 1, 280 do
 end
 assert(compressed and not preview.runner:busy())
 click(preview.panel, "폰 세로")
+click(preview.panel, "연출 1 / 2")
+assert(preview.demo.id == "C038" and preview.runner.show.Name == "Collab C038")
+click(preview.panel, "단계  ·  기술 발동")
+assert(preview.demo.duration == Vfx.timing("C038", true))
+click(preview.panel, "최후의 한 줄")
+assert(preview.demo.id == "C056" and preview.variant == 1)
+click(preview.panel, "7종 연속 재생")
+local fullScreen = {}
+for i = 1, 1400 do
+	preview:step(.05)
+	if preview.demo then fullScreen[preview.demo.id] = true end
+end
+for _, id in ipairs({"C038", "C055", "C056", "C057", "C058", "C059", "C060"}) do
+	assert(fullScreen[id],id)
+end
+assert(not preview.demo and not preview.runner.show)
+click(preview.panel, "연출 2 / 2")
 click(preview.panel, "8종 연속 재생")
 local seen = {}
 for _ = 1, 1000 do

@@ -3,7 +3,7 @@
 local Art = {}
 local hosted = {
 	rooftop = 0, reactions = 0, relics = 0, arsenal = 0, arcana = 0, inlay = 0, gilding = 0,
-	chrome = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0,
+	chrome = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0, signatures = 0,
 }
 local sprites = require(script.Parent:WaitForChild("Sprites"))
 local bank = {}
@@ -71,7 +71,7 @@ end
 -- Everything on the first screen loads at once, the rest a frame at a time.
 -- A sheet that a screen could not get earlier is tried again with more patience.
 function Art.preload()
-	for i, key in ipairs({ "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation" }) do
+	for i, key in ipairs({ "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation", "signatures" }) do
 		if not bank[key] then
 			local ok, result = pcall(load, key, true)
 			if ok then bank[key] = result end
@@ -124,6 +124,19 @@ function Art.activation(p)
 	local view = sprite(p, "activation", nil, 0, 0, 1, 1)
 	view.ScaleType = Enum.ScaleType.Stretch
 	return view
+end
+
+function Art.signature(p, index, x, y, w, h, fade, z, angle)
+	if not bank.signatures then return nil end
+	local v = sprite(p, "signatures", index, x, y, w, h)
+	v.AnchorPoint = Vector2.new(.5, .5)
+	v.Active, v.ImageTransparency = false, fade or 0
+	v.ZIndex, v.Rotation = z or 2, angle or 0
+	return v
+end
+
+function Art.signatureReady()
+	return bank.signatures ~= nil and bank.signatures ~= false
 end
 
 function Art.activationReady()
@@ -459,7 +472,6 @@ local recipeGlyphs = {
 	C051 = 63,
 	C052 = 64,
 	C053 = 65,
-	C054 = 54,
 	C055 = 55,
 	C056 = 56,
 	C057 = 58,

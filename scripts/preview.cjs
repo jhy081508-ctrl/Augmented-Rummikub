@@ -74,7 +74,7 @@ function finish() {
   systemButton();
   fs.mkdirSync("tools/preview", { recursive: true });
   if (shot.startsWith("clipfx")) {
-    fs.writeFileSync(out + shot + ".webp", canvas.toBuffer("image/webp", 84));
+    fs.writeFileSync(out + shot + ".webp", canvas.toBuffer("image/webp", 75));
   } else if (shot.startsWith("clip")) {
     const small = createCanvas(960, 540);
     small.getContext("2d").drawImage(canvas, 0, 0, 960, 540);
@@ -88,7 +88,8 @@ function frame(p) {
   finish();
   shot = p[1];
   // Logical units at 2x the physical pixels of the simulated device.
-  const px = shot.startsWith("clip") ? 960 / +p[2] : 2 * (+p[6] || 1);
+  const width = shot.startsWith("clipfx") ? 800 : 960;
+  const px = shot.startsWith("clip") ? width / +p[2] : 2 * (+p[6] || 1);
   unscale = rawSlices ? 1 / (+p[6] || 1) : 1;
   safeX = +p[4] || 0;
   safeY = +p[5] || 0;
@@ -166,7 +167,7 @@ function render(p) {
       im = imgs[key];
     if (!im) return;
     ctx.globalAlpha = 1 - p[24];
-    if (key === "chrome" || key === "stage" || key === "letters" || key === "activation" || key === "wordmark") part(im, p, w, h);
+    if (key === "chrome" || key === "stage" || key === "letters" || key === "activation" || key === "signatures" || key === "wordmark") part(im, p, w, h);
     else if (+index) {
       let cols = key === "inlay" || key === "gilding" ? 3 : 4,
         sw = im.width / cols,
@@ -424,8 +425,8 @@ function main() {
       out + (animation[0].startsWith("clipfx") ? "activation.webp" : "combos.webp"),
       webp(
         animation.map((f) => fs.readFileSync(out + f + ".webp")),
-        960,
-        540,
+        animation[0].startsWith("clipfx") ? 800 : 960,
+        animation[0].startsWith("clipfx") ? 450 : 540,
         50,
       ),
     );

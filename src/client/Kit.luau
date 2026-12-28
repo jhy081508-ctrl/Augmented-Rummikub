@@ -800,7 +800,7 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 	local placedSkin=if t.placedBy then (player and player.wear and player.wear.tile) or "ivory" else K.wear.tile
 	local style=Wardrobe.style(t.skin or placedSkin)
 	local isJ = t.joker == true or t.n == 0
-	local faceColor = if blocked
+	local faceColor = if t.sealed then hex("D9C7C2") elseif blocked
 		then hex("D9C7C2")
 		elseif isJ then hex("EDE4F1")
 		elseif chosen then hex("FBEBC0")
@@ -862,7 +862,20 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 		K.spark(dot, dot.Size.X.Offset / 2, dot.Size.Y.Offset / 2, dot.Size.X.Offset * 0.75, c.white)
 	end
 
-	if blocked then
+	if t.sealed then
+		v.Name = "SealedTile " .. tostring(t.id)
+		-- Keep the colour and numeral readable. A brass padlock replaces the pip.
+		local ink, gold = hex("301726"), hex("FFD7A1")
+		local bh = math.clamp(h * 0.29, 12, 25)
+		local lock = box(face, 1, h * 0.56, w-2, bh, ink, 3)
+		lock.Name = "SealClock"
+		K.stroke(lock, hex("C06059"), 1.1)
+		local cx = w * 0.24
+		local shackle = box(lock, cx-bh*0.15, bh*0.16, bh*0.30, bh*0.4, nil, 8)
+		K.stroke(shackle, gold, 1.5)
+		box(lock, cx-bh*0.24, bh*0.4, bh*0.48, bh*0.42, gold, 2)
+		K.fit(text(lock, w*0.43, 0, w*0.5, bh, tostring(t.sealed) .. (if w >= 41 then "턴" else ""), math.floor(bh*0.75), gold, "center", "bold"), 8)
+	elseif blocked then
 		local slash = box(face, w * 0.1, h * 0.44, w * 0.8, 3, hex("8C2C31"), 2)
 		slash.Rotation = -36
 	elseif chosen then

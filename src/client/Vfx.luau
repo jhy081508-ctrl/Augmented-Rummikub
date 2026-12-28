@@ -4,6 +4,7 @@
 local TweenService = game:GetService("TweenService")
 local K = require(script.Parent:WaitForChild("Kit"))
 local Art = require(script.Parent:WaitForChild("Art"))
+local Signature = require(script.Parent:WaitForChild("Signature"))
 
 -- pace is slowed or sped up only by the Studio preview.
 local Vfx = { pace = 1 }
@@ -228,7 +229,7 @@ local moveTints = {
 	A159 = hex("9F82DE"), A160 = hex("8875DA"), A161 = hex("D4705D"), A162 = hex("76B9DB"), A163 = hex("B479DB"),
 	A164 = hex("8C82DE"), A165 = hex("D66679"), A166 = hex("BB5762"), A167 = hex("85C4DE"), A168 = hex("61BAC3"),
 	A169 = hex("D4975E"), A170 = hex("D4B95F"), A171 = hex("D4B25C"), A172 = hex("D8A16B"),
-	C051 = hex("AF8FE1"), C052 = hex("8B82DE"), C053 = hex("D7BF68"),
+	C051 = hex("AF8FE1"), C052 = hex("8B82DE"), C053 = hex("84D6FF"),
 }
 
 local function tintOf(ev, card)
@@ -401,8 +402,9 @@ local function banner(host, W, cy, tint, o, reduced)
 		local sub = text(set, tx, y, tw, h - y - 7, o.primer or o.sub or "", if active then 17 else 19, tint:Lerp(c.white, 0.82), "center", "bold", true)
 		sub.Name, sub.ZIndex = "HeadlineResult", 6
 		K.outline(K.fit(sub, 10), c.deep, 1.5)
-		if o.reveal then
-			later(set, o.reveal, function()
+		if o.reveal or o.clock then
+			local function showScore()
+				if not head.Parent or not set.Parent then return end
 				head:Destroy()
 				local win, chars = K.words(set, o.heading, tx + 6, 8, tw - 12, if active then 41 else 55, c.accent)
 				win.Name, win.ZIndex = "PrismVictory", 6
@@ -414,6 +416,9 @@ local function banner(host, W, cy, tint, o, reduced)
 				size.Scale, size.Parent = 1.12, win
 				tween(size, { Scale = 1 }, 0.25, Ease.Quart)
 				untouchable(win)
+			end
+			later(set, o.reveal or o.clock, function()
+				if o.reveal then showScore() else o.lateScore = showScore end
 			end)
 		end
 	end
@@ -864,7 +869,6 @@ local themes = {
 	C045 = { hex("8AD6BD"), { 41, 43, 11 } }, C046 = { hex("DBB679"), { 19, 36, 6 } }, C047 = { hex("D68864"), { 17, 1, 20 } },
 	C048 = { hex("8FDDC9"), { 42, 14, 41 } }, C049 = { hex("DABB73"), { 7, 14, 7 } }, C050 = { hex("9BCDE4"), { 24, 14, 24 } },
 	C051 = { moveTints.C051, { 53, 51, 52 } }, C052 = { moveTints.C052, { 50, 49, 50 } }, C053 = { moveTints.C053, { 57, 61, 57 } },
-	C054 = { hex("877FFF"), { 54, 39, 54 } },
 	C055 = { hex("FF596C"), { 55, 41, 55 } },
 	C056 = { hex("ED6B87"), { 56, 35, 56 } },
 	C057 = { hex("FF9439"), { 58, 14, 58 } },
@@ -995,17 +999,6 @@ local shows = {
 	end,
 	-- Keep every extra element below the title band. No characters or
 	-- external textures: all shapes are drawn by the existing effects kit.
-	C054 = function(host, W, H, x, y, tint)
-		local d = math.min(W, H)
-		for i = 1, 3 do
-			later(host, i * 0.09, function()
-				ring(host, x, y, d * 1.45, d * 0.25, if i == 2 then c.blue else tint, 0.48, 3)
-			end)
-		end
-		local void = put(host, "sigil", x, y, d, d, tint, 0.13, 4)
-		tween(void, { Rotation = -100, Size = UDim2.fromOffset(d * 0.41, d * 0.41) }, 0.86, Ease.Quart)
-		melt(void, 0.72, 0.34)
-	end,
 	C055 = function(host, W, H, x, y, tint)
 		for i, turn in ipairs({ 33, -33, 61, -61, 0 }) do
 			cut(host, x + (i % 2 - 0.5) * W * 0.24, y, math.min(W, H * 1.38), turn, tint, (i - 1) * 0.085, 3)
@@ -1087,13 +1080,15 @@ Vfx.finaleBurst, Vfx.finaleLength, Vfx.finaleStill = 0.43, 4.05, 2.4
 -- Seconds from the onset of the supplied takes. Keep a short tail for the
 -- impact without stretching the voice. Unlocks are instrumental only.
 local timing = {
-	C051 = { 5.45, 4.04 }, C054 = { 5.45, 4.04 },
-	C052 = { 4.0, 2.04 }, C053 = { 4.18, 2.91 },
+	C038 = { 4.74, 2.65 }, C051 = { 5.45, 4.04 },
+	C052 = { 4.0, 2.04 }, C053 = { 5.18, 3.90 },
 	C055 = { 4.36, 2.53 }, C056 = { 4.94, 3.48 },
-	C057 = { 4.0, 2.55 }, C058 = { 4.0, 2.42 },
-	C059 = { 4.0, 2.68 }, C060 = { 4.0, 1.58 },
+	C057 = { 4.0, 2.55 }, C058 = { 4.68, 3.97 },
+	C059 = { 4.81, 3.64 }, C060 = { 4.0, 1.58 },
 }
-function Vfx.timing(id, unlock)
+function Vfx.timing(id, unlock, mode)
+	if not unlock and id == "C051" and mode == "attack" then return 3.36, 2.04 end
+	if not unlock and id == "C053" and mode == "charge" then return 2.25, 1.22 end
 	local cue = not unlock and timing[id]
 	if cue then return cue[1], cue[2] end
 	return Vfx.finaleLength, 2.54
@@ -1179,6 +1174,21 @@ end
 -- The ingredients circle the seal, crash into it, and the collab takes the stage.
 -- Returns its host, plus a stage between the burst and the title band where a
 -- dedicated scene can perform, and the top and centre of that band.
+-- Fast timeouts usually resolve before the voice reaches its laugh. Promote
+-- the same banner at impact instead of starting the clock and sound twice.
+local liveClock
+function Vfx.scoreClock(ev)
+	local pending = liveClock
+	if not pending or ev.source ~= "C038" or pending.seat ~= ev.seat then return nil end
+	if not pending.host.Parent or pending.host ~= headline then return nil end
+	local o = pending.options
+	o.heading = if ev.match then "매치 우승" else "판 승리   +" .. (ev.points or 1) .. "점"
+	o.reveal, o.primer, o.sub = o.clock, o.sub, ev.text
+	if o.lateScore then o.lateScore() end
+	liveClock = nil
+	return pending.host
+end
+
 -- A sandboxed finale leaves the headline of the running match alone.
 function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 	if not layer or not layer.Parent or not recipe then return end
@@ -1191,10 +1201,11 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 	local host = box(layer, 0, 0, W, H, nil)
 	host.Name = "Collab " .. recipe.id
 	host.ZIndex = 33
-	if not sandbox then headline = host end
+	if not sandbox then headline, liveClock = host, nil end
 	local cx, cy = W / 2, math.floor(H * (if W < 800 then 0.4 else 0.45))
 	local unlock, win = ev.kind == "collab_unlock", ev.kind == "prism_win"
-	local duration, impact = Vfx.timing(recipe.id, unlock)
+	local duration, impact = Vfx.timing(recipe.id, unlock, ev.mode)
+	local unique = not unlock and not reduced and Art.signatureReady() and Signature[recipe.id]
 	local o = {
 		heading = if unlock then "3 / 3   프리즘 완성" elseif win and ev.match then "매치 우승"
 			elseif win then "판 승리   +" .. (ev.points or 1) .. "점" else "프리즘 발동",
@@ -1209,9 +1220,20 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 		stars = math.clamp(recipe.tier + 1, 1, 4),
 		relic = function(p, d) K.emblem(p, 0, 0, d, recipe, tint) end,
 	}
+	if not sandbox and not reduced and ev.kind == "combo" and recipe.id == "C038" then
+		o.clock = impact - Vfx.finaleBurst
+		liveClock = { seat = ev.seat, host = host, options = o }
+	end
 	local lift = shade(host, W, H, tint, if reduced then 0.72 elseif win then 0.13 else 0.34)
 	if reduced then cy = math.min(190, H * 0.36) end
-	spectrumStage(host, W, H, cx, cy, tint, duration, impact, reduced)
+	local focusY = cy
+	if unique then
+		local extra = if ev.trail and #ev.trail > 0 then 36 else 0
+		cy = math.floor(math.min(H - 110 - extra, H * .69))
+		focusY = math.max(42,(cy - 90) * .52)
+	else
+		spectrumStage(host, W, H, cx, cy, tint, duration, impact, reduced)
+	end
 	local stage = box(host, 0, 0, W, H, nil)
 	stage.Name, stage.ZIndex, stage.Active = "Stage", 5, false
 	local leave
@@ -1230,6 +1252,15 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 	end
 	if reduced then
 		showBanner(cy)
+	elseif unique then
+		unique({
+			p = stage, ev = ev, w = W, x = cx, y = focusY,
+			d = math.max(76, math.min(W * .65, cy - 97, 418)),
+			length = duration, hit = impact, now = 0,
+			move = tween, delay = later, fade = melt, dissolve = dissolve, passive = untouchable,
+			light = light, ring = ring, spray = spray,
+		})
+		later(host, Vfx.finaleBurst, function() showBanner(cy) end)
 	else
 		local orbit = box(host, 0, 0, W, H, nil)
 		orbit.ZIndex = 3
@@ -1296,9 +1327,9 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 			task.wait(0.23 / Vfx.pace)
 		end
 		host:Destroy()
-		if headline == host then headline = nil end
+		if headline == host then headline, liveClock = nil, nil end
 	end)
-	return host, stage, cy - (if W < 800 then 89 else 86), cy
+	return host, stage, cy - (if W < 800 then 89 else 86), focusY
 end
 
 -- No glow, camera motion or particles over the next draft.

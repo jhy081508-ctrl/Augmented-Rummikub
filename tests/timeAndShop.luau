@@ -277,19 +277,26 @@ local voice = Voice.new({ A164 = 111, A160 = "rbxassetid://222", A170 = 0, A166_
 	end)
 assert(not voice:play("C051", "unlock") and not voice:play("A164", "attack"))
 assert(not voice:play("C059", "combo") and not voice:play("C056", "combo"))
-assert(voice:play("C051", "reverse") and voice:play("C051", "attack") and voice:play("C052", "attack"))
+assert(voice:play("C051", "reverse") and not voice:play("C051", "attack") and voice:play("C052", "attack"))
+assert(not voice:play("C051","reverse") and not voice:play("C052","attack"))
 assert(#played == 1 and played[1] == "rbxassetid://111")
 local stale = finish
 finish()
-assert(played[2] == played[1] and destroyed == 1)
+assert(played[2] == "rbxassetid://222" and destroyed == 1)
 stale()
 assert(#played == 2 and destroyed == 1)
 finish()
-assert(played[3] == "rbxassetid://222" and destroyed == 2)
-voice:play("C054", "combo")
+assert(voice:play("C051","reverse") and played[3] == played[1] and destroyed == 2)
+voice:stop("C051")
+assert(destroyed == 2 and not voice:play("C051","reverse"))
 voice:setEnabled(false)
 finish()
 assert(#played == 3 and not voice:play("C051", "attack") and destroyed == 3 and #voice.pending == 0)
+voice:setEnabled(true)
+assert(not voice:play("C051","reverse"))
+voice:newMatch()
+assert(voice:play("C051","reverse"))
+finish()
 assert(Cues.skill("C053", "attack") == "A167" and Cues.skill("C053", "charge") == "A171")
 assert(
 	Cues.result({ mode = "attack", targets = { { amount = 0 }, { amount = 2 }, { amount = 1 } } })
@@ -350,7 +357,7 @@ do
 	local second = { source = "C038", kind = "combo", seat = 1, isCollab = true, tier = 3, skill = "A060" }
 	local hit = { source = "C036", isCollab = true, kind = "attack", seat = 2, from = 1, amount = 3, tier = 3 }
 	local headline, original = Cues.headline({ first, hit, second }, C, { { name = "봇" } }, shown, 1)
-	assert(original == first and #headline.trail == 1 and string.find(headline.trail[1], "시간 정지", 1, true))
+	assert(original == first and #headline.trail == 1 and string.find(headline.trail[1], "시간 역행", 1, true))
 	assert(string.find(headline.text, "총 +3장", 1, true) and string.find(headline.text, "반납 +1", 1, true))
 	assert(not first.trail and not Cues.headline({ hit }, C, {}, shown, 1))
 	assert(Cues.headline({ first }, C, {}, shown, 2).text == "반납 +1  ·  적중 없음")
@@ -390,7 +397,7 @@ do
 		A166_verdict = 10,
 		A167 = 11,
 		A171 = 12,
-		A172 = 13,
+		A172 = 13, C038 = 14, A169 = 15, A170 = 16,
 	}
 	local call, finishLine
 	local v = Voice.new(ids, function(path, done)
@@ -398,8 +405,8 @@ do
 		return { Destroy = function() end }
 	end)
 	for _, row in ipairs({
-		{ "C051", "reverse", 7 }, { "C051", "attack", 7 }, { "C052", "attack", 1 },
-		{ "C053", "charge", 11 }, { "C053", "attack", 11 }, { "C054", "action", 7 },
+		{ "C051", "reverse", 7 }, { "C052", "attack", 1 },
+		{ "C053", "attack", 12 }, { "C038", "action", 14 }, { "C058", "action", 15 }, { "C059", "action", 16 },
 		{ "C055", "action", 9 }, { "C056", "action", 10 }, { "C060", "action", 13 },
 	}) do
 		assert(v:play(row[1], row[2]))
@@ -411,7 +418,7 @@ do
 	for _, recipe in ipairs(C.combos) do
 		assert(not v:play(recipe.id, "unlock") and not v:play(recipe.id, "acquire"))
 		local key = Voice.effect(recipe.id, recipe.tier)
-		if recipe.priority <= 50 then
+		if recipe.priority <= 50 and recipe.id ~= "C038" then
 			assert(not v:play(recipe.id, "action"))
 			grades[recipe.tier] = grades[recipe.tier] or key
 			assert(grades[recipe.tier] == key)
@@ -420,9 +427,10 @@ do
 		end
 	end
 	assert(#grades == 3 and grades[1] ~= grades[2] and grades[2] ~= grades[3] and grades[1] ~= grades[3])
-	assert(Voice.effect("C051", 3) == Voice.effect("C054", 2))
+	assert(Voice.effect("C038", 3) == "chronos" and Voice.effect("C053", 3) == "instinct")
+	assert(not v:play("C051","attack") and not v:play("C053","charge") and not v:play("C053","miss"))
 end
-print("PASS 3 shared rarity cues, fixed anime lines on every cast, no standalone or unlock speech")
+print("PASS 3 shared rarity cues, signature lines, two per match, no standalone or unlock speech")
 
 -- Hold the tier constant to measure the extra roll independently from
 -- the rarity lottery and from naturally rolled recipe pieces.

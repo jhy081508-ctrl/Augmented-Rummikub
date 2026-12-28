@@ -19,7 +19,7 @@ local function markR1(m, p)
 end
 
 local function jokerize(m, p, count, source)
-	local ids = m.TilePool.jokerizeRandom(m.tiles, p.hand, count, m.rng)
+	local ids = m.TilePool.jokerizeRandom(m.tiles, MatchState.playableHand(p), count, m.rng)
 	if #ids > 0 then
 		MatchState.addEvent(m, "joker", { seat = p.seat, source = source, count = #ids, text = "조커화 +" .. #ids })
 	end
@@ -183,7 +183,7 @@ function EffectQueue.onBaseTurnStart(m:MatchState.RoundState, seat, now)
 end
 
 local function isNormalInHand(m, p, tileId)
-	if type(tileId) ~= "number" or not table.find(p.hand, tileId) then
+	if type(tileId) ~= "number" or p.seals[tileId] or not table.find(p.hand, tileId) then
 		return false
 	end
 	local t = m.tiles[tileId]
@@ -191,7 +191,7 @@ local function isNormalInHand(m, p, tileId)
 end
 
 local function isJokerInHand(m, p, tileId)
-	if type(tileId) ~= "number" or not table.find(p.hand, tileId) then
+	if type(tileId) ~= "number" or p.seals[tileId] or not table.find(p.hand, tileId) then
 		return false
 	end
 	local t = m.tiles[tileId]
@@ -430,7 +430,7 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		local jid = action.jokerTile
 		local nid = action.tile
 		if not jid then
-			for _, hid in ipairs(p.hand) do
+			for _, hid in ipairs(MatchState.playableHand(p)) do
 				if isJokerInHand(m, p, hid) then jid = hid; break end
 			end
 		end
@@ -676,7 +676,7 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		local normals = {}
 		for _, hid in ipairs(tp.hand) do
 			local t = m.tiles[hid]
-			if t and not t.joker and t.n ~= 0 then
+			if t and not tp.seals[hid] and not t.joker and t.n ~= 0 then
 				table.insert(normals, hid)
 			end
 		end
@@ -747,7 +747,7 @@ end
 
 -- §4.2 Exact atomic post-commit effect pipeline (ID-ascending order, collab overrides, no derived cascades).
 type CommitStats = {
-	handRun:number, placedIds:{[number]:boolean}, usedCount: number, usedIds: {[number]:boolean}, specialSpent: {[string]:number}, newSpecialRules: {string},
+	handRun:number, stretchedRun:number, placedIds:{[number]:boolean}, usedCount: number, usedIds: {[number]:boolean}, specialSpent: {[string]:number}, newSpecialRules: {string},
 	has4ColorSet:boolean, maxPureRun:number, hasPure4Color:boolean, newNormalMelds:number, maxNormalRun:number,
 	jokerRecovered:boolean, existingMovedCount:number, mixed:boolean?, bridge:number?, tollOwners:{[number]:boolean}?,
 	houseBreak:boolean?, houseGold:number?

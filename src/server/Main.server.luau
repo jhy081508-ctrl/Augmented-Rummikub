@@ -394,7 +394,7 @@ remote.OnServerEvent:Connect(function(player, action)
 		local p = match.players[seat]
 		local board = suggest(
 			match.board,
-			p.hand,
+			Engine.MatchState.playableHand(p),
 			match.tiles,
 			p.owned,
 			p.combos,
