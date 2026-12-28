@@ -182,7 +182,7 @@ activation.low = touch
 activation.occupied = Vfx.occupied
 activation.vfx = Vfx
 if RunService:IsStudio() then
-	activation.preview = require(script:WaitForChild("Activation"):WaitForChild("Preview")).new(root, K, Art, Audio, C, Vfx)
+	activation.preview = require(script:WaitForChild("Activation"):WaitForChild("Preview")).new(root, K, Art, Audio, C, Vfx, activation.voice)
 end
 
 local lounge = Lounge.new(send, function(which) show(which) end, function(item)
@@ -1039,6 +1039,7 @@ local function processEvents(newEvents, previous)
 	if live then
 		for _, ev in ipairs(batch) do
 			if ev.kind == "prism_win" and C.comboById[ev.source] then
+				if activation:scoreCast(ev) then return end
 				local clock = Vfx.scoreClock(ev)
 				if clock then
 					activation.carry = clock
@@ -3018,9 +3019,25 @@ Input.InputBegan:Connect(function(input, processed)
 	end
 end)
 
-RunService.Heartbeat:Connect(function(dt)
+activation.heartbeat = RunService.Heartbeat:Connect(function(dt)
 	clock()
 	activation:step(dt)
 	if activation.preview and activation.preview.open then activation.preview:step(dt) end
 end)
+-- PlayerGui persists across spawns. A shot belongs to the previous view,
+-- but the recording cap belongs to the match, so don't reset that counter.
+do
+	local function clearPresentation()
+		if activation.preview and activation.preview.open then
+			activation.preview:close()
+		end
+		activation:reset()
+	end
+	activation.respawn = Players.LocalPlayer.CharacterAdded:Connect(clearPresentation)
+	gui.Destroying:Connect(function()
+		activation.heartbeat:Disconnect()
+		activation.respawn:Disconnect()
+		clearPresentation()
+	end)
+end
 remote:FireServer({ op = "hello" })

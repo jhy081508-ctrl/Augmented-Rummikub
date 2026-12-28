@@ -9,6 +9,9 @@ local Scene = require(folder:WaitForChild("Scene"))
 local Cues = require(folder:WaitForChild("Cues"))
 local Voice = require(folder:WaitForChild("Voice"))
 local Recordings = require(folder:WaitForChild("Recordings"))
+local Profiles = require(folder:WaitForChild("Profiles"))
+local Casts = require(folder:WaitForChild("Casts"))
+local Cutin = require(folder:WaitForChild("Cutin"))
 local Controller = {}
 Controller.__index = Controller
 
@@ -24,7 +27,9 @@ end
 
 -- Take down whatever is on screen, including the shared collab finale.
 function Controller:stop()
-	if self.show then self.show:Destroy() end
+	if self.stopCue then self.stopCue() self.stopCue = nil end
+	if self.current and self.current.cutin then self.current.cutin:destroy()
+	elseif self.show then self.show:Destroy() end
 	self.show, self.current = nil, nil
 	self.pool:hide()
 end
@@ -34,7 +39,7 @@ end
 function Controller:setReduced(value)
 	self.reduced = value
 	local scene = self.current
-	if value and scene and not scene.simple then
+	if value and scene and not scene.cutin and not scene.simple then
 		local job = scene.job
 		if job.framed then
 			self.show:Destroy()
@@ -81,18 +86,27 @@ end
 
 function Controller:push(job, round, preview)
 	local spec = Registry[job.id]
+	if job.profile then
+		spec = { grade = if job.profile.recipe == job.id then 3 else 2, hit = Profiles.impact/Profiles.duration }
+	end
 	if not spec then return false end
 	job.enqueued = self.clock
 	job.preview = preview == true
-	job.skill = Cues.skill(job.id, job.mode)
+	job.skill = job.skill or Cues.skill(job.id, job.mode)
 	return self.queue:push(job, spec, round or 0, preview)
 end
 
 function Controller:consume(batch, previous, state, tiles, recent, finish)
 	local jobs, rest = Events.collect(batch, previous, state, tiles, Registry)
+	jobs, rest = Casts.collect(jobs, rest, previous, state, Profiles, Cues, self.catalog)
 	-- One score, one scene. Preserve the winning move's measured targets,
 	-- but never play the individual components before/after a lethal hit.
 	if finish then
+		local winner = Casts.finish(jobs, finish, Profiles, Cues, self.catalog)
+		if winner then
+			self:push(winner, state.round)
+			return {}
+		end
 		for _, job in ipairs(jobs) do
 			if job.actor == finish.seat and job.id == finish.source and job.mode == "attack" then
 				job.finish = finish
@@ -204,7 +218,60 @@ local function progress(self, job)
 	return math.min(1, self.elapsed / job.duration)
 end
 
+-- The public source ID picks one immutable profile. All of its moves share
+-- the shot, voice slot, SFX and time curve. Descriptive text is the only input.
+function Controller:beginCast(j)
+	local view = self.view()
+	local labels = Casts.describe(j, view, self.catalog, Profiles, Cues)
+	local shot = Cutin.new(self.pool.layer, self.pool.kit, self.pool.art, j.profile, labels)
+	self.current = Scene.new(self.pool,j,false)
+	self.current.cutin = shot
+	self.show, j.duration = shot.root, Profiles.duration
+	self.elapsed, self.played, self.hit = 0, self.played + 1, false
+	if self.silent then return end
+	local audible = not j.miss and not j.attempt
+	if j.mode == "attack" or j.mode == "verdict" then
+		audible = false
+		for _, target in ipairs(j.targets) do
+			if (target.amount or 0) > 0 then audible = true break end
+		end
+	end
+	local voiced = audible and not self.sandbox and not j.preview and self.voice:cast(j.profile.recipe)
+	if self.audio then
+		self.stopCue = self.audio.cutin(j.profile.sound,if voiced then .32 else .68,self.speed)
+	end
+end
+
+-- The .2s timer can finish while the first shot is still visible or waiting
+-- behind another ability. Promote the same clock without replaying the line.
+function Controller:scoreCast(ev)
+	if ev.source ~= "C038" then return false end
+	local scene = self.current
+	local function clock(j)
+		return j and j.profile and j.id == ev.source and j.actor == ev.seat
+	end
+	if scene and clock(scene.job) and self.show and self.show.Parent then
+		scene.job.finish = ev
+		scene.cutin.data.score = Casts.score(ev)
+		table.clear(self.deferred)
+		self.queue:clear()
+		return true
+	end
+	for _, job in ipairs(self.queue.pending) do
+		if clock(job) then
+			job.finish = ev
+			self:stop()
+			table.clear(self.deferred)
+			self.queue:clear()
+			self:push(job, 0)
+			return true
+		end
+	end
+	return false
+end
+
 local function start(self, j)
+	if j.profile then self:beginCast(j) return end
 	-- A repeat keeps its result readable and audible. Only a late backlog is rushed.
 	j.late = not self.serial and not j.spec.frame and self.clock - j.enqueued > 2.25
 	if j.spec.frame then j.short = false end
@@ -264,14 +331,20 @@ function Controller:step(dt)
 	local scene = self.current
 	local job = scene.job
 	self.elapsed += dt
-	local t = progress(self, job)
+	if scene.cutin and self.elapsed < job.duration then
+		local view = self.view()
+		view.catalog, view.layer, view.pieces = self.catalog, self.pool.layer, view.pieces or self.pieces
+		scene:track(view,self.elapsed/job.duration,self.low)
+		if scene.cutin:draw(view, self.elapsed, self.low, self.reduced, scene) then return end
+	end
+	local t = if scene.cutin then 1 else progress(self, job)
 	-- Another finale may have taken the screen.
 	if job.framed and not self.show.Parent then t, self.hit = 1, true end
 	if job.framed and t < 1 and not job.announced and t >= job.spec.hit then
 		job.announced = true
 		announce(self, scene)
 	end
-	if not self.hit and t >= job.spec.hit then
+	if not scene.cutin and not self.hit and t >= job.spec.hit then
 		self.hit = true
 		local hit = if job.id == "A160" and job.mode == "attack" then "attack" else job.spec.impact
 		if not job.late and not job.collab and not job.acquire then sound(self, hit) end

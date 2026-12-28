@@ -2,6 +2,7 @@
 -- three seats. No Match remote, live player views, Engine or shop calls.
 local Controller = require(script.Parent:WaitForChild("Controller"))
 local Cues = require(script.Parent:WaitForChild("Cues"))
+local Gallery = require(script.Parent:WaitForChild("Gallery"))
 local Preview = {}
 Preview.__index = Preview
 
@@ -34,10 +35,11 @@ local targets = { "달", "별", "해" }
 local speeds = { 1, 0.5, 0.25, 1.5, 2 }
 local screens = { { "PC", 1280, 720 }, { "폰 가로", 1060, 520 }, { "폰 세로", 560, 1080 } }
 
-function Preview.new(root, kit, art, audio, catalog, vfx)
+function Preview.new(root, kit, art, audio, catalog, vfx, voice)
 	if not game:GetService("RunService"):IsStudio() then return nil end
 	return setmetatable({
 		root = root, kit = kit, art = art, audio = audio, catalog = catalog, vfx = vfx,
+		voice = voice, gallery = true, index = 1, move = 1, sound = false, hideArt = false, still = false,
 		id = ids[1], page = ids, variant = 1, speed = 1, screen = 1, selected = 2, victim = 2, low = false,
 		loop = false, open = false, kind = "one",
 	}, Preview)
@@ -93,7 +95,16 @@ function Preview:finale(job)
 	self.demo = { id = id, elapsed = 0, duration = duration }
 end
 
+function Preview:cycleSpeed()
+	self.speed = self.speed % #speeds + 1
+end
+
 function Preview:play(kind)
+	if self.gallery then
+		self.rate = speeds[self.speed]
+		if kind ~= "stop" then Gallery.play(self) self:step(0) else self.status.Text = "정지" end
+		return
+	end
 	self.demo = nil
 	self.kind = kind
 	local runner = self.runner
@@ -118,6 +129,7 @@ function Preview:play(kind)
 end
 
 function Preview:step(dt)
+	if self.gallery then Gallery.step(self,dt,speeds[self.speed]) return end
 	local runner = self.runner
 	runner.speed, runner.low = speeds[self.speed], self.low
 	self.vfx.pace = runner.speed
@@ -183,11 +195,17 @@ function Preview:board(x, y, w, h)
 		local y0 = H - 140
 		view.pieces[i] = { x = sx, y = y0 + tw * 0.64, w = tw, h = tw * 1.28 }
 		k.tile(stage, sx - tw / 2, y0, tw, tw * 1.28, tile, function()
-			self.selected = i
-			self:draw()
-		end, self.selected == i)
+			if self.gallery then
+				self.loop, self.series, self.tourIndex = false, nil, nil
+				self:play("one")
+			else
+				self.selected = i
+				self:draw()
+			end
+		end, not self.gallery and self.selected == i)
 	end
-	k.text(stage, 0, H - 37, W, 27, "타일을 눌러 대상 선택    ·    " .. view.tiles[self.selected].n .. "번", 17, k.c.sub, "center")
+	local hint = if self.gallery then "타일을 눌러 다시 재생" else "타일을 눌러 대상 선택    ·    " .. view.tiles[self.selected].n .. "번"
+	k.text(stage, 0, H - 37, W, 27, hint, 17, k.c.sub, "center")
 	local layer = k.box(stage, 0, 0, W, H, nil)
 	layer.ZIndex = 12
 	self.runner = Controller.new(layer, k, self.art, self.audio, self.catalog, function() return view end)
@@ -199,62 +217,72 @@ function Preview:controls(w, h, port)
 	local columns = if port then 4 else 2
 	local panel = k.box(self.panel, self.left + 10, self.h - h - 10, w, h, c.base, 14)
 	local x, y = 10, 9
-	local stride = (h - 93) / (8 / columns + 6)
-	k.text(panel, x + 4, y, w - 230, 32, "VFX", 18, c.accent, "left", "display")
+	local stride = (h - 93) / (if self.gallery then 10 else 8 / columns + 6)
+	k.button(panel, x, y, w - 238, 34, if self.gallery then "연출실" else "컷인 15", "primary", function()
+		self.gallery = not self.gallery
+		self.loop, self.series, self.kind, self.tourIndex = false, nil, "one", nil
+		self:draw()
+	end, 14)
 	k.button(panel, w - 222, y, 100, 34, if self.page == ids then "연출 1 / 2" else "연출 2 / 2", "secondary", function()
+		self.gallery, self.series, self.tourIndex = false, nil, nil
 		self.page = if self.page == ids then finales else ids
 		self.id, self.variant, self.kind = self.page[1], 1, "one"
 		self:draw()
 	end, 14)
 	k.button(panel, w - 116, y, 104, 34, "닫기  F8", "red", function() self:toggle(self.w, self.h) end, 14)
 	y += 44
-	local function key(label, col, cols, active, fn)
+	local function key(label, col, cols, active, fn, span)
 		local step = (w - 16) / cols
-		return k.button(panel, x + step * col, y, step - 5, stride - 6, label, if active then "primary" else "secondary", fn, 14)
+		return k.button(panel, x + step * col, y, step * (span or 1) - 5, stride - 6, label, if active then "primary" else "secondary", fn, 14)
 	end
-	for i, id in ipairs(self.page) do
-		local card = self.catalog.byId[id] or self.catalog.comboById[id]
-		key(card.name, (i - 1) % columns, columns, self.id == id, function()
-			self.id, self.variant, self.kind = id, 1, "one"
+	if self.gallery then
+		self.speedLabel = speeds[self.speed] .. "×"
+		Gallery.controls(self, key, function() y += stride end)
+	else
+		for i, id in ipairs(self.page) do
+			local card = self.catalog.byId[id] or self.catalog.comboById[id]
+			key(card.name, (i - 1) % columns, columns, self.id == id, function()
+				self.id, self.variant, self.kind = id, 1, "one"
+				self:draw()
+			end)
+			if i % columns == 0 then y += stride end
+		end
+		if #self.page % columns ~= 0 then y += stride end
+		key("단계  ·  " .. labels[modes[self.id][self.variant]], 0, 2, false, function()
+			self.variant = self.variant % #modes[self.id] + 1
+			self.kind = "one"
 			self:draw()
 		end)
-		if i % columns == 0 then y += stride end
+		key("표적  ·  " .. targets[self.victim], 1, 2, false, function()
+			self.victim = 5 - self.victim
+			self:draw()
+		end)
+		y += stride
+		key("한 번 재생", 0, 2, true, function() self:play("one") end)
+		key(if self.loop then "반복 켬" else "반복 끔", 1, 2, self.loop, function()
+			self.loop = not self.loop
+			self:draw()
+		end)
+		y += stride
+		key("속도  ·  " .. speeds[self.speed] .. "×", 0, 2, false, function()
+			self.speed = self.speed % #speeds + 1
+			self:draw()
+		end)
+		key(if self.low then "저사양 켬" else "저사양 끔", 1, 2, self.low, function()
+			self.low = not self.low
+			self:draw()
+		end)
+		y += stride
+		key("공격 → 방어", 0, 2, false, function() self:play("compare") end)
+		key("동시 발동", 1, 2, false, function() self:play("burst") end)
+		y += stride
+		key(#self.page .. "종 연속 재생", 0, 2, false, function() self:play("series") end)
+		key("정지", 1, 2, false, function()
+			self.kind, self.loop = "stop", false
+			self:draw()
+		end)
+		y += stride
 	end
-	if #self.page % columns ~= 0 then y += stride end
-	key("단계  ·  " .. labels[modes[self.id][self.variant]], 0, 2, false, function()
-		self.variant = self.variant % #modes[self.id] + 1
-		self.kind = "one"
-		self:draw()
-	end)
-	key("표적  ·  " .. targets[self.victim], 1, 2, false, function()
-		self.victim = 5 - self.victim
-		self:draw()
-	end)
-	y += stride
-	key("한 번 재생", 0, 2, true, function() self:play("one") end)
-	key(if self.loop then "반복 켬" else "반복 끔", 1, 2, self.loop, function()
-		self.loop = not self.loop
-		self:draw()
-	end)
-	y += stride
-	key("속도  ·  " .. speeds[self.speed] .. "×", 0, 2, false, function()
-		self.speed = self.speed % #speeds + 1
-		self:draw()
-	end)
-	key(if self.low then "저사양 켬" else "저사양 끔", 1, 2, self.low, function()
-		self.low = not self.low
-		self:draw()
-	end)
-	y += stride
-	key("공격 → 방어", 0, 2, false, function() self:play("compare") end)
-	key("동시 발동", 1, 2, false, function() self:play("burst") end)
-	y += stride
-	key(#self.page .. "종 연속 재생", 0, 2, false, function() self:play("series") end)
-	key("정지", 1, 2, false, function()
-		self.kind, self.loop = "stop", false
-		self:draw()
-	end)
-	y += stride
 	for i, spec in ipairs(screens) do
 		key(spec[1], i - 1, #screens, self.screen == i, function()
 			self.screen = i
@@ -266,6 +294,7 @@ function Preview:controls(w, h, port)
 end
 
 function Preview:clear()
+	Gallery.clear(self)
 	self.demo = nil
 	if self.runner then self.runner:reset() end
 	self.vfx.pace = 1
@@ -296,10 +325,24 @@ function Preview:resize(w, h, corner, row)
 	if self.open then self:draw() end
 end
 
+function Preview:close()
+	self.open, self.loop, self.series, self.tourIndex = false, false, nil, nil
+	self.kind = "one"
+	self:clear()
+end
+
 function Preview:toggle(w, h)
 	if not game:GetService("RunService"):IsStudio() then return end
-	self.open = not self.open
-	if self.open then self:resize(w, h) else self:clear() end
+	if self.open then
+		self:close()
+	else
+		self.open = true
+		if self.gallery and not self.initialScreen then
+			self.initialScreen = true
+			self.screen = if w < h then 3 elseif h <= 540 then 2 else 1
+		end
+		self:resize(w, h)
+	end
 end
 
 return Preview

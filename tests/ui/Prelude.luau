@@ -91,6 +91,7 @@ local function signal()
 	local sig = {}
 	function sig:Connect(fn)
 		self.fn = fn
+		return { Disconnect = function() if self.fn == fn then self.fn = nil end end }
 	end
 	return sig
 end
@@ -207,6 +208,7 @@ local signals = {
 	MouseButton2Down = true,
 	MouseButton2Up = true,
 	Heartbeat = true,
+	Destroying = true,
 	Loaded = true,
 	Ended = true,
 	OnClientEvent = true,
@@ -325,15 +327,17 @@ local function setSize(spec)
 	events = {}
 	local decodedLength
 	atlas = {
+		FindFirstChild = function(_, name) return bundledPortraits and bundledPortraits[name] end,
 		WaitForChild = function(_, name)
 			if name:find("_") then
 				return { Value = "pixels" }
 			end
-			local size = if name == "rooftop"
+			local size = if bundledPortraits and bundledPortraits[name] then bundledPortraits[name]
+				elseif name == "rooftop"
 				then { 1024, 576 }
 				elseif name == "reactions" then { 640, 640 }
 				elseif name == "inlay" or name == "gilding" then { 384, 384 }
-				elseif name == "chrome" or name == "stage" or name == "letters" or name == "activation" or name == "signatures" then { 1024, 1024 }
+				elseif name == "chrome" or name == "stage" or name == "letters" or name == "activation" or name == "signatures" or name == "cutins" then { 1024, 1024 }
 				elseif name == "wordmark" then { 512, 252 }
 				else { 512, 512 }
 			decodedLength = size[1] * size[2] * 4
@@ -371,6 +375,7 @@ local function setSize(spec)
 			end,
 		},
 		Players = { LocalPlayer = {
+			CharacterAdded = signal(),
 			WaitForChild = function()
 				return pg
 			end,

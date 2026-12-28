@@ -3,7 +3,7 @@
 local Art = {}
 local hosted = {
 	rooftop = 0, reactions = 0, relics = 0, arsenal = 0, arcana = 0, inlay = 0, gilding = 0,
-	chrome = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0, signatures = 0,
+	chrome = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0, signatures = 0, cutins = 0,
 }
 local sprites = require(script.Parent:WaitForChild("Sprites"))
 local bank = {}
@@ -41,7 +41,7 @@ local function load(key, patient)
 	local atlas = assert(script:WaitForChild("Atlas", 5), "Missing texture atlas")
 	local info = string.split(assert(atlas:WaitForChild(key, 5), "Missing atlas metadata").Value, " ")
 	local w, h, n = tonumber(info[1]), tonumber(info[2]), tonumber(info[3])
-	if hosted[key] > 0 then
+	if (hosted[key] or 0) > 0 then
 		return { uri = "rbxassetid://" .. hosted[key], width = w, height = h }
 	end
 	local encode = game:GetService("EncodingService")
@@ -68,16 +68,61 @@ local function load(key, patient)
 	return { image = image, content = Content.fromObject(image), width = w, height = h, views = setmetatable({}, { __mode = "k" }) }
 end
 
+local portraits = require(script.Parent:WaitForChild("Activation"):WaitForChild("Portraits"))
+local function portraitKey(key)
+	return "portrait" .. string.gsub(key, "_", "")
+end
+
+-- Never wait for an asset during an event. Hosted images must have loaded
+-- successfully. The optional local bank exists only in personal Studio builds.
+local function imageId(id)
+	if type(id) == "number" then
+		if id > 0 and id <= 9007199254740991 and id % 1 == 0 then return string.format("%.0f", id) end
+	elseif type(id) == "string" then
+		return id:match("^([1-9]%d*)$") or id:match("^rbxassetid://([1-9]%d*)$")
+	end
+	return nil
+end
+
+local function preloadPortraits()
+	local atlas = script:WaitForChild("Atlas", 5)
+	for group, slot in pairs(portraits) do
+		local key = portraitKey(group)
+		if bank[key] then continue end
+		local digits = imageId(slot.id)
+		if digits and #digits <= 20 then
+			local uri = "rbxassetid://" .. digits
+			task.spawn(function()
+				local image = Instance.new("ImageLabel")
+				image.Image = uri
+				local ok = pcall(function()
+					game:GetService("ContentProvider"):PreloadAsync({ image })
+				end)
+				local width, height = tonumber(slot.width) or 1024, tonumber(slot.height) or 1024
+				if ok and image.IsLoaded and width >= 1 and width <= 4096 and height >= 1 and height <= 4096 then
+					bank[key] = { uri = uri, width = width, height = height }
+				end
+				image:Destroy()
+			end)
+		elseif game:GetService("RunService"):IsStudio() and atlas and atlas:FindFirstChild(key) then
+			local ok, result = pcall(load, key, true)
+			if ok then bank[key] = result end
+			task.wait()
+		end
+	end
+end
+
 -- Everything on the first screen loads at once, the rest a frame at a time.
 -- A sheet that a screen could not get earlier is tried again with more patience.
 function Art.preload()
-	for i, key in ipairs({ "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation", "signatures" }) do
+	for i, key in ipairs({ "chrome", "lounge", "rooftop", "wordmark", "relics", "legends", "arsenal", "arcana", "stage", "reactions", "inlay", "gilding", "letters", "activation", "signatures", "cutins" }) do
 		if not bank[key] then
 			local ok, result = pcall(load, key, true)
 			if ok then bank[key] = result end
 		end
 		if i >= 4 then task.wait() end
 	end
+	preloadPortraits()
 end
 
 local function sprite(p, key, index, x, y, w, h)
@@ -124,6 +169,20 @@ function Art.activation(p)
 	local view = sprite(p, "activation", nil, 0, 0, 1, 1)
 	view.ScaleType = Enum.ScaleType.Stretch
 	return view
+end
+
+function Art.cutin(p, index)
+	if not bank.cutins then return nil end
+	return sprite(p, "cutins", index, 0, 0, 1, 1)
+end
+
+function Art.portrait(p, group)
+	local key = portraitKey(group)
+	local item = bank[key]
+	if not item then return nil end
+	local view = sprite(p, key, nil, 0, 0, 1, 1)
+	view.ScaleType = Enum.ScaleType.Stretch
+	return view, item.width, item.height, portraits[group]
 end
 
 function Art.signature(p, index, x, y, w, h, fade, z, angle)

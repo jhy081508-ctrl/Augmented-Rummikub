@@ -15,6 +15,10 @@ local signature = {
 	C059 = { "A170", "strike" },
 	C060 = { "A172", "clones" },
 }
+-- Playback trim per supplied recording. Do not modify the uploaded originals.
+-- Speech RMS target -18 dBFS with peak and gain ceilings. The public bank is empty.
+local levels = { C038 = 1.063, C051 = 1.139, C052 = 1.043, C053 = .967, C055 = .862,
+	C056 = .970, C058 = .530, C059 = 1.450, C060 = .998 }
 local grades = { "goldSeal", "prismSeal", "transcendentSeal" }
 
 -- Recipe tiers are 1..3. Public event tiers are 2..4 and must not be used here.
@@ -41,12 +45,15 @@ local function assetId(value)
 end
 
 function Voice.new(ids, play, audio)
-	local clips = {}
+	local clips, gains = {}, {}
 	for id, profile in pairs(signature) do
 		local key = assetId(ids[profile[1]])
-		if key then clips[id] = "rbxassetid://" .. key end
+		if key then
+			clips[id] = "rbxassetid://" .. key
+			gains[clips[id]] = levels[id] or .8
+		end
 	end
-	return setmetatable({ clips = clips, uses = {}, enabled = true, pending = {}, playClip = play, audio = audio }, Voice)
+	return setmetatable({ clips = clips, gains = gains, uses = {}, enabled = true, pending = {}, playClip = play, audio = audio }, Voice)
 end
 
 local function duck(self, active)
@@ -57,7 +64,7 @@ function Voice:stop(keep)
 	table.clear(self.pending)
 	-- A 0.2s timeout may score while the original line is still playing.
 	if keep and self.activeClip and self.activeClip == self.clips[keep] then return end
-	self.activeClip = nil
+	self.activeClip, self.previewSound = nil, nil
 	local sound = self.current
 	if sound then
 		self.current = nil
@@ -83,7 +90,7 @@ local function begin(self, clip)
 	local sound
 	local function clear()
 		if self.current ~= sound then return end
-		self.current, self.activeClip = nil, nil
+		self.current, self.activeClip, self.previewSound = nil, nil, nil
 		sound:Destroy()
 		local nextClip = table.remove(self.pending, 1)
 		if nextClip then
@@ -101,7 +108,7 @@ local function begin(self, clip)
 	self.current = sound
 	sound.Name = "CollabVoice"
 	sound.SoundId = clip
-	sound.Volume = 0.8
+	sound.Volume = self.gains[clip] or .8
 	sound.Looped = false
 	sound.Parent = game:GetService("SoundService")
 	local started = false
@@ -120,6 +127,18 @@ local function begin(self, clip)
 	sound:Play()
 end
 
+-- A manual Studio audition uses the same channel and mute switch. It must
+-- neither spend one of the two match plays nor cut off a real announcement.
+function Voice:audition(id)
+	if not self.enabled or self.current or not self.clips[id] then return nil end
+	begin(self, self.clips[id])
+	local preview = self.current
+	self.previewSound = preview
+	return function()
+		if preview and self.current == preview then self:stop() end
+	end
+end
+
 function Voice:play(id, mode)
 	local clip = self.clips[id]
 	if not self.enabled or not clip or mode == "acquire" or mode == "unlock" or mode == "collab_unlock" then
@@ -128,7 +147,8 @@ function Voice:play(id, mode)
 	-- Count by the actual recording across all seats and rounds in this match.
 	-- A charge, dodge or the red/blue follow-through never repeats the line.
 	if mode == "charge" or mode == "miss" or mode == "echo" then return false end
-	if id == "C051" and mode ~= "reverse" then return false end
+	if id == "C051" and mode ~= "reverse" and mode ~= "cast" then return false end
+	if self.previewSound then self:stop() end
 	if self.activeClip == clip then return false end
 	if (self.uses[clip] or 0) >= 2 or table.find(self.pending, clip) then return false end
 	self.uses[clip] = (self.uses[clip] or 0) + 1
@@ -138,6 +158,13 @@ function Voice:play(id, mode)
 		begin(self, clip)
 	end
 	return true
+end
+
+-- A new short cast never queues dialogue behind a long previous recording.
+-- Let that line finish. Later shots still receive their own quiet SFX.
+function Voice:cast(recipe)
+	if (self.current and not self.previewSound) or not recipe then return false end
+	return self:play(recipe, "cast")
 end
 
 return Voice
