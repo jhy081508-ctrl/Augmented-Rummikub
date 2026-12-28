@@ -607,27 +607,34 @@ end
 
 -- Look up the exact same group and eye line as a cut-in, without playing it.
 -- Use ImageRect so the inventory reuses the loaded texture at every size.
+local function setPortrait(p, x, y, d, group, accent)
+	local portrait, w, h, slot = Art.portrait(p, group)
+	if not portrait then return nil end
+	local aim = slot.aim or { 0.5, 0.43 }
+	local side = math.max(1, math.floor(math.min(w, h) * (if d < 50 then 0.76 else 0.91)))
+	local sx = math.clamp(math.round(w * aim[1] - side * 0.5), 0, w-side)
+	local sy = math.clamp(math.round(h * aim[2] - side * 0.43), 0, h-side)
+	portrait.Active = false
+	portrait.Position = UDim2.fromOffset(x, y)
+	portrait.Size = UDim2.fromOffset(d, d)
+	portrait.ImageRectOffset = Vector2.new(sx, sy)
+	portrait.ImageRectSize = Vector2.new(side, side)
+	if not Art.part(portrait, "cameo", 0, 0, d, d, accent) then
+		K.stroke(portrait, accent, 1.5)
+	end
+	return portrait
+end
+
 function K.cardIcon(p, x, y, d, card, accent)
 	local group = card and Profiles.byId[card.id]
-	if group then
-		local portrait, w, h, slot = Art.portrait(p, group.key)
-		if portrait then
-			local aim = slot.aim
-			local side = math.max(1, math.floor(math.min(w, h) * (if d < 50 then 0.76 else 0.91)))
-			local sx = math.clamp(math.round(w * aim[1] - side * 0.5), 0, w-side)
-			local sy = math.clamp(math.round(h * aim[2] - side * 0.43), 0, h-side)
-			portrait.Active = false
-			portrait.Position = UDim2.fromOffset(x, y)
-			portrait.Size = UDim2.fromOffset(d, d)
-			portrait.ImageRectOffset = Vector2.new(sx, sy)
-			portrait.ImageRectSize = Vector2.new(side, side)
-			if not Art.part(portrait, "cameo", 0, 0, d, d, accent) then
-				K.stroke(portrait, accent, 1.5)
-			end
-			return portrait
-		end
-	end
-	return K.emblem(p, x, y, d, card, accent)
+	if not group then return K.emblem(p, x, y, d, card, accent) end
+	local image = setPortrait(p, x, y, d, group.key, accent)
+	if image then return image end
+	local symbol = K.emblem(p, x, y, d, card, accent)
+	Art.onPortrait(group.key, symbol, function(old)
+		if setPortrait(old.Parent, x, y, d, group.key, accent) then old:Destroy() end
+	end)
+	return symbol
 end
 
 -- The dial is stationary so the icon and the copy retain a sharp edge.

@@ -84,6 +84,30 @@ local function imageId(id)
 	return nil
 end
 
+-- A player may open a draft or a catalogue during the initial asset pass.
+-- Keep only the still-mounted symbols. No per-card preload or input listeners.
+local waiting = {}
+local function finishPortrait(key, texture)
+	bank[key] = texture or false
+	local views = waiting[key]
+	waiting[key] = nil
+	if texture and views then
+		for symbol, show in pairs(views) do
+			if symbol.Parent then show(symbol) end
+		end
+	end
+end
+
+function Art.onPortrait(group, symbol, show)
+	local key = portraitKey(group)
+	if bank[key] then
+		if symbol.Parent then show(symbol) end
+	elseif bank[key] == nil then
+		if not waiting[key] then waiting[key] = setmetatable({}, { __mode = "k" }) end
+		waiting[key][symbol] = show
+	end
+end
+
 local function preloadPortraits()
 	local atlas = script:WaitForChild("Atlas", 5)
 	for group, slot in pairs(portraits) do
@@ -100,14 +124,18 @@ local function preloadPortraits()
 				end)
 				local width, height = tonumber(slot.width) or 1024, tonumber(slot.height) or 1024
 				if ok and image.IsLoaded and width >= 1 and width <= 4096 and height >= 1 and height <= 4096 then
-					bank[key] = { uri = uri, width = width, height = height }
+					finishPortrait(key, { uri = uri, width = width, height = height })
+				else
+					finishPortrait(key, false)
 				end
 				image:Destroy()
 			end)
 		elseif game:GetService("RunService"):IsStudio() and atlas and atlas:FindFirstChild(key) then
 			local ok, result = pcall(load, key, true)
-			if ok then bank[key] = result end
+			finishPortrait(key, ok and result)
 			task.wait()
+		else
+			finishPortrait(key, false)
 		end
 	end
 end
