@@ -12,10 +12,5 @@ return {
 	tanjiro = { id = 0, aim = { 0.39, 0.45 } },
 	zilean = { id = 0, aim = { 0.59, 0.26 } },
 	luffy = { id = 0, aim = { 0.47, 0.44 } },
-	aizen = { id = 0 },
-	dio = { id = 0 },
-	law = { id = 0 },
 	sukuna = { id = 0, aim = { 0.51, 0.37 }, glints = { 0.441, 0.352, 0.584, 0.352 } },
-	twisted_fate = { id = 0 },
-	ekko = { id = 0 },
 }

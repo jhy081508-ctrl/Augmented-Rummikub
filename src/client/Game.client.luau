@@ -1311,17 +1311,22 @@ local function augmentStrip(topY)
 end
 
 -- The scenery lives in the full-bleed layer, behind notches and the home bar.
--- It is rebuilt only when the kind of screen changes, so its motion never restarts.
+-- The lobby print uses the safe layout aspect. Gameplay keeps its existing scenery.
 local panorama, panoramaKey
 local function scenery()
 	local lobby = s.phase == "lobby"
 	local key = (if lobby then "lobby" else "play") .. tostring(port) .. tostring(reduceMotion)
+	if lobby then key ..= layout.printKey end
 	if panorama and panorama.Parent and panoramaKey == key then return end
 	if panorama then panorama:Destroy() end
 	panoramaKey = key
-	panorama = K.sky(wash, lobby or reduceMotion)
+	panorama = if lobby then box(wash, 0, 0, 1, 1, c.deep) else K.sky(wash, reduceMotion)
 	panorama.Name = "Panorama"
-	if lobby then Home.scene(panorama, port) end
+	if lobby then
+		panorama.Size = UDim2.fromScale(1, 1)
+		panorama.ClipsDescendants = true
+		Home.scene(panorama, layout)
+	end
 end
 
 local home = Home.new(send, function() render() end)
@@ -2965,7 +2970,7 @@ render = function()
 	scenery()
 	header()
 	if s.phase == "lobby" then
-		home.draw(page, s, layout, { animate = animate, positions = positions, rects = scoreRects })
+		home.draw(page, s, layout, { positions = positions, rects = scoreRects })
 	elseif s.phase == "review" then
 		tableRect = activation.review.draw(page, P, layout.top+2, W-2*P, H-layout.top-P-2,
 			s, C, tiles, Wardrobe.style(K.wear.felt), activation.pieces)
@@ -2989,9 +2994,14 @@ local function measure()
 		w = math.max(0, gap.X - origin.X),
 		h = math.max(0, gap.Y - origin.Y) + probe.AbsoluteSize.Y,
 	})
+	local screen, start = wash.AbsoluteSize, wash.AbsolutePosition
+	local glass = { w = math.max(1, screen.X), h = math.max(1, screen.Y), x = origin.X - start.X, y = origin.Y - start.Y }
+	nextLayout.glass = glass
+	nextLayout.printKey = table.concat({ nextLayout.w, nextLayout.h, nextLayout.row, nextLayout.scale, glass.w, glass.h, glass.x, glass.y }, "/")
 	scale.Scale = nextLayout.scale
 	if not layout or layout.w ~= nextLayout.w or layout.h ~= nextLayout.h
-		or layout.corner ~= nextLayout.corner or layout.row ~= nextLayout.row then
+		or layout.corner ~= nextLayout.corner or layout.row ~= nextLayout.row
+		or layout.printKey ~= nextLayout.printKey then
 		layout = nextLayout
 		W, H, P, port, compact = layout.w, layout.h, layout.pad, layout.portrait, layout.compact
 		root.Size = UDim2.fromOffset(W, H)
@@ -3003,6 +3013,8 @@ end
 
 measure()
 backdrop:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
+backdrop:GetPropertyChangedSignal("AbsolutePosition"):Connect(measure)
+wash:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
 -- The chat icon can come and go, and the free part of the row moves with it.
 probe:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
 probe:GetPropertyChangedSignal("AbsolutePosition"):Connect(measure)

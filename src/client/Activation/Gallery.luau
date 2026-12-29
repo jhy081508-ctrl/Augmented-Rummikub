@@ -142,7 +142,7 @@ function Gallery.controls(p, key, nextRow)
 			p.index, p.move = i, 1
 			change()
 		end, 1, card)
-		if i % 3 == 0 then
+		if i % 3 == 0 or i == #Profiles.order then
 			nextRow()
 		end
 	end
@@ -180,7 +180,7 @@ function Gallery.controls(p, key, nextRow)
 		end
 		Gallery.play(p)
 	end)
-	key("15종 연속", 1, 3, false, function()
+	key(#Profiles.order .. "종 연속", 1, 3, false, function()
 		p.loop, p.series, p.tourIndex = false, #Profiles.order, p.index
 		Gallery.play(p)
 	end)

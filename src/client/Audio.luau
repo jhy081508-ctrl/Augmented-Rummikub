@@ -149,30 +149,6 @@ local collabSounds = {
 		{ id = "rbxassetid://9126229255", vol = 0.43, speed = 1.31, maxDur = 0.71, delay = 0.34 },
 		{ id = "rbxassetid://9120972321", vol = 0.4, speed = 0.95, maxDur = 0.53, delay = 0.51 },
 	},
-	-- Additional gallery motifs draw from the same preloaded, non-musical SFX.
-	mirrorCut = {
-		{ id = "rbxassetid://9114446852", vol = .26, speed = 1.18, maxDur = .47, delay = .27 },
-		{ id = "rbxassetid://9114858583", vol = .32, speed = 1.16, maxDur = .8, delay = .56 },
-	},
-	halt = {
-		{ id = "rbxassetid://9113704038", vol = .29, speed = 1.19, maxDur = .2, delay = .13 },
-		{ id = "rbxassetid://9125404320", vol = .41, speed = .85, maxDur = .42, delay = .52 },
-		{ id = "rbxassetid://9113704038", vol = .28, speed = .76, maxDur = .24, delay = 1.1 },
-	},
-	room = {
-		{ id = "rbxassetid://9125805579", vol = .35, speed = .89, maxDur = .9, delay = .12 },
-		{ id = "rbxassetid://9116394545", vol = .26, speed = 1.3, maxDur = .65, delay = .76 },
-	},
-	cards = {
-		{ id = "rbxassetid://9117231552", vol = .26, speed = 1.3, maxDur = .35 },
-		{ id = "rbxassetid://9113704038", vol = .21, speed = 1.34, maxDur = .24, delay = .36 },
-		{ id = "rbxassetid://9125724621", vol = .29, speed = 1.26, maxDur = .54, delay = .75 },
-	},
-	echoTime = {
-		{ id = "rbxassetid://9120728815", vol = .23, speed = .9, maxDur = .55, delay = .11 },
-		{ id = "rbxassetid://9113704038", vol = .23, speed = .73, maxDur = .16, delay = .46 },
-		{ id = "rbxassetid://9125805579", vol = .34, speed = 1.26, maxDur = .76, delay = .68 },
-	},
 	-- Two short, low drum-like hits from the existing impact layer.
 	pulseDrum = {
 		{ id = "rbxassetid://9125404320", vol = .39, speed = 1.2, maxDur = .22 },

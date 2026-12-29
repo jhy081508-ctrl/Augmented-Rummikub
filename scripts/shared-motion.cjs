@@ -8,7 +8,24 @@ const z = require("node:zlib");
 const { spawnSync } = require("node:child_process");
 const { tracks, dictionary, keep, pack } = require("./motion.cjs");
 
-function expand(track, key, ticks) {
+// Local .bin masters have all 48 Hz frames. Read these directly instead of
+// requiring a second copy of the same data extracted from a Studio place.
+function reader(track, key) {
+  const master = path.join("assets", "collab", "private", key + "-motion.bin");
+  if (fs.existsSync(master)) {
+    const file = fs.readFileSync(master);
+    const frames = [file.subarray(0, dictionary)];
+    let offset = dictionary;
+    for (let i = 0; i < track.ticks * 3 / 2; i++) {
+      const n = file.readUInt32LE(offset);
+      offset += 4;
+      assert(n && offset + n <= file.length, "Invalid master frame " + i);
+      frames.push(file.subarray(offset, offset + n));
+      offset += n;
+    }
+    assert.equal(offset, file.length, "Unexpected master length for " + key);
+    return i => frames[i];
+  }
   const prefix = path.join("assets", "collab", "private", "packed", "motion" + key);
   const [kind, ...counts] = fs.readFileSync(prefix + ".txt", "utf8").trim().split(" ");
   assert.equal(kind, "M1");
@@ -20,6 +37,11 @@ function expand(track, key, ticks) {
     assert(chunks.length, "Unavailable frame " + index);
     return z.zstdDecompressSync(Buffer.from(chunks.join(""), "base64"));
   }
+  return packet;
+}
+
+function expand(track, key, ticks) {
+  const packet = reader(track, key);
   const book = packet(0);
   assert.equal(book.length, dictionary);
   const bytes = track.width * track.width * 9 / 4;
@@ -77,7 +99,13 @@ function create(key, width, wide, mid, fine, mode) {
   const selection = "not(mod(n,2))" + (mode === "bursts" ?
     track.bursts.map(([a,b]) => "+between(n," + a + "," + b + ")").join("") : "");
   try {
-    if (portraits.has(key)) {
+    // Light and Zilean can also render directly from the optional portrait set.
+    // Retain the recorded master or M1 archive whenever one exists.
+    const fromPortrait = (key === "light" || key === "zilean") && !video &&
+      !fs.existsSync(path.join("assets/collab/private", key + "-motion.bin")) &&
+      !fs.existsSync(path.join("assets/collab/private/packed", "motion" + key + ".txt")) &&
+      fs.existsSync(path.join("assets/collab/source", key + ".png"));
+    if (portraits.has(key) || fromPortrait) {
       run(process.execPath, ["scripts/red-shots.cjs", key, "--shared", String(width), mode, raw]);
     } else run(process.env.FFMPEG || (fs.existsSync("tools/package/ffmpeg.exe") ? "tools/package/ffmpeg.exe" : "ffmpeg"), ["-loglevel", "error", "-threads", "2", ...frames,
       "-an", "-vf", (video ? "select='" + selection + "'," : "") + scale, "-vsync", "0",

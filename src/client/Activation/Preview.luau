@@ -3,6 +3,7 @@
 local Controller = require(script.Parent:WaitForChild("Controller"))
 local Cues = require(script.Parent:WaitForChild("Cues"))
 local Gallery = require(script.Parent:WaitForChild("Gallery"))
+local Profiles = require(script.Parent:WaitForChild("Profiles"))
 local Preview = {}
 Preview.__index = Preview
 
@@ -214,8 +215,8 @@ function Preview:controls(w, h, port)
 	local columns = if port then 4 else 2
 	local panel = k.box(self.panel, self.left + 10, self.h - h - 10, w, h, c.base, 14)
 	local x, y = 10, 9
-	local stride = (h - 93) / (if self.gallery then 10 else 8 / columns + 6)
-	k.button(panel, x, y, w - 238, 34, if self.gallery then "연출실" else "컷인 15", "primary", function()
+	local stride = (h - 93) / (if self.gallery then math.ceil(#Profiles.order / 3) + 5 else 8 / columns + 6)
+	k.button(panel, x, y, w - 238, 34, if self.gallery then "연출실" else "컷인 " .. #Profiles.order, "primary", function()
 		self.gallery = not self.gallery
 		self.loop, self.series, self.kind, self.tourIndex = false, nil, "one", nil
 		self:draw()

@@ -1,6 +1,7 @@
 // Personal Studio build only. Never writes to play/, src/ or assets/packed/.
-// NODE_PATH=tools/node_modules node scripts/cutins.cjs [private-recordings.luau] [--compact]
-// --compact also builds and size-checks a local place. It never uploads it.
+// NODE_PATH=tools/node_modules node scripts/cutins.cjs [private-recordings.luau] [--place | --compact]
+// --place packages available clips. --compact re-encodes the complete set.
+// Both write and size-check a local place without uploading it.
 // Original PNGs stay byte-for-byte in assets/collab/source and outside Git.
 const fs = require("node:fs"), path = require("node:path"), z = require("node:zlib");
 const { createCanvas, ImageData } = require("@napi-rs/canvas");
@@ -31,7 +32,7 @@ if (recordingFile) {
 const manifest = {};
 const names = [...fs.readFileSync(path.join(activation, "Profiles.luau"), "utf8")
   .matchAll(/^add\(\s*"([a-z_]+)",/gm)].map(m => m[1]);
-assert.equal(names.length, 15);
+assert.equal(names.length, 10);
 
 function sourceRect(im) {
   // The nine supplied phone captures are letterboxed. Use their contiguous
@@ -68,6 +69,31 @@ function writeTexture(key, canvas) {
   save("", [w, h, chunks.length].join(" "));
 }
 
+// Pack the supplied 16:9 print in place of the rooftop (never alongside it).
+// Leave the original intact. Only the unused right gutter falls outside this
+// viewport. The personal place uses all 1024 texels for the visible artwork.
+const print = "assets/collab/private/ink-table.png";
+if (fs.existsSync(print)) {
+  const im = PNG.sync.read(fs.readFileSync(print));
+  const right = Math.round(im.width * 0.8);
+  const scale = Math.min(1, 1024 / Math.max(right, im.height));
+  const poster = createCanvas(Math.round(right * scale), Math.round(im.height * scale));
+  const original = createCanvas(im.width, im.height);
+  original.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0);
+  const ctx = poster.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(original, 0, 0, right, im.height, 0, 0, poster.width, poster.height);
+  const packed = path.join(dir, "assets/packed");
+  for (const part of fs.readdirSync(packed)) {
+    if (/^rooftop_\d+\.txt$/.test(part)) fs.unlinkSync(path.join(packed, part));
+  }
+  writeTexture("rooftop", poster);
+  const art = path.join(dir, "src/client/Art.luau");
+  const code = fs.readFileSync(art, "utf8");
+  assert(code.includes("Art.inkTable = nil"));
+  fs.writeFileSync(art, code.replace("Art.inkTable = nil", "Art.inkTable = " + poster.width / poster.height));
+}
+
 for (const [i,name] of entries.entries()) {
   const src = "assets/collab/source/" + name + ".png";
   const im = PNG.sync.read(fs.readFileSync(src));
@@ -86,8 +112,8 @@ for (const [i,name] of entries.entries()) {
   mini.drawImage(original, ...thumb);
   manifest[name] = { key, rect, width: w, height: h, thumb };
 }
-assert(Object.keys(manifest).length, "No PNGs in assets/collab/source/");
-writeTexture("portraitfolio", album);
+assert(entries.length || fs.existsSync(print), "No portrait PNGs or lobby print supplied");
+if (entries.length) writeTexture("portraitfolio", album);
 const config = path.join(activation, "Portraits.luau");
 const bound = new Set();
 const data = fs.readFileSync(config, "utf8").replace(/^(\s*)(\w+)\s*=\s*\{[ \t]*/gm, (line, space, key) => {
@@ -101,10 +127,10 @@ for (const name of entries) assert(bound.has(name), "Missing portrait slot " + n
 fs.writeFileSync(config, data);
 fs.writeFileSync(path.join(dir, "portraits.json"), JSON.stringify(manifest, null, 2));
 require("./motion.cjs").bundle(dir, manifest, compact ? require("./shared-motion.cjs").compact : null);
-if (compact) {
+if (compact || args.includes("--place")) {
   const localRojo = path.join(root, process.platform === "win32" ? "rojo.exe" : "rojo");
   const rojo = process.env.ROJO || (fs.existsSync(localRojo) ? localRojo : "rojo");
-  const place = path.join(dir, "RummyChaos-Publish.rbxl");
+  const place = path.join(dir, compact ? "RummyChaos-Publish.rbxl" : "RummyChaos-Personal.rbxl");
   const stage = path.join(dir, "rojo-input.rbxl");
   try {
     require("node:child_process").execFileSync(rojo, ["build", path.join(dir, "default.project.json"), "-o", stage],

@@ -137,8 +137,8 @@ tour(false)
 tour(true)
 mixer.setSfxEnabled(true)
 local stopA=mixer.cutin("rebound",.45,1)
-local stopB=mixer.cutin("cards",.72,.5)
--- Check before the first card fades at .35 s. The next card is at .72 s here.
+local stopB=mixer.cutin("arise",.72,.5)
+-- Both groups are audible here. Stopping the first must leave the other playing.
 advance(.20)
 local overlap=count()
 stopA()
@@ -146,7 +146,7 @@ assert(count()>0 and count()<overlap)
 stopB()
 advance(8)
 assert(count()==0)
-print("PASS all 15 cue groups, scoped cancel, mute, manual audition, no voice overlap, two live uses")
+print("PASS all 10 cue groups, scoped cancel, mute, manual audition, no voice overlap, two live uses")
 
 -- An overlapping effect cannot restore the music over a line. A late
 -- audio frame tracks the sound, rather than racing the visual clock.

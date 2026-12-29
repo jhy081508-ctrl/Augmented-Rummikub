@@ -24,14 +24,15 @@ for (const [, type, body] of model.matchAll(
 if (args.includes("--public")) {
   assert(![...values.keys()].some(k => k.startsWith("portrait")), "bundled personal portrait in public file");
   assert(![...values.keys()].some(k => k.startsWith("motion")), "private film in public file");
+  assert((scripts.get("Art") || "").includes("Art.inkTable = nil"), "personal lobby print in public file");
   const voice = scripts.get("Recordings") || "";
   const portrait = (scripts.get("Portraits") || "").replace(/^\s*--.*$/gm, "");
   const entries = [...voice.matchAll(/^\s*\w+\s*=\s*([^,]+),/gm)];
   assert(entries.length && entries.every(m => m[1].trim() === "0"), "recording ID in public file");
   assert(!/\bthumb\s*=/.test(portrait), "private contact sheet coordinates in public file");
   const slots = [...portrait.matchAll(/\bid\s*=\s*([^,}\n]+)/g)];
-  assert(slots.length === 15 && slots.every(m => m[1].trim() === "0"), "portrait ID in public file");
-  console.log("PASS public file has", entries.length, "empty voice slots and 15 empty portrait slots");
+  assert(slots.length === 10 && slots.every(m => m[1].trim() === "0"), "portrait ID in public file");
+  console.log("PASS public file has", entries.length, "empty voice slots and 10 empty portrait slots");
 }
 const total = scripts.size;
 for (const folder of ["shared", "server", "client", "client/Activation"]) {

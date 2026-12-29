@@ -89,11 +89,11 @@ function Motifs.FireCircle(s, t)
 	s:plate("embers", 14, 0.72, 0.94, 3.2, 1.05, -7, 10, burn, s.main)
 end
 
-local function dial(s, phase, strength, stop)
+local function dial(s, phase, strength)
 	local x, y = 0.931, 0.49
 	local d = (0.52 + 0.46 * strength) * s.relative
-	s:plate("clock", -13, x, y, d, d, phase * 0.08, 6, strength, stop and sun or nil)
-	s:plate("marks", 12, x, y, d * 1.19, d * 1.19, -phase * 0.26, 7, strength, stop and sun or s.main)
+	s:plate("clock", -13, x, y, d, d, phase * 0.08, 6, strength)
+	s:plate("marks", 12, x, y, d * 1.19, d * 1.19, -phase * 0.26, 7, strength, s.main)
 	s:plate("hand", -14, x, y, d, d, phase, 8, strength)
 end
 
@@ -113,47 +113,6 @@ function Motifs.Rubber(s, t)
 	s:plate("cloud", 7, 0.89 - 0.10 * fog, 0.89, 1.92 + 0.31 * spring, 0.96, -5, 10, fog)
 	s:plate("vapor", 7, 0.41 + 0.087 * fog, 0.76, 1.17 + 0.57 * hit, 1.25, 18, 9, fog)
 	s:plate("crown", 7, 0.92, 0.04, 1.5, 0.8, -23, 8, fog * 0.91)
-end
-
-function Motifs.Mirror(s, t)
-	local flash, split = pulse(t, 0.38, 0.23), ease(t, 0.46, 0.84)
-	local drift = 0.038 * math.sin(8 * t) * split
-	s:plate("sword", 3, 0.61, 0.45, 1.87, 0.21, -38, 10, flash)
-	s:echo("splitL", -0.12 * split + drift, 0.012, split * 0.55, s.main)
-	s:echo("splitR", 0.12 * split - drift, -0.012, split * 0.58, s.light)
-	for i = 1, if s.low then 3 else 6 do
-		local dir = if i % 2 == 0 then 1 else -1
-		s:plate(
-			"mirror" .. i,
-			-15,
-			0.70 + dir * (0.07 + 0.02 * i) * split,
-			0.16 + 0.13 * i,
-			0.18,
-			0.62,
-			23 + dir * 13,
-			9,
-			0.71 * split,
-			s.main
-		)
-	end
-end
-
-function Motifs.Halt(s, t)
-	local angle = 240 * ramp(t, 0.17, 0.61) + 196 * ramp(t, 1.08, 1.43)
-	local hold = ramp(t, 0.55, 0.61) * (1 - ramp(t, 1.08, 1.17))
-	dial(s, angle, ease(t, 0.16, 0.44), true)
-	s:plate("freeze", 2, 0.68, 0.54, 3.17, 1.52, 0, 8, 0.78 * hold, s.main)
-	local shock = ease(t, 1.08, 1.34)
-	s:plate("restart", 13, 0.88, 0.48, 3.3 * shock, 1.73 * shock, 0, 8, shock, s.light)
-end
-
-function Motifs.Room(s, t)
-	local reach, expand = ease(t, 0.17, 0.6), ease(t, 0.51, 1.05)
-	local d = 0.23 + 1.35 * expand
-	s:plate("palm", 9, 0.77 + 0.054 * reach, 0.97 - 0.37 * reach, 0.76, 0.81, 23, 7, reach, s.light)
-	s:plate("field", 8, 0.79, 0.47, d, d, 22 * t, 8, reach, s.main)
-	s:plate("equator", 13, 0.79, 0.47, d * 1.16, d * 0.25, -12, 9, expand, s.light)
-	s:echo("swap", -0.30 * (1 - expand), 0.03, 0.65 * pulse(t, 0.81, 0.35), s.light)
 end
 
 function Motifs.Carve(s, t)
@@ -178,41 +137,6 @@ function Motifs.Carve(s, t)
 	end
 end
 
-function Motifs.Cards(s, t)
-	local deal = ease(t, 0.70, 1.22)
-	local suits = { hex("5091FF"), red, sun }
-	for i = 1, 3 do
-		local lane = i - 2
-		local pick = math.floor(math.min(t, 0.79) * 8)
-		local tint = suits[((i - 1 + pick) % 3) + 1]
-		local flip = 0.2 + 0.8 * math.abs(math.cos(math.min(t, 0.78) * 8))
-		s:plate(
-			"card" .. i,
-			5,
-			0.739 + lane * deal * 0.171,
-			0.75 - deal * (0.14 + math.abs(lane) * 0.2),
-			0.63 * flip,
-			0.7,
-			360 * (1 - ease(t, 0.14, 0.76)) + lane * (12 + 33 * deal),
-			8 + i,
-			ramp(t, 0.12, 0.41),
-			tint
-		)
-	end
-end
-
-function Motifs.Afterimage(s, t)
-	local chase = ramp(t, 0.09, 0.66) - ease(t, 0.64, 1.18)
-	local phase = -math.max(0, t - 0.31) * 378
-	for i = 1, if s.low then 2 else 3 do
-		s:echo("trail" .. i, -0.086 * i * chase, 0.019 * i, (0.69 - 0.14 * i) * chase, s.main)
-	end
-	s:plate("time", 12, 0.72, 0.48, 1.57, 1.57, phase, 8, 0.85, s.main)
-	s:plate("index", -14, 0.72, 0.48, 1.27, 1.27, phase * 1.6, 8, 0.62, s.light)
-	local d = ease(t, 0.82, 1.32)
-	s:plate("pulse", 13, 0.72, 0.49, 3.54 * d, 1.62 * d, 8, 10, d, s.light)
-end
-
 -- Only the plate moves. The game camera, turn clock and rack never do.
 function Motifs.photo(effect, t)
 	if effect == "Rubber" then
@@ -220,8 +144,6 @@ function Motifs.photo(effect, t)
 		return 1 + 0.088 * squash, 1 - 0.077 * squash
 	elseif effect == "Pressure" then
 		return 1, 1, if t < 0.31 or (t > 0.82 and t < 0.90) then ash else nil
-	elseif effect == "Halt" and t > 0.59 and t < 1.09 then
-		return 1, 1, sun
 	end
 	return 1, 1
 end

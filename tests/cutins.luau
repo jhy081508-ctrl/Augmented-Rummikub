@@ -14,7 +14,7 @@ local measured = { A160 = true, A161 = true, A162 = true, A163 = true, A166 = tr
 local expected = {
 	jinwoo = "C052 A159 A160",
 	gojo = "C051 A161 A162 A163 A164",
-	goku = "C053 A167 A171",
+	guy = "C053",
 	light = "C056 A166",
 	saitama = "C059 A170",
 	naruto = "C060 A172",
@@ -22,11 +22,6 @@ local expected = {
 	zilean = "C038 A053 A054 A060",
 	luffy = "C058 A169",
 	sukuna = "C055 A165",
-	aizen = "",
-	dio = "",
-	law = "",
-	twisted_fate = "",
-	ekko = "",
 }
 local solo = {
 	A053 = "time",
@@ -40,11 +35,9 @@ local solo = {
 	A164 = "effect",
 	A165 = "theft",
 	A166 = "luck",
-	A167 = "attack",
 	A168 = "attack",
 	A169 = "attack",
 	A170 = "attack",
-	A171 = "joker",
 	A172 = "convert",
 }
 local players = { { name = "달" }, { name = "별" }, { name = "해" }, { name = "바다" } }
@@ -102,9 +95,9 @@ for _, p in ipairs(Profiles.order) do
 		assert(ev.seq == 10 and ev.text == "효과 적용" and ev.fxTiles[1] == 13)
 	end
 end
-assert(total == 27 and groups == 15 and recipes == 10)
+assert(total == 25 and groups == 10 and recipes == 10)
 assert(Profiles.duration == 1.55 and Profiles.impact > 0 and Profiles.impact < Profiles.duration)
-for _, id in ipairs({ "A059", "A175", "linkTime", "고죠 사토루", "A1590", "C054" }) do
+for _, id in ipairs({ "A059", "A175", "linkTime", "고죠 사토루", "A1590", "C054", "A167", "A171" }) do
 	assert(not Profiles.byId[id])
 end
 local noncast = collect({ event("A167", "draw"), event("A170", "commit"), event("C038", "effect") })
@@ -150,4 +143,4 @@ local invalid = table.clone(ids)
 invalid.A164, invalid.A160, invalid.A165 = "rbxassetid://0", "not an id", -1
 local v = Voice.new(invalid)
 assert(not v:cast("C051") and not v:cast("C052") and not v:cast("C055"))
-print("PASS 15 shared profiles, 27 catalog IDs, public events, hidden mark, burst priority, replay and missing voices")
+print("PASS 10 shared profiles, 25 catalog IDs, public events, hidden mark, burst priority, replay and missing voices")

@@ -32,12 +32,7 @@ add("naruto", "우즈마키 나루토", "Spiral", "361509", "FF8322", "FFF4AD", 
 add("tanjiro", "카마도 탄지로", "FireCircle", "290912", "FF3F1F", "FFD975", "blaze", { "C057", "A168" })
 add("zilean", "질리언", "Rewind", "03242B", "22D7DD", "FFDD8C", "chronos", { "C038", "A053", "A054", "A060" })
 add("luffy", "몽키 D. 루피", "Rubber", "21123B", "B886FF", "FFF6E6", "rebound", { "C058", "A169" })
-add("aizen", "아이젠 소스케", "Mirror", "180F36", "AD82FF", "F6EFFF", "mirrorCut", {})
-add("dio", "디오", "Halt", "1E230F", "9FDE42", "FFDC59", "halt", {})
-add("law", "트라팔가 로", "Room", "021A36", "2F97FF", "C4FAFF", "room", {})
 add("sukuna", "료멘 스쿠나", "Carve", "210510", "EF163B", "FF8C69", "cleave", { "C055", "A165" })
-add("twisted_fate", "트위스티드 페이트", "Cards", "131127", "6D97FF", "FFD364", "cards", {})
-add("ekko", "에코", "Afterimage", "021F25", "13DDC6", "D3FFEF", "echoTime", {})
 
 function Profiles.title(catalog, id)
 	local def = catalog.byId[id] or catalog.comboById[id]

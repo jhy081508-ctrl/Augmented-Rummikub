@@ -1,5 +1,6 @@
 // Neutral ink plates for UI compositing. Generate with Node and @napi-rs/canvas.
-// The only inputs are these paths and a fixed seed. Each slot has a 4px gutter.
+// Each slot has a 4px gutter. Slots 5, 8, 9, 15 and 16 remain clear to preserve
+// the live UVs after retiring the gallery-only effects.
 const { createCanvas, Path2D } = require("@napi-rs/canvas");
 const fs = require("node:fs");
 const page = createCanvas(1024, 1024), dest = page.getContext("2d");
@@ -84,18 +85,6 @@ draw(4, () => {
   });
   glow(0,0,47);
 });
-// 5. Foil card with inset diamond pip.
-draw(5, () => {
-  paint("M-65 -99 L66 -99 L66 99 L-65 99Z",gradient(-32,-110,45,98,"#ffffff","#929aaf","#25273a","#7c7e8a"),white,3);
-  paint("M-56 -90 L57 -90 L57 90 L-56 90Z",night,"#ffffffda",1.5);
-  around(2, () => {
-    paint("M0 -67 L41 0 L0 -43 L-41 0Z",white);
-    paint("M-45 -79 l7 10 l-7 10 l-7 -10Z",white);
-    paint("M0 -31 L21 0 L0 0 L-21 0Z",white);
-    paint("M-57 -52 L-38 -35 L-57 0 Z","#ffffff53");
-  });
-  glow(0,0,79,.48);
-});
 // 6. A formation of anonymous visors with spear tips breaking the horizon.
 draw(6, () => {
   for(let i=0;i<20;i++){
@@ -116,22 +105,6 @@ draw(7, () => {
   const d="M-119 22 Q-111 -9 -74 -15 C-66 -53 -9 -60 0 -21 C12 14 -31 25 -33 6 C-37 -6 -20 -11 -17 -1 C-7 -22 -49 -26 -50 4 Q-50 36 -5 30 C51 17 17 -42 68 -45 Q101 -53 119 -22 Q87 -42 74 -19 Q128 -7 80 25 Q52 56 -40 46Z";
   paint(d,gradient(0,-46,0,55,white,"#eeeeff","#a7a0c6aa","#ffffff00"),white,2.2);
   paint("M-110 46 Q-78 64 -26 58 M38 -42 Q58 -72 103 -51 M-72 -39 Q-57 -60 -37 -57",null,white,2);
-});
-// 8. Orb with latitude lines, two meridians and a luminous edge.
-draw(8, () => {
-  arc(105,0,tau,white,2.1);arc(99,0,tau,"#ffffff94",.8);
-  for(let i=-3;i<=3;i++){
-    const x=i*27, k=Math.sqrt(105*105-x*x);
-    paint(`M${-k} ${x} Q0 ${x+29} ${k} ${x}`,null,"#ffffff66",.8);
-    paint(`M0 -105 Q${i*59} 0 0 105`,null,"#ffffff84",.8);
-  }
-  glow(-73,-75,49);glow(88,55,40);
-});
-// 9. Open palm in perspective, behind the spatial grid.
-draw(9, () => {
-  paint("M-64 119 L-59 67 C-68 14 -88 -12 -91 -24 Q-91 -38 -79 -34 L-42 -5 L-59 -68 Q-58 -86 -44 -77 L-14 -26 L-16 -96 Q-11 -111 0 -99 L18 -31 L31 -87 Q38 -98 45 -87 L46 -10 L73 -55 Q88 -65 89 -51 L67 26 Q65 56 25 80 L19 120Z",gradient(-75,-70,16,114,"#dbeeff","#414466","#0c0b1d"),white,2);
-  paint("M-50 -10 Q-25 2 -16 45 M-13 43 Q4 4 45 -2 M15 67 L-1 82 L-22 71",null,"#eeffffbd",2);
-  glow(5,13,62,.9);
 });
 // 10. Ragged edge, stretched for the top and bottom of the panel.
 draw(10, () => {
@@ -182,22 +155,6 @@ draw(14, () => {
   for(let i=0;i<46;i++){
     const x=rnd(-117,119),y=rnd(-114,43);
     paint(`M${x} ${y} l3 -9 l-1 14Z`,white);
-  }
-});
-// 15. Graduated print screen, sized independently from the artwork.
-draw(15, () => {
-  for(let i=-16;i<=16;i++)for(let j=-16;j<=16;j++){
-    const x=i*8+(j%2)*4, y=j*8;
-    const r=2.8*Math.pow(Math.max(0,1-Math.hypot(x,y)/140),.9);
-    g.fillStyle="#ffffffed";g.beginPath();g.arc(x,y,r,0,tau);g.fill();
-  }
-});
-// 16. Thin sweeps with asymmetric ends, for scanning a band of light.
-draw(16, () => {
-  for (let i=0;i<35;i++){
-    const y = rnd(-87,87), a=rnd(-114,0), len=rnd(17,154);
-    paint(`M${a} ${y} l${len} -3 l${-len*.89} ${rnd(5,11)}Z`,
-      gradient(a,0,a+len,0,"#ffffff00","#ffffffb3","#ffffff22"));
   }
 });
 fs.writeFileSync("assets/original/cutins.png",page.toBuffer("image/png"));
