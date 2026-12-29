@@ -47,7 +47,7 @@ for (const folder of ["shared", "server", "client", "client/Activation"]) {
   }
 }
 assert.equal(scripts.size, 0, "unmapped scripts");
-if (values.has("motiongojo")) require("./motion.cjs").verify(values);
+require("./motion.cjs").verify(values);
 const packed = fs.readdirSync("assets/packed").filter((f) => f.endsWith(".txt"));
 assert.equal(values.size, packed.length);
 for (const path of packed) {

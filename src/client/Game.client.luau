@@ -2910,8 +2910,7 @@ remote.OnClientEvent:Connect(function(update)
 	local prevPhase = s and s.phase
 	if not s or s.session~=update.session then
 		lastEventSeq=0
-		activation:reset()
-		activation.voice:newMatch()
+		activation:newMatch()
 		vfxLayer:ClearAllChildren()
 		recentTriggered={}
 		shownRecipes={}

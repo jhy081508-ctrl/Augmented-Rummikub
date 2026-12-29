@@ -96,9 +96,5 @@ const data = fs.readFileSync(config, "utf8").replace(/^(\s*)(\w+)\s*=\s*\{[ \t]*
 for (const name of entries) assert(bound.has(name), "Missing portrait slot " + name);
 fs.writeFileSync(config, data);
 fs.writeFileSync(path.join(dir, "portraits.json"), JSON.stringify(manifest, null, 2));
-const reel = "assets/collab/private/gojo-motion.bin";
-if (fs.existsSync(reel)) {
-  assert(manifest.gojo, "a motion shot requires the original poster");
-  require("./motion.cjs").bundle(reel, dir);
-}
+require("./motion.cjs").bundle(dir, manifest);
 console.log(dir);

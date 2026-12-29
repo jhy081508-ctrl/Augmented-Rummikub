@@ -148,10 +148,13 @@ static void emit(std::vector<Byte> &data, unsigned id) {
 }
 
 int main(int argc, char **argv) {
-    check(argc == 4, "usage: motion-pack input.rgba output.bin frames");
-    constexpr int pixels = 1024 * 576;
-    int frames = std::atoi(argv[3]);
-    check(frames == 288, "expected exactly six seconds at 48 fps");
+    check(argc == 4 || argc == 5, "usage: motion-pack input.rgba output.bin frames [width]");
+    const int width = argc == 5 ? std::atoi(argv[4]) : 1024;
+    const int frames = std::atoi(argv[3]);
+    check(width >= 64 && width <= 1024 && width % 64 == 0, "use a multiple of 64 up to 1024");
+    check(frames > 0 && frames <= 288 && frames % 2 == 0, "expected pairs of 48 fps frames, up to 6s");
+    const int height = width * 9 / 16;
+    const int pixels = width * height;
     std::ifstream in(argv[1], std::ios::binary);
     std::vector<Byte> raw(size_t(frames) * pixels * 4);
     check(in.read((char *)raw.data(), raw.size()).good() && in.peek() == EOF, "invalid RGBA size");
@@ -249,12 +252,12 @@ int main(int argc, char **argv) {
     std::vector<Byte> phone(pixels);
     for (int t = 0; t < frames; t += 2) {
         Pixels source = raw.data() + t * pixels * 4;
-        for (int j = 0; j < 288; ++j)
-            for (int i = 0; i < 512; ++i) {
-                Pixels p = source + (j * 1024 + i) * 8;
+        for (int j = 0; j < height / 2; ++j)
+            for (int i = 0; i < width / 2; ++i) {
+                Pixels p = source + (j * width + i) * 8;
                 for (int k = 0; k < 4; ++k)
-                    phone[(j * 512 + i) * 4 + k] =
-                        Byte((p[k] + p[k + 4] + p[k + 4096] + p[k + 4100] + 2) / 4);
+                    phone[(j * (width / 2) + i) * 4 + k] =
+                        Byte((p[k] + p[k + 4] + p[k + width * 4] + p[k + width * 4 + 4] + 2) / 4);
             }
         encode(phone.data(), pixels / 4);
     }
