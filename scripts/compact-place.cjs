@@ -70,4 +70,4 @@ function compactPlace(source, output) {
   fs.writeFileSync(output, Buffer.concat(chunks, bytes), {flag: "wx"});
   console.error("Local place", bytes, "bytes,", limit - bytes, "bytes below the publish limit");
 }
-module.exports = { compactPlace };
+module.exports = { compactPlace, lz4 };

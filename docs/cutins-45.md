@@ -48,6 +48,20 @@
 - [Recordings](../src/client/Activation/Recordings.luau)의 대표 키에 해당 경험에서 재생할 수 있는 녹음 ID를 설정합니다. 긴 ID는 숫자 문자열로 보관할 수 있습니다. 0, 로딩 실패, 권한이 없는 음성은 건너뜁니다.
 - 이미지가 준비되지 않았으면 기다리지 않고 실루엣을 사용합니다. 실루엣 시트마저 없으면 기본 도형을 그립니다. 실제 승인은 Roblox에서 따로 확인합니다.
 
+### 개인판에서 연출 이어받기
+
+PC를 옮길 때는 10종의 연출이 모두 재생되는 개인판을 보관합니다. Node.js 24 이상과 Rojo가 있는 새 작업 폴더에서 다음 명령으로 이전 파일의 미디어와 현재 버전의 게임 코드를 합칩니다. 아래 경로는 옮겨 온 파일 위치에 맞춥니다.
+
+```powershell
+node scripts/cutins.cjs --place "--from-place=C:\Games\RummyChaos-Personal.rbxl"
+```
+
+- 새 파일 경로가 마지막 줄에 나옵니다. 원본을 덮어쓰거나 Roblox에 게시하지 않습니다. 완성된 개인판만 있으면 기존 작업 PC의 렌더링 도구나 동영상 원본은 필요 없습니다.
+- 매번 같은 자료를 쓰려면 `assets/collab/private/previous.rbxl`에 개인판을 복사해 둡니다. `--place`는 명시적으로 지정한 파일, 이 사본, 기존 로컬 원본 순으로 찾습니다. 선택한 사본에 10종의 프레임이나 원화가 빠졌으면 빌드를 중지합니다. 처음부터 인코딩하는 `--compact`는 이 사본을 읽지 않습니다.
+- 현재 버전에서 쓰는 프레임과 그림, 도감 좌표, 숫자로 된 녹음 ID만 이어받습니다. 이전 스크립트를 실행하지 않습니다. 이전 개인판에 로비 일러스트가 있으면 함께 사용합니다. 새 로비 PNG가 있으면 아래 방식으로 교체합니다.
+- 녹음 변경이 필요할 때만 음성표 파일을 추가합니다. 음성표의 항목이 이전 ID보다 우선하며 0은 해당 음성을 끕니다. 최종 재생은 Roblox의 오디오 권한에 따릅니다.
+- 파일에는 개인용 자료가 들어 있으니 공개 저장소에 올리지 마세요. Studio 플레이에서 **도감 → 미리보기 → 연출 재생**으로 확인할 수 있습니다.
+
 ### 로컬 Studio용 사본
 
 개인 로비 그림은 `assets/collab/private/ink-table.png`에 둡니다. 원본이 16대9이고 오른쪽 약 1/4이 비어 있는 구도를 기준으로 합니다. 빌드가 오른쪽의 빈 부분을 제외한 가로 80%를 읽어 임시 폴더의 기존 배경 자리에 넣습니다. 원본과 공개판 이미지는 유지됩니다.
@@ -80,6 +94,7 @@ try { node $check Personal.rbxlx } finally { Pop-Location }
 
 ```text
 luau tests/cutins.luau
+node --test tests/place-media.cjs
 node scripts/ui.cjs --cutin-check
 node scripts/ui.cjs --cutin-check --fallback
 node scripts/ui.cjs --audio-check

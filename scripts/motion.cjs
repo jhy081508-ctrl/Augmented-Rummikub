@@ -58,7 +58,7 @@ function sharedValues(key, input) {
   return values;
 }
 
-function bundle(root, portraits, compact) {
+function bundle(root, portraits, compact, restored) {
   const project = path.join(root, "default.project.json");
   const dir = path.join(root, "assets/motion");
   let used = false;
@@ -68,11 +68,13 @@ function bundle(root, portraits, compact) {
     // Local saved M2s take precedence over the pre-portrait M1 archive.
     // A fresh compact render always bypasses this cache.
     const saved = path.join("assets/collab/private/shared", key + ".m2");
-    if (!compact && !fs.existsSync(saved) && !fs.existsSync(src) && !fs.existsSync(archived)) continue;
+    if (!restored && !compact && !fs.existsSync(saved) && !fs.existsSync(src) && !fs.existsSync(archived)) continue;
     assert(portraits[key], "missing original portrait for " + key);
     if (!used) fs.mkdirSync(dir);
-    if (compact || fs.existsSync(saved)) {
-      for (const [name, text] of sharedValues(key, compact ? compact(key) : saved))
+    if (restored || compact || fs.existsSync(saved)) {
+      // A complete donor takes precedence over all local, possibly older, tracks.
+      const segments = restored ? restored.get(key) : sharedValues(key, compact ? compact(key) : saved);
+      for (const [name, text] of segments)
         fs.writeFileSync(path.join(dir, name + ".txt"), text);
     } else if (fs.existsSync(src)) encode(dir, "motion" + key, track, fs.readFileSync(src));
     else copyTrack(dir, archived, track);
@@ -131,14 +133,14 @@ function encode(dir, stem, track, input) {
 
 // Validate the actual model's chunks, not just the original offline data.
 // Consume each value once so orphaned or duplicate assets fail verification.
-function verify(values) {
+function verify(values, log = console.log) {
   for (const [key, track] of Object.entries(tracks)) {
     const stem = "motion" + key;
-    if (values.has(stem)) verifyTrack(values, stem, track);
+    if (values.has(stem)) verifyTrack(values, stem, track, log);
   }
 }
 
-function verifyTrack(values, stem, track) {
+function verifyTrack(values, stem, track, log) {
   const { ticks } = track;
   const sizes = values.get(stem).split(" ");
   values.delete(stem);
@@ -161,11 +163,13 @@ function verifyTrack(values, stem, track) {
     for (let i = 1; i <= n; i++) {
       const key = segment(stem, index, i);
       const text = values.get(key);
-      assert(text && text.length <= 120000, key);
+      assert(text && text.length <= 120000 && /^[A-Za-z0-9+/]+={0,2}$/.test(text), key);
       chunks.push(text);
       values.delete(key);
     }
-    const data = z.zstdDecompressSync(Buffer.from(chunks.join(""), "base64"));
+    // The largest literal span uses 18 encoded bytes for 16 output bytes.
+    const maxOutputLength = index === 0 ? dictionary : pixels * 18 / 16;
+    const data = z.zstdDecompressSync(Buffer.from(chunks.join(""), "base64"), { maxOutputLength });
     if (!index) {
       assert.equal(data.length, dictionary);
       continue;
@@ -180,7 +184,7 @@ function verifyTrack(values, stem, track) {
     assert.equal(length, index > ticks ? pixels / 4 : pixels);
     frames++;
   }
-  if (shared) console.log("PASS motion", stem, width, "px,", frames, "shared frames");
-  else console.log("PASS motion", stem, frames - phoneFrames, "full frames,", phoneFrames, "mobile frames");
+  if (shared) log("PASS motion", stem, width, "px,", frames, "shared frames");
+  else log("PASS motion", stem, frames - phoneFrames, "full frames,", phoneFrames, "mobile frames");
 }
 module.exports = { bundle, verify, tracks, dictionary, keep, pack, sharedValues };
