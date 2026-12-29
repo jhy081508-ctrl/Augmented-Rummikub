@@ -1,12 +1,21 @@
 -- Optional, locally packaged shots. The board, voice channel and queue
 -- remain owned by their callers. This player never yields in a frame callback.
 local Voice = require(script.Parent:WaitForChild("Voice"))
+local Reveal = require(script.Parent:WaitForChild("Reveal"))
 local Motion = { motion = true }
 Motion.__index = Motion
 
--- The header is frame counts only. Dimensions, timing and selection
--- are trusted client data, never derived from a player or remote event.
+-- M1 has separate desktop and half-size mobile frames. M2 stores a single
+-- bounded 16:9 track. Both use the same local 48 Hz clock and impact cues.
 local tracks = {
+	luffy = { name = "SunGod", width = 1024, ticks = 264, impact = 203 / 48, ink = "180F2B", accent = "FFE38A" },
+	naruto = { name = "SpiralSquad", width = 1024, ticks = 216, impact = 88 / 48, ink = "181037", accent = "87E9FF" },
+	light = { name = "FinalStroke", width = 1024, ticks = 264, impact = 180 / 48, ink = "140612", accent = "FF9D8A" },
+	saitama = { name = "SeriousPunch", width = 1024, ticks = 252, impact = 187 / 48, ink = "160C19", accent = "FFC690" },
+	tanjiro = { name = "CrimsonDance", width = 1024, ticks = 234, impact = 135 / 48, ink = "27070E", accent = "FFCF81" },
+	zilean = { name = "TimeSingularity", width = 1024, ticks = 240, impact = 140 / 48, ink = "05192B", accent = "7BF9F3" },
+	guy = { name = "EighthGate", width = 1024, ticks = 228, impact = 150 / 48, ink = "1D070B", accent = "FFBB62" },
+	sukuna = { name = "Shrine", width = 1024, ticks = 240, impact = 134 / 48, ink = "17040D", accent = "FF847D" },
 	gojo = { name = "InfiniteVoid", width = 1024, ticks = 288, impact = 4.30 },
 	jinwoo = { name = "ShadowArise", width = 896, ticks = 216, impact = 2.80 },
 }
@@ -54,13 +63,17 @@ end
 local function init(self, header)
 	local words = string.split(header, " ")
 	local track = self.track
-	local total = track.ticks * 3 / 2
-	assert(#words == total + 2 and words[1] == "M1", "Unexpected film timeline")
-	local size = Vector2.new(track.width, track.width * 9 / 16)
-	local small = Vector2.new(size.X / 2, size.Y / 2)
+	local shared = words[1] == "M2"
+	local offset = if shared then 3 else 2
+	local total = if shared then track.ticks else track.ticks * 3 / 2
+	assert((shared or words[1] == "M1") and #words == total + offset, "Unexpected film timeline")
+	local width = if shared then tonumber(words[2]) else track.width
+	assert(width and width >= 320 and width <= track.width and width % 64 == 0, "Unexpected film size")
+	local size = Vector2.new(width, width * 9 / 16)
+	self.shared = shared
 	self.chunks = {}
 	for frame = 0, total do
-		local n = tonumber(words[frame + 2])
+		local n = tonumber(words[frame + offset])
 		assert(n and n % 1 == 0 and n >= 0 and n <= 40)
 		if frame == 0 or frame > track.ticks or frame % 2 == 1 then
 			assert(n > 0)
@@ -68,7 +81,7 @@ local function init(self, header)
 		self.chunks[frame] = n
 	end
 	local service = game:GetService("AssetService")
-	if not self.mobile then
+	if not shared and not self.mobile then
 		local ok, image = pcall(function()
 			return service:CreateEditableImage({ Size = size })
 		end)
@@ -76,18 +89,23 @@ local function init(self, header)
 			self.image = image
 		end
 	end
-	if not self.image then
-		self.image = assert(service:CreateEditableImage({ Size = small }), "No film texture memory")
+	self.secondary = not shared and not self.image
+	if self.secondary then
 		self.mobile = true
+		size = Vector2.new(size.X / 2, size.Y / 2)
 	end
-	self.size = if self.mobile then small else size
+	self.size = size
+	if not self.image then
+		self.image = assert(service:CreateEditableImage({ Size = self.size }), "No film texture memory")
+	end
 	self.palette = unpackPacket(self, 0, self.chunks[0])
 	assert(buffer.len(self.palette) == dictionarySize)
 	self.rgba = buffer.create(self.size.X * self.size.Y * 4)
-	decode(self, if self.mobile then track.ticks + 1 else 1)
+	decode(self, if self.secondary then track.ticks + 1 else 1)
 	local poster = self.poster
 	local kit = poster.kit
-	local root = kit.box(poster.root.Parent, 0, 0, 1, 1, Color3.fromHex("030919"))
+	local ink = Color3.fromHex(track.ink or poster.profile.ink or "030919")
+	local root = kit.box(poster.root.Parent, 0, 0, 1, 1, ink)
 	self.root = root
 	root.Name, root.Active, root.Visible, root.ClipsDescendants, root.ZIndex = track.name, false, false, true, 17
 	local picture = Instance.new("ImageLabel")
@@ -107,24 +125,29 @@ local function init(self, header)
 			g.Rotation, g.Parent = rotation, v
 			return g
 		end
-		self.surround = kit.box(root.Parent, 0, 0, 1, 1, Color3.fromHex("030919"))
+		self.surround = kit.box(root.Parent, 0, 0, 1, 1, ink)
 		self.surround.Name, self.surround.ZIndex, self.surround.Active = "Veil", 16, false
 		self.surround.Visible = false
 		self.feather = fadeEdge(picture, 0, 0.89)
-		local silver = Color3.fromHex("AACFEE")
-		self.leftRule = kit.box(root, 0, 0, 1, 1, silver)
-		self.rightRule = kit.box(root, 0, 0, 1, 1, silver)
+		local accent = track.accent or poster.profile.light or "AACFEE"
+		local rule = Color3.fromHex(accent)
+		self.edge = kit.stroke(root, rule, 1, 1)
+		self.trackLine = kit.box(root, 0, 0, 1, 2, rule)
+		self.trackLine.Name, self.trackLine.ZIndex, self.trackLine.Active = "Playhead", 5, false
+		self.leftRule = kit.box(root, 0, 0, 1, 1, rule)
+		self.rightRule = kit.box(root, 0, 0, 1, 1, rule)
 		fadeEdge(self.leftRule, 180, 0.05)
 		fadeEdge(self.rightRule, 0, 0.05)
-		self.gem = kit.box(root, 0, 0, 1, 1, Color3.fromHex("E4F4FF"))
+		self.gem = kit.box(root, 0, 0, 1, 1, Color3.fromHex(if track.accent then "FFE7C7" else "E4F4FF"))
 		self.gem.AnchorPoint, self.gem.Rotation = Vector2.new(0.5, 0.5), 45
 		local function printLabel(name, value, color)
 			local label = kit.text(root, 0, 0, 1, 1, value, 26, Color3.fromHex(color), "center", "bold", true)
 			label.Name, label.Active, label.ZIndex = name, false, 3
 			return kit.fit(label, 8)
 		end
-		self.by = printLabel("Speaker", self.caption.byline, "8AD6FB")
-		self.result = printLabel("Result", self.caption.detail, "F4FBFF")
+		self.by = printLabel("Speaker", self.caption.byline, accent)
+		self.heading = printLabel("Title", self.caption.title or poster.profile.name, "FFF9EC")
+		self.result = printLabel("Result", self.caption.detail, if track.accent then "FFF6EB" else "F4FBFF")
 	end
 	poster.root.Visible = false
 	if poster.surround then
@@ -236,58 +259,57 @@ local function place(obj, x, y, w, h)
 	obj.Size = UDim2.fromOffset(math.max(1, math.round(w)), math.max(1, math.round(h)))
 end
 
--- Keep the table's brass edge intact. The picture is never stretched or
--- cropped. Only live shots have a caption column and a table background.
+-- Limit the decoded picture in physical pixels, even when a UIScale
+-- magnifies the board. Text and rules are native UI, outside the pixels.
 local function layout(self, view, seconds)
-	local felt = self.caption and view.felt
-	local x, y = if felt then felt.x else 0, if felt then felt.y else 0
-	local width, height = if felt then felt.w else view.w, if felt then felt.h else view.h
-	local score = if self.caption and seconds >= self.impact then self.caption.score else nil
-	if self.left == x and self.top == y and self.width == width and self.height == height and self.score == score then
-		return
-	end
-	self.score = score
+	local live = self.caption ~= nil
+	local x, y, width, height = Reveal.bounds(view)
+	local scale = math.max(view.pixelScale or 1, 0.01)
+	local score = if live and seconds >= self.impact then self.caption.score else nil
+	if self.left == x and self.top == y and self.width == width and self.height == height
+		and self.score == score and self.pixelScale == scale then return end
+	self.score, self.pixelScale = score, scale
 	self.left, self.top, self.width, self.height = x, y, width, height
-	local pad = if felt then math.clamp(height * 0.026, 4, 10) else 0
-	x, y, width, height = x + pad, y + pad, width - pad * 2, height - pad * 2
-	local side = self.caption and width / height >= 2.2
-	local footer = if self.caption and not side then math.min(77, height * 0.22, width * 0.2) else 0
-	local w = math.min(width * (if side then 0.66 else 1), (height - footer) * 16 / 9)
-	local h = w * 9 / 16
-	local totalW, totalH = if side then math.min(width, h * 3.4) else w, h + footer
-	place(self.root, x + (width - totalW) / 2, y + (height - totalH) / 2, totalW, totalH)
+
+	local pad = if live then math.clamp(height * 0.03, 4, 10) else 0
+	local aw, ah = math.max(1, width - 2 * pad), math.max(1, height - 2 * pad)
+	local side = live and aw >= ah * 1.42 and aw >= 492
+	local rail = if side then math.clamp(aw * 0.345, 210, 286) else 0
+	local footer = if live and not side then math.min(124, ah * 0.34) else 0
+	local units = math.min((aw - rail) / 16, (ah - footer) / 9, self.size.X / (16 * scale))
+	-- Whole 16×9 blocks avoid rounding the two axes to different ratios.
+	if units >= 1 then units = math.floor(units) end
+	local w, h = math.max(1, 16 * units), math.max(1, 9 * units)
+	local cw = if side then rail else w
+	local ch = if side then h else footer
+	local totalW, totalH = w + rail, h + footer
+	local left, top = x + (width - totalW) / 2, y + (height - totalH) / 2
+	place(self.root, left, top, totalW, totalH)
 	place(self.picture, 0, 0, w, h)
-	if self.caption then
-		place(self.surround, x, y, width, height)
-		self.feather.Rotation = if side then 0 else 90
-		local detail = score or self.caption.detail
-		local lines = string.split(detail, " · ")
-		if side and #lines >= 2 then
-			local split = math.ceil(#lines / 2)
-			self.result.Text = table.concat(lines, " · ", 1, split) .. "\n" .. table.concat(lines, " · ", split + 1)
-		else
-			self.result.Text = detail
-		end
-		local cw, ch = if side then totalW - w else w, if side then h else footer
-		local cx, cy = if side then w + cw / 2 else w / 2, if side then h / 2 else h + ch / 2
-		local tw = cw * 0.91
-		local u = if side then math.min(ch * 0.55, cw * 0.55, 163) else ch
-		local function fit(label, n)
-			local maximum = math.clamp(math.round(n), 10, 24)
-			label:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = maximum
-			label.TextSize = maximum
-		end
-		place(self.by, cx - tw / 2, cy - 0.45 * u, tw, u * 0.29)
-		place(self.result, cx - tw / 2, cy - 0.025 * u, tw, u * 0.48)
-		fit(self.by, math.min(u * 0.215, cw * 0.057))
-		fit(self.result, math.min(u * 0.25, cw * 0.074))
-		local gap = math.clamp(u * 0.065, 5, 9)
-		local length = math.min(tw * 0.31, u * 0.95)
-		local mid = math.round(cy - u * 0.094)
-		place(self.leftRule, cx - gap - length, mid, length, 1)
-		place(self.rightRule, cx + gap, mid, length, 1)
-		place(self.gem, cx, mid, gap * 0.66, gap * 0.66)
+	if not live then return end
+	place(self.surround, left - 4, top - 4, totalW + 8, totalH + 8)
+	self.trackWidth, self.trackY = totalW, totalH - 2
+	self.feather.Rotation = if side then 0 else 90
+	local cx, cy = if side then w + cw / 2 else w / 2, if side then h / 2 else h + ch / 2
+	local tw = cw * (if side then 0.89 else 0.94)
+	local u = math.min(ch, if side then 208 else 124)
+	local function label(obj, offset, fraction, size)
+		local maximum = math.clamp(math.round(size), 10, 30)
+		obj:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = maximum
+		obj.TextSize = maximum
+		place(obj, cx - tw / 2, cy + u * offset, tw, u * fraction)
 	end
+	local detail = score or self.caption.detail
+	self.result.Text = if self.caption.condition then "판승 조건  ·  " .. detail else detail
+	label(self.by, -0.46, 0.17, math.min(16, u * 0.135))
+	label(self.heading, -0.285, 0.25, math.min(cw * 0.108, u * 0.205))
+	label(self.result, 0.056, 0.39, math.min(18, u * 0.145))
+	local gap = math.clamp(u * 0.047, 5, 9)
+	local length = math.min(tw * 0.37, 104)
+	local mid = math.round(cy)
+	place(self.leftRule, cx - gap - length, mid, length, 1)
+	place(self.rightRule, cx + gap, mid, length, 1)
+	place(self.gem, cx, mid, gap * 0.68, gap * 0.68)
 end
 
 function Motion:draw(view, seconds, low, reduced, scene)
@@ -297,7 +319,11 @@ function Motion:draw(view, seconds, low, reduced, scene)
 	self.low, self.reduced = low or reduced, reduced
 	if not reduced and self.image then
 		local tick = math.clamp(math.floor(seconds * 48), 0, self.track.ticks - 1)
-		local frame = if self.mobile
+		-- Mobile can skip the extra in-between frames without a duplicate film.
+		if self.shared and self.mobile then
+			tick -= tick % 2
+		end
+		local frame = if self.secondary
 			then self.track.ticks + 1 + math.floor(tick / 2)
 			elseif self.chunks[tick + 1] > 0 then tick + 1
 			else tick
@@ -329,7 +355,12 @@ function Motion:draw(view, seconds, low, reduced, scene)
 	self.root.BackgroundTransparency = fade
 	if self.by then
 		local light = math.clamp((seconds - 0.21) / 0.25, 0, 1) * (1 - fade)
-		self.surround.BackgroundTransparency = 0.06 + fade * 0.94
+		self.surround.BackgroundTransparency = 0.35 + fade * 0.65
+		local pulse = math.clamp(1 - math.abs(seconds - self.impact) / 0.29, 0, 1)
+		self.edge.Transparency = 1 - light * (0.47 + 0.47 * pulse)
+		self.trackLine.BackgroundTransparency = 1 - light * 0.86
+		place(self.trackLine, 0, self.trackY, self.trackWidth * seconds / self.duration, 2)
+		self.heading.TextTransparency = 1 - light
 		self.by.TextTransparency = 1 - light
 		self.result.TextTransparency = 1 - light * math.clamp((seconds - 0.42) / 0.3, 0, 1)
 		self.gem.BackgroundTransparency = 1 - light

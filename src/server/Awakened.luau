@@ -9,7 +9,7 @@ local Awakened = {}
 local say, claim = Midnight.say, Midnight.claim
 
 -- Tiles played over the whole match to reach level 2, 3, 4 and 5.
-local LEVELS = { 6, 14, 24, 36 }
+local LEVELS = { 4, 9, 15, 22 }
 local MANUAL = { A161 = true, A164 = true, A165 = true, A166 = true, A172 = true }
 
 local function level(xp)
@@ -52,7 +52,7 @@ end
 
 local function eclipse(m, p, turns)
 	for _, other in ipairs(m.players) do
-		if other ~= p then
+		if other ~= p and not (other.combos.C058 or other.combos.C053 or other.combos.C040) then
 			other.eclipsed = true
 			other.prison = math.max(other.prison, turns or 0)
 		end
@@ -197,7 +197,7 @@ function Awakened.cast(m, p, a, target)
 					if sever(m, other) then cuts += 1 end
 				end
 				slashes += cuts
-				local _, dealt = finisher(m, p, "C055", 6 + cuts * 2, other, false, 2)
+				local _, dealt = finisher(m, p, "C055", 6 + cuts * 2, other, true, 2)
 				total += dealt
 			end
 			if not available then return "상대의 패 탐색이 끝나면 다시 시도하세요." end
@@ -239,8 +239,9 @@ local function grow(m, p, used)
 	p.hunterXp += used
 	local after = level(p.hunterXp)
 	if after > before then
-		p.pendingFreeConvert += after - before
-		say(m, p, "A159", "레벨 업! Lv." .. after .. " · 자유 변환 +" .. after - before, "convert")
+		local bonus = 2 * (after - before)
+		p.pendingFreeConvert += bonus
+		say(m, p, "A159", "레벨 업! Lv." .. after .. " · 자유 변환 +" .. bonus, "convert")
 	end
 end
 
@@ -287,6 +288,10 @@ function Awakened.commit(m, p, stats)
 			local n = q.noteNumber
 			q.noteNumber, q.noteTarget = nil, nil
 			if q.combos.C056 then
+				q.roundUses.A166=nil
+				q.roundUses.verdict=(q.roundUses.verdict or 0)+1
+			end
+			if (q.roundUses.verdict or 0)>=2 then
 				Prism.claim(m, q, "C056", p.seat .. "번이 숨겨 둔 숫자 " .. n .. " 제출", n)
 				continue
 			end
@@ -298,6 +303,10 @@ function Awakened.commit(m, p, stats)
 	end
 	catalysts(m, p, stats, colors, ranks, pair)
 	grow(m, p, stats.usedCount)
+	if p.growth=="A159" and p.hunterXp>=LEVELS[#LEVELS] and not p.awakened then
+		p.awakened,p.soldiers="C052",8
+		State.recomputeCombos(m,p)
+	end
 
 	if colors[1] >= 2 and colors[2] >= 2 and claim(m, p, "A163") then
 		local strongest = p.combos.C051
@@ -316,7 +325,9 @@ function Awakened.commit(m, p, stats)
 			end
 		end
 	end
-	if stats.usedCount >= 3 and claim(m, p, "A159") then
+	if stats.usedCount >= 3 and State.hasAugment(p, "A159") then
+		State.recordUsed(p, "A159")
+		if m.round == 1 then p.stats.round1Triggers += 1 end
 		local lv = level(p.hunterXp)
 		if lv == 5 then
 			Midnight.sweep(m, p, "A159", 3, false)
@@ -331,7 +342,8 @@ function Awakened.commit(m, p, stats)
 		State.recordUsed(p, "A160")
 		local power = p.soldiers
 		local _, total = finisher(m, p, "C052", power)
-		local recruited = math.min(12-power, total)
+		if p.roundUses.A160 >= 2 and power>=10 and total>0 then Prism.claim(m,p,"C052","군단 총공격") end
+		local recruited = math.min(12-power, total, 3)
 		p.soldiers += recruited
 		local credits = State.grantReturn(m, p, math.min(4, math.floor(total/2)), "C052", true)
 		local free = if total >= 6 then 2 else 0
@@ -344,26 +356,6 @@ function Awakened.commit(m, p, stats)
 		State.recordUsed(p, "A160")
 		local source = if State.hasAugment(p, "A160") then "A160" else "link:C052"
 		Midnight.sweep(m, p, source, p.soldiers, false)
-	end
-	if stats.usedCount >= 3 and p.ki > 0 then
-		local full = p.ki == 3
-		local power = p.ki * 2
-		local all = p.combos.C053 and (full or not p.roundUses.C053)
-		p.ki, p.limitBreak = 0, false
-		if all then
-			State.recordUsed(p, "C053")
-			local surge = if full then 12 else 6
-			local _, total = finisher(m, p, "C053", surge, nil, true)
-			local credits = State.grantReturn(m, p, if full then 4 else 2, "C053", true)
-			local free = if full then 3 else 1
-			p.pendingFreeConvert += free
-			State.emitAugment(m, "combo", "C053", {
-				seat=p.seat, fx="attack", power=surge, credits=credits, free=free,
-				text=(if full then "극의" else "반격") .. " · 총 +" .. total .. "장",
-			})
-		else
-			hit(m, p, if State.hasAugment(p, "A167") then "A167" else "link:C053", power)
-		end
 	end
 	if p.combos.C057 then
 		p.dance = math.min(3, p.dance + 1)
@@ -393,10 +385,7 @@ function Awakened.commit(m, p, stats)
 	end
 	if (stats.placedCount or stats.usedCount) == 1 and State.hasAugment(p, "A170") and not p.roundUses.A170 then
 		p.boredom += 1
-		if p.combos.C059 then
-			claim(m, p, "A170")
-			Prism.claim(m, p, "C059", "단 한 장으로 마무리")
-		elseif State.rand(m, 100) <= p.boredom * 25 then
+		if State.rand(m, 100) <= p.boredom * 25 then
 			claim(m, p, "A170")
 			hit(m, p, "A170", 6)
 		else
@@ -407,11 +396,8 @@ function Awakened.commit(m, p, stats)
 end
 
 function Awakened.pass(m, p)
+	p.roundUses.chain=0
 	p.dance = 0
-	if State.hasAugment(p, "A167") and p.ki < 3 then
-		p.ki = if p.combos.C053 then 3 else p.ki + 1
-		say(m, p, "A167", "기 " .. p.ki .. "/3 충전")
-	end
 end
 
 -- Short progress labels for the augment list. The written number is only sent to its owner.
@@ -428,24 +414,28 @@ function Awakened.notes(p, own)
 	-- through a generic combo label or use it as a spectator's prompt.
 	if own then
 		local c, used = p.combos, p.roundUses
-		if c.C034 then out.C034 = "방어 " .. (used.C034 or 0) .. "/2" end
+		if c.C034 then out.C034 = "방어 " .. (used.C034 or 0) .. "회" end
 		if c.C035 then out.C035 = if p.startedSoleLast then "4장 제출 · 2점" else "3장 남기기" end
-		if c.C044 then out.C044 = "조커 " .. p.prismJokers .. "/2" end
+		if c.C044 then out.C044="조커 탐색" end
 		if c.C046 then out.C046 = "7 제출 " .. math.min(2, p.prismSevens) .. "/2" end
-		if c.C052 then out.C052 = "병력 " .. p.soldiers .. "명" end
+		if c.C052 then out.C052 = "병력 " .. p.soldiers .. "명 · 출격 " .. (p.roundUses.A160 or 0) .. "회" end
 		if c.C055 and used.cutThrough then out.C055 = "절단 성공" end
-		if c.C056 and p.noteNumber then out.C056 = "기록 " .. p.noteNumber end
-		if c.C057 then out.C057 = "화력 " .. math.min(3,p.dance+1)*4 .. "장" end
-		if c.C058 and used.C058 then out.C058 = "내 연속 늘리기" end
-		if c.C060 and used.C060 then out.C060 = "분신 성공" end
+		if c.C057 then out.C057 = "연속 " .. (used.chain or 0) .. "/3" end
+		if c.C059 then out.C059 = "기력 " .. (used.power or 0) .. "/3" end
+		if c.C058 then out.C058=if (used.turns or 0)>=2 then "니카 각성" else "각성 준비" end
+		if c.C060 then out.C060 = "분신 "..(used.A172 or 0).."/2" end
+		if c.C056 then out.C056="적중 "..(used.verdict or 0).."/2" end
 	end
-	if own and p.combos.C053 and not p.roundUses.instinct then out.C053 = "회피 대기" end
-	if p.limitBreak or (p.combos.C053 and p.ki == 3) then out.C053 = "기 완전 충전" end
-	if p.domain then out.A164 = "전개 중" end
-	if own and p.noteNumber then out.A166 = p.noteNumber .. "번" end
-	if State.hasAugment(p, "A167") then out.A167 = if p.combos.C053 and p.ki > 0 and not p.roundUses.C053 then "전원 방출 준비" else "기 " .. p.ki .. "/3" end
+	if own and p.noteNumber then out.A166=p.noteNumber.."번" end
+	if p.domain then out.A164="전개 중" end
+	if p.combos.C053 then out.C053="제8문 개방" end
+	if p.growth=="A167" then
+		local missing={}
+		for i=1,8 do if not p.gates[i] then table.insert(missing,tostring(i)) end end
+		out.A167=if p.opened == 8 then "제8문 개방" else (p.opened or 0).."/8문" .. (if #missing > 0 then " · "..table.concat(missing,",") else "")
+	end
 	if State.hasAugment(p, "A170") and not p.roundUses.A170 then
-		out.A170 = if p.combos.C059 then "확정" else math.min(100, (p.boredom + 1) * 25) .. "%"
+		out.A170 = if p.combos.C059 then "진심 "..(p.roundUses.power or 0).."/3" else math.min(100, (p.boredom + 1) * 25) .. "%"
 	end
 	if State.hasAugment(p, "A171") and not p.roundUses.A171 then out.A171 = "분노 " .. p.rage .. "/5" end
 	return out

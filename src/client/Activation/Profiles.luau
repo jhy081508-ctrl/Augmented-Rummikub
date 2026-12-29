@@ -25,7 +25,7 @@ end
 
 add("jinwoo", "성진우", "ShadowRise", "0C0B27", "7472FF", "86E7FF", "arise", { "C052", "A159", "A160" })
 add("gojo", "고죠 사토루", "SpaceDistortion", "0C1033", "9274FF", "68EDFF", "void", { "C051", "A161", "A162", "A163", "A164" })
-add("goku", "손오공", "SolarSurge", "2A0D0A", "FF8C25", "FFED8A", "instinct", { "C053", "A167", "A171" })
+add("guy", "마이트 가이", "SolarSurge", "240610", "FF362A", "FFE994", "instinct", { "C053" })
 add("light", "야가미 라이토", "LastStroke", "14060F", "E8244C", "FFB998", "page", { "C056", "A166" })
 add("saitama", "사이타마", "Pressure", "151519", "F2343E", "FFF9ED", "strike", { "C059", "A170" })
 add("naruto", "우즈마키 나루토", "Spiral", "361509", "FF8322", "FFF4AD", "clones", { "C060", "A172" })

@@ -223,7 +223,7 @@ end
 local captions = {
 	acquire = "증강 획득", unlock = "콜라보 완성", write = "비밀 기록", verdict = "기록 적중",
 	ward = "공격 감속", charge = "기 완전 충전", reverse = "손패 반전", join = "그림자 합류",
-	A160 = "병사 출격", A163 = "적청 융합", C051 = "공간 전개", C052 = "군단 출격", C053 = "전원 방출",
+	A160 = "병사 출격", A163 = "적청 융합", C051 = "공간 전개", C052 = "군단 출격", C053 = "제8문 개방",
 }
 
 function Scene:caption()

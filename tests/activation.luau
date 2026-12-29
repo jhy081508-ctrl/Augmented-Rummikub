@@ -164,7 +164,8 @@ local function cases(includeSingles)
 	end
 	do
 		local m, p = fresh(C.comboById.C052.requiredIds, {}, 4)
-		assert(p.soldiers == 6)
+		p.awakened,p.soldiers="C052",6
+		State.recomputeCombos(m,p)
 		State.resetCycleCounters(m)
 		data.C052 = results(m, function() submit(m, 1) end)
 		local ev = find(data.C052, 0, "C052", "attack")
@@ -172,23 +173,20 @@ local function cases(includeSingles)
 	end
 	do
 		local m, p = fresh(C.comboById.C053.requiredIds)
-		data.C053 = results(m, function() assert(Attack.resolve(m, 2, 1, 5, {unbound = true}) == 0) end)
-		assert(p.limitBreak and p.ki == 3 and data.C053.after[0].players[1].notes.C053)
-		assert(find(data.C053, 0, "C053", "combo").fx == "charge")
-		assert(not find(data.C053, 0, "C053", "combo").fxTiles)
-		local converted = find(data.C053, 1, "C053", "combo").fxTiles
-		assert(#converted == 2)
-		for _, id in ipairs(converted) do assert(m.tiles[id].joker) end
-		State.resetCycleCounters(m)
-		data.release = results(m, function() submit(m, 1) end)
-		assert(not p.limitBreak and not data.release.after[0].players[1].notes.C053 and p.ki == 0)
-		assert(find(data.release, 1, "C053", "attack").amount == 12)
+		data.C053=results(m,function()
+			p.opened,p.awakened=8,"C053"
+			State.recomputeCombos(m,p)
+		end)
+		assert(find(data.C053,0,"C053","collab_unlock").gate==8)
+		data.gateBlock=results(m,function() assert(Attack.resolve(m,2,1,5,{unbound=true})==0) end)
+		assert(data.C053.after[0].players[1].notes.C053)
+		data.release=results(m,function() submit(m,1,true) end)
 	end
 	do
 		local m = fresh()
 		data.plain = results(m, function() submit(m, 1, true) end)
-		m = fresh({ "A159", "A136" })
-		data.unlock = results(m, function() assert(Engine.ShopService.grantAugment(m, m.players[1], "A160")) end)
+		m = fresh({"A159"})
+		data.unlock=results(m,function() m.players[1].awakened="C052" State.recomputeCombos(m,m.players[1]) end)
 		assert(find(data.unlock, 2, "C052", "collab_unlock"))
 	end
 	-- Real, server-authoritative casts for the shared stage. The final
@@ -207,6 +205,7 @@ local function cases(includeSingles)
 	end
 	do
 		local m,p = fresh(C.comboById.C056.requiredIds, {}, 3)
+		p.roundUses.verdict=1
 		p.vp = m.targetVP - 1
 		command(m,1,{op="use",id="A166",tile=value(m,p,1,5,1),target=3})
 		command(m,1,{op="draw"})
@@ -216,6 +215,7 @@ local function cases(includeSingles)
 	end
 	for _,id in ipairs({ "C038", "C057", "C058" }) do
 		local m,p = fresh(C.comboById[id].requiredIds, {}, 3)
+		if id=="C038" then p.roundUses.turns=3 end
 		local ids = {}
 		for i=1,4 do ids[i]=value(m,p,i,i+6,1) end
 		data[id] = results(m, function() command(m,1,{op="play",board={{ids=ids}}}) end)
@@ -234,6 +234,7 @@ local function cases(includeSingles)
 		submit(m,2)
 		local board = Rules.copyBoard(m.board)
 		table.insert(board[1].ids, value(m,p,1,5,4))
+		table.insert(board,{ids={value(m,p,2,9,1),value(m,p,3,9,2),value(m,p,4,9,3)}})
 		data.C059 = results(m, function() command(m,1,{op="play",board=board}) end)
 		assert(find(data.C059,0,"C059","prism_win"))
 	end
@@ -273,7 +274,7 @@ local function cases(includeSingles)
 			for _,ev in ipairs(data[id].after[0].events) do
 				if ev.source==id then produced=true end
 			end
-			assert(produced,id.." missing from public feed")
+			if id=="A167" then assert(not produced,"training must be quiet") else assert(produced,id.." missing from public feed") end
 		end
 	end
 	return data

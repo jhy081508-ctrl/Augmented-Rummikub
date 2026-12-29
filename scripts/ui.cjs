@@ -83,6 +83,7 @@ const sizes = [
 ];
 // Voice and other extras widen the button group. An ultra-wide and a square window stretch the page.
 if (audit) sizes.push(["pc-voice", 1100, 620, 0, 0, 0, 0, 300, true], ["pc-wide", 2560, 1080, 0, 0, 0, 0, 164, true], ["pc-square", 1000, 900, 0, 0, 0, 0, 164, true]);
+if (motion && audit) sizes.push(["pc-4k", 3840, 2160, 0, 0, 0, 0, 164, true]);
 const only = process.argv.find(x => x.startsWith("--device="))?.slice(9).split(",");
 if (only?.some(id => !sizes.some(([name]) => name === id))) throw Error("Unknown --device");
 for (const [name, ...n] of sizes) {

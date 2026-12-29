@@ -52,6 +52,7 @@ function Events.collect(batch, previous, s, tiles, specs, recipes)
 	local initial = not previous or previous.session ~= s.session
 	for _, ev in ipairs(batch) do
 		local id = ev.source
+		if id == "C053" and ev.kind == "collab_unlock" and ev.gate ~= 8 then continue end
 		local unlock = ev.kind == "collab_unlock" and recipes and recipes[id]
 		local kind = if specs[id] or unlock then mode(ev) else nil
 		if not kind then

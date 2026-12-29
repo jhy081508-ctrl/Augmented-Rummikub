@@ -54,6 +54,9 @@ local function weight(m, p, id)
 	local def = m.C.byId[id]
 	local bonus = 0
 	for _, combo in ipairs(m.C.collabsFor(id)) do
+		-- A solo path still needs training. A two-piece link is a passive
+		-- bonus, not a complete three-piece finisher worth a whole slot.
+		if #combo.requiredIds == 1 then continue end
 		local missing = 0
 		for _, other in ipairs(combo.requiredIds) do
 			if other ~= id and not p.owned[other] then
@@ -61,9 +64,9 @@ local function weight(m, p, id)
 			end
 		end
 		if missing == 0 then
-			bonus = 100
+			bonus = math.max(bonus, if #combo.requiredIds == 3 then 100 else 9)
 		elseif missing < #combo.requiredIds - 1 then
-			bonus = math.max(bonus, 25)
+			bonus = math.max(bonus, 11)
 		end
 	end
 	return bonus + def.tier * 6 + (if def.gold and m.round < 2 then 8 else 0)
@@ -103,10 +106,11 @@ local function draftOrBuy(m, p, engine, now)
 	-- owned requirements when replacing an old card at the inventory cap.
 	if shop and p.ordersLeft > 0 then
 		for _, offer in ipairs(engine.ShopService.orders(m, p)) do
-			if offer.slot or offer.cost > p.gold then
+			if offer.slot or offer.cost > p.gold or offer.missing ~= 1 then
 				continue
 			end
 			local recipe = m.C.comboById[offer.recipe]
+			if #recipe.requiredIds < 3 then continue end
 			if full and (low >= 100 or table.find(recipe.requiredIds, replace)) then
 				continue
 			end
@@ -445,6 +449,71 @@ local function redraw(m, p, engine)
 	return nil
 end
 
+-- Plan only from the bot's own playable rack. Use one normal server
+-- command per tick and recompute after each conversion.
+local function finisherPlan(m,p)
+	local c,u=p.combos,p.roundUses
+	local double=c.C051
+	local run=c.C058 and (u.turns or 0)>=2
+	local four=c.C053 or (c.C059 and (u.power or 0)>=3)
+	local three=(c.C055 and u.cutThrough) or (c.C060 and (u.turns or 0)>=3 and (u.A172 or 0)>=2)
+	if not (double or run or four or three) or p.eclipsed then return end
+	local rack={}
+	for _,id in ipairs(p.hand) do
+		local t=m.tiles[id]
+		if not t.joker and t.n>0 and not p.seals[id] then table.insert(rack,id) end
+	end
+	local count=if double then 6 elseif three then 3 else 4
+	if #rack<count then return end
+	local best,needed=nil,math.min(count,p.pendingFreeConvert)+1
+	local function consider(faces)
+		local used,ids,miss={},{},{}
+		for i,face in ipairs(faces) do
+			for _,id in ipairs(rack) do
+				local t=m.tiles[id]
+				if not used[id] and t.n==face[1] and t.c==face[2] then
+					used[id],ids[i]=true,id
+					break
+				end
+			end
+			if not ids[i] then table.insert(miss,face) end
+			if #miss>=needed then return end
+		end
+		needed=#miss
+		if needed>0 then
+			for _,id in ipairs(rack) do
+				if not used[id] then
+					best={op="convert",mode="free",tile=id,number=miss[1][1],color=miss[1][2]}
+					return
+				end
+			end
+		else
+			local board=table.clone(m.board)
+			if double then table.insert(board,{ids={ids[4],ids[5],ids[6]}}) end
+			table.insert(board,{ids=if double then {ids[1],ids[2],ids[3]} else ids})
+			best={op="play",board=board}
+		end
+	end
+	if double then
+		for a=1,12 do
+			for b=a+1,13 do
+				consider({{a,1},{a,2},{a,3},{b,1},{b,2},{b,4}})
+			end
+		end
+	elseif run then
+		for color=1,4 do
+			for n=1,10 do consider({{n,color},{n+1,color},{n+2,color},{n+3,color}}) end
+		end
+	else
+		for n=1,13 do
+			local faces={{n,1},{n,2},{n,3}}
+			if count==4 then table.insert(faces,{n,4}) end
+			consider(faces)
+		end
+	end
+	return best
+end
+
 local function playTurn(m, p, state, engine, suggest, now)
 	if next(p.seals) then
 		p = table.clone(p)
@@ -507,7 +576,7 @@ local function playTurn(m, p, state, engine, suggest, now)
 						return true
 					end
 					continue
-				elseif id == "A015" and worst then
+				elseif id == "A015" and worst and engine.MatchState.jokerRoom(m, p, 1) > 0 then
 					if send({ op = "use", id = id, tile = worst }) then
 						return true
 					end
@@ -531,6 +600,8 @@ local function playTurn(m, p, state, engine, suggest, now)
 			end
 		end
 	end
+	local plan=finisherPlan(m,p)
+	if plan and send(plan) then return true end
 	local board =
 		suggest(if p.eclipsed then {} else m.board, p.hand, m.tiles, p.owned, p.combos, engine.MatchState.specialRemaining(m, p), seat)
 	if board and send({ op = "play", board = board }) then
@@ -567,7 +638,7 @@ function Bots.tick(room, now, engine, suggest)
 		end
 		local state = room.botState[i]
 		if not state or state.phase ~= m.phase or state.turn ~= m.turnId then
-			state = { phase = m.phase, turn = m.turnId, due = now + (if turn then 1.25 else 0.55) }
+			state = { phase = m.phase, turn = m.turnId, due = now + (if turn and m.turnDuration==1 and (m.turnId+i)%3==0 then 0.3 elseif turn then 1.25 else 0.55) }
 			room.botState[i] = state
 		end
 		if now >= state.due then

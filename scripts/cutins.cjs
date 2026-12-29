@@ -1,5 +1,6 @@
 // Personal Studio build only. Never writes to play/, src/ or assets/packed/.
-// NODE_PATH=tools/node_modules node scripts/cutins.cjs [private-recordings.luau]
+// NODE_PATH=tools/node_modules node scripts/cutins.cjs [private-recordings.luau] [--compact]
+// --compact also builds and size-checks a local place. It never uploads it.
 // Original PNGs stay byte-for-byte in assets/collab/source and outside Git.
 const fs = require("node:fs"), path = require("node:path"), z = require("node:zlib");
 const { createCanvas, ImageData } = require("@napi-rs/canvas");
@@ -11,9 +12,12 @@ const dir = fs.mkdtempSync(path.join(root, "cutins-"));
 for (const name of ["default.project.json", "src", "assets/packed"])
   fs.cpSync(name, path.join(dir, name), { recursive: true });
 const activation = path.join(dir, "src/client/Activation");
-if (process.argv[2]) {
+const args = process.argv.slice(2);
+const compact = args.includes("--compact");
+const recordingFile = args.find(arg => !arg.startsWith("--"));
+if (recordingFile) {
   // Only numeric fields named by the public template can enter the private copy.
-  const values = fs.readFileSync(process.argv[2], "utf8").replaceAll("\r", "");
+  const values = fs.readFileSync(recordingFile, "utf8").replaceAll("\r", "");
   const file = path.join(activation, "Recordings.luau");
   const ids = new Map([...values.matchAll(/^\s*(\w+)\s*=\s*["']?(?:rbxassetid:\/\/)?([1-9]\d{0,19})["']?\s*,/gm)].map(m => [m[1], m[2]]));
   let used = 0;
@@ -96,5 +100,20 @@ const data = fs.readFileSync(config, "utf8").replace(/^(\s*)(\w+)\s*=\s*\{[ \t]*
 for (const name of entries) assert(bound.has(name), "Missing portrait slot " + name);
 fs.writeFileSync(config, data);
 fs.writeFileSync(path.join(dir, "portraits.json"), JSON.stringify(manifest, null, 2));
-require("./motion.cjs").bundle(dir, manifest);
-console.log(dir);
+require("./motion.cjs").bundle(dir, manifest, compact ? require("./shared-motion.cjs").compact : null);
+if (compact) {
+  const localRojo = path.join(root, process.platform === "win32" ? "rojo.exe" : "rojo");
+  const rojo = process.env.ROJO || (fs.existsSync(localRojo) ? localRojo : "rojo");
+  const place = path.join(dir, "RummyChaos-Publish.rbxl");
+  const stage = path.join(dir, "rojo-input.rbxl");
+  try {
+    require("node:child_process").execFileSync(rojo, ["build", path.join(dir, "default.project.json"), "-o", stage],
+      { windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
+    require("./compact-place.cjs").compactPlace(stage, place);
+  } finally {
+    if (fs.existsSync(stage)) fs.unlinkSync(stage);
+  }
+  console.log(place);
+} else {
+  console.log(dir);
+}

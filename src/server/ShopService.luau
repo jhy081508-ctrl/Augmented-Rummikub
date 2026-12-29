@@ -21,7 +21,7 @@ end
 local function pickUnownedFromList(m, p, list, excludeSet)
 	local pool = {}
 	for _, id in ipairs(list) do
-		if not p.owned[id] and not (excludeSet and excludeSet[id]) then
+		if not ((id=="A159" or id=="A167") and (m.phase~="draft1" or #p.build>0)) and not p.owned[id] and not (excludeSet and excludeSet[id]) then
 			table.insert(pool, id)
 		end
 	end
@@ -55,6 +55,7 @@ function ShopService.grantAugment(m, p, augId, replaceId)
 	if not def then
 		return false, "알 수 없는 증강체예요."
 	end
+	if p.growth or ((augId=="A159" or augId=="A167") and (m.phase~="draft1" or #p.build>0)) then return false,"단독 성장 전용입니다." end
 	if p.owned[augId] then
 		return false, "이미 보유한 증강체예요."
 	end
@@ -73,6 +74,9 @@ function ShopService.grantAugment(m, p, augId, replaceId)
 	end
 	table.insert(p.build, augId)
 	p.owned[augId] = true
+	if augId=="A159" or augId=="A167" then
+		p.growth, p.gold, p.gates, p.training = augId, 0, {}, 0
+	end
 	-- A free pick or mystery pack can also grant a card on the shelf.
 	if m.phase == "shop" then
 		for slot, offer in ipairs(p.offer) do
@@ -85,14 +89,14 @@ function ShopService.grantAugment(m, p, augId, replaceId)
 	if not p.matchCounts[instantKey] then
 		p.matchCounts[instantKey] = 1
 		if augId == "A021" then
-			MatchState.addGold(m, p, 5)
-			MatchState.addEvent(m, "gold", { seat = p.seat, source = "A021", amount = 5, text = "용돈 +5G" })
+			local paid = MatchState.addGold(m, p, 4)
+			MatchState.addEvent(m, "gold", { seat = p.seat, source = "A021", amount = paid, text = "용돈 +" .. paid .. "G" })
 		elseif augId == "A023" then
-			MatchState.addGold(m, p, 6)
-			MatchState.addEvent(m, "gold", { seat = p.seat, source = "A023", amount = 6, text = "부자의 시작 +6G" })
+			local paid = MatchState.addGold(m, p, 4)
+			MatchState.addEvent(m, "gold", { seat = p.seat, source = "A023", amount = paid, text = "부자의 시작 +" .. paid .. "G" })
 		elseif augId == "A030" then
-			MatchState.addGold(m, p, 12)
-			MatchState.addEvent(m, "gold", { seat = p.seat, source = "A030", amount = 12, text = "황금 왕좌 +12G" })
+			local paid = MatchState.addGold(m, p, 8)
+			MatchState.addEvent(m, "gold", { seat = p.seat, source = "A030", amount = paid, text = "황금 왕좌 +" .. paid .. "G" })
 		elseif augId == "A036" then
 			MatchState.addGold(m, p, 3)
 			p.futureInvestRounds = 0
@@ -141,19 +145,38 @@ local function collabCandidate(m, p, used, minTier, maxTier)
 	return pool[MatchState.rand(m, #pool)]
 end
 
--- A free hint can only replace a card of the rolled tier. Earning gold
--- does not upgrade the opening hand or the free draft distribution.
+-- A dedicated slot shows a character's signature augment, rather than
+-- counting ordinary two-card links as character offers.
+local function characterStarters(C, tier)
+	local ids = {}
+	for _, recipe in ipairs(C.combos) do
+		local id = recipe.requiredIds[1]
+		if recipe.character and C.byId[id].tier == tier then
+			table.insert(ids, id)
+		end
+	end
+	return ids
+end
+
 local function rollDraft(m, p, tier)
+	if p.growth then p.ready,p.offer=true,{} return end
 	p.ready = false
 	p.offer = {}
 	local used = {}
+	local bonus = m.phase == "round_draft" and MatchState.rand(m, 100) <= m.C.transcendentDraftSlot
 	local chance = if m.phase == "draft2" then m.C.collabHintSecond else m.C.collabHintDraft
+	local first = if bonus then 4 else tier
+	local focus
 	if MatchState.rand(m, 100) <= chance then
-		local id = collabCandidate(m, p, used, tier, tier)
-		if id then
-			used[id] = true
-			table.insert(p.offer, { id = id, cost = 0, free = true, tier = m.C.byId[id].tier, collabHint = true })
-		end
+		-- Only the first follow-up ignores rarity. Subsequent transcendent
+		-- ingredients still require an elevated slot or a shop purchase.
+		local ceiling = if m.phase == "draft2" or first == 4 then 4 else 3
+		focus = collabCandidate(m, p, used, 1, ceiling)
+	end
+	local id = focus or (if bonus then pickUnownedTier(m, p, first, used, false) else nil)
+	if id then
+		used[id] = true
+		table.insert(p.offer, { id = id, cost = 0, free = true, tier = m.C.byId[id].tier, collabHint = focus ~= nil })
 	end
 	while #p.offer < 3 do
 		local id = pickUnownedTier(m, p, tier, used, true)
@@ -192,31 +215,34 @@ end
 function ShopService.startDraft1(m, now)
 	local C = m.C
 	local commonTier = rollTier(m, C.odds.draft1)
-	local pool = starterCandidates(C, commonTier)
-	local goldCards = {}
-	for _, id in ipairs(C.goldPool) do
-		if C.byId[id].tier == commonTier then
-			table.insert(goldCards, id)
+	-- Keep incidental character ingredients out of the ordinary opening slots.
+	local ordinary = {}
+	for _, id in ipairs(starterCandidates(C, commonTier)) do
+		local character = false
+		for _, recipe in ipairs(C.collabsFor(id)) do
+			if recipe.character then character = true break end
 		end
+		if not character then table.insert(ordinary, id) end
 	end
+	-- All seats get the same rarity for the featured slot.
+	local materials = characterStarters(C, rollTier(m, C.odds.character))
 	m.phase = "draft1"
 	m.deadline = now + C.draftSeconds
 	m.draftTier = commonTier
 	m.revision += 1
 	for _, p in ipairs(m.players) do
+		if p.growth then p.ready,p.offer=true,{} continue end
 		p.ready = false
 		p.offer = {}
 		local used = {}
-		-- Reserve a gold card before drawing the first two. Some tiers only have one.
-		local guaranteed = pickUnownedFromList(m, p, goldCards, used)
-		if guaranteed then used[guaranteed] = true end
+		local featured = if MatchState.rand(m, 100) <= C.characterOpening
+			then pickUnownedFromList(m, p, materials, used) else nil
 		for slot = 1, 3 do
-			-- The last card always earns gold, so everyone can choose that path.
-			local id = (if slot == 3 then guaranteed else pickUnownedFromList(m, p, pool, used))
+			local id = (if slot == 3 and featured then featured else pickUnownedFromList(m, p, ordinary, used))
 				or pickUnownedTier(m, p, commonTier, used, true)
 			if id then
 				used[id] = true
-				table.insert(p.offer, { id = id, cost = 0, free = true, tier = C.byId[id].tier })
+				table.insert(p.offer, { id = id, cost = 0, free = true, tier = C.byId[id].tier, collabHint = id == featured })
 			end
 		end
 	end
@@ -298,6 +324,7 @@ function ShopService.orders(m, p)
 		end
 		if #missing == 0 or #missing == #recipe.requiredIds then continue end
 		for _, id in ipairs(missing) do
+			if p.ordersLeft <= 0 and not stocked[id] then continue end
 			local def = m.C.byId[id]
 			local cost = ShopService.quotePrice(m, p, def)
 			table.insert(choices, {
@@ -362,86 +389,19 @@ local function rollShopSlots(m, p, preserveLocked)
 		p.lockedOffers = {}
 	end
 
-	-- Reserve an actual missing piece (or a first piece for a fresh build).
-	-- Pinned offers survive the auction upgrade, even when the entire shelf is pinned.
-	local function reserve(id, hint)
-		if not id then return end
-		for index = slotCount, 1, -1 do
-			if not slots[index] then
-				used[id] = true
-				slots[index] = { id = id, tier = C.byId[id].tier, collabHint = hint }
-				return
-			end
-		end
-	end
-	local needsX = m.round >= 2 or m.targetVP == C.testTarget or p.gold >= C.prices[4]
-	local freeSlots = slotCount
-	for _, offer in pairs(slots) do
-		freeSlots -= 1
-		if offer.tier == 4 then needsX = false end
-	end
-	local cid = collabCandidate(m, p, used, minTier)
-	-- A last unlocked slot has to honour the X guarantee. Prefer a missing
-	-- X component if it can satisfy both reservations with a single card.
-	if needsX and freeSlots == 1 then
-		cid = collabCandidate(m, p, used, 4, 4)
-		if not cid then
-			reserve(pickUnownedTier(m, p, 4, used, false), false)
-		end
-	end
-	if cid then
-		reserve(cid, true)
-	elseif freeSlots > (if needsX then 1 else 0) then
-		local seeds, seen = {}, {}
-		for _, recipe in ipairs(C.combos) do
-			for _, id in ipairs(recipe.requiredIds) do
-				local tier = C.byId[id].tier
-				if tier >= minTier and tier <= math.max(2, minTier) and not seen[id] then
-					table.insert(seeds, id)
-					seen[id] = true
-				end
-			end
-		end
-		reserve(pickUnownedFromList(m, p, seeds, used), false)
-	end
-
-	-- On the second shop (the first in short mode), or as soon as savings
-	-- reach the listed X price, guarantee a visible transcendent option.
-	local hasX = false
-	for _, o in pairs(slots) do
-		if o.tier == 4 then hasX = true end
-	end
-	if not hasX and needsX and freeSlots > 0 then
-		reserve(pickUnownedTier(m, p, 4, used, false), false)
-	end
-
-	-- Keep at least one unrestricted roll after pins and guarantees.
-	-- This extra draw cannot promote the rolled tier or change its price.
-	local open = 0
-	for index = 1, slotCount do
-		if not slots[index] then open += 1 end
-	end
-	local bonus = open >= 2 and cid ~= nil and MatchState.rand(m, 100) <= C.collabHintShop
-	for slot = 1, slotCount do
-		if not slots[slot] then
-			local tier
-			if MatchState.hasCollab(p, "C039") then
-				local pxRoll = MatchState.rand(m, odds[3] + odds[4])
-				tier = if pxRoll <= odds[3] then 3 else 4
-			else
-				tier = rollTier(m, odds)
-			end
-			local hint = if bonus and open >= 2 then collabCandidate(m, p, used, tier, tier) else nil
-			if hint then bonus = false end
-			open -= 1
-			local id = hint or pickUnownedTier(m, p, tier, used, true)
-			if id then
-				used[id] = true
-				slots[slot] = { id = id, tier = C.byId[id].tier, collabHint = hint ~= nil }
-			else
-				slots[slot] = false
-			end
-		end
+	-- Stock and rerolls are independent of direct orders.
+	local chance = if preserveLocked then C.collabHintShop else C.collabHintStock
+	local candidate = if MatchState.rand(m,100)<=chance then collabCandidate(m,p,used,minTier) else nil
+	-- Normal rolls can also offer materials, even before a recipe is started.
+	for slot=1,slotCount do
+		if slots[slot] then continue end
+		local tier=math.max(minTier,rollTier(m,odds))
+		local id=candidate or pickUnownedTier(m,p,tier,used,true)
+		if id then
+			used[id]=true
+			slots[slot]={id=id,tier=C.byId[id].tier,collabHint=candidate~=nil}
+		else slots[slot]=false end
+		candidate=nil
 	end
 	p.offer = slots
 end
@@ -467,7 +427,8 @@ function ShopService.startShop(m, now)
 	for _, p in ipairs(m.players) do
 		p.ready = false
 		p.shopEntryGold = p.gold
-		p.ordersLeft, p.bonusOrders = 1 + p.bonusOrders, 0
+		if p.growth then p.ready,p.offer=true,{} continue end
+		p.ordersLeft = if p.matchCounts.material then 0 else 1
 		p.zeroRefund = false
 		p.shopBoughtCount = 0
 		p.shopItemsBought = {}
@@ -490,7 +451,7 @@ function ShopService.startShop(m, now)
 	-- Players who cannot buy anything do not hold up the rest.
 	m.shopOpen = false
 	for _, p in ipairs(m.players) do
-		p.ready = not ShopService.canShop(m, p)
+		p.ready = p.growth ~= nil or not ShopService.canShop(m, p)
 		m.shopOpen = m.shopOpen or not p.ready
 	end
 	if m.shopOpen then
@@ -548,7 +509,9 @@ local function purchase(m, p, id, replaceId, slotIndex)
 		p.gold += cost
 		return err
 	end
-	if not slotIndex then p.ordersLeft -= 1 end
+	if slotIndex == nil then
+		p.matchCounts.material,p.ordersLeft=1,0
+	end
 	if tag == "beggar" then
 		p.usedBeggarFree = true
 	else
@@ -573,7 +536,7 @@ function ShopService.order(m, p, action)
 			if offer.cost ~= action.price then return "가격이 달라졌어요. 다시 확인하세요." end
 			-- A stale shelf purchase must never spend a direct-order allowance.
 			if offer.slot ~= action.slot then return "진열대가 바뀌었어요. 재료를 다시 확인하세요." end
-			if not offer.slot and p.ordersLeft <= 0 then return "이번 상점의 주문을 모두 썼어요." end
+			if not offer.slot and p.ordersLeft <= 0 then return "이번 매치의 지정 주문을 이미 썼어요." end
 			if #p.build >= m.C.limit and table.find(m.C.comboById[offer.recipe].requiredIds, action.replaceId) then
 				return "목표 콜라보의 재료는 남겨 주세요."
 			end
@@ -648,7 +611,9 @@ function ShopService.buyItem(m, p, itemId, replaceId)
 			return "보유 상한(" .. m.C.limit .. "개)이에요. 교체할 증강체를 선택하세요."
 		end
 		local tier = rollTier(m, { 20, 45, 27, 8 })
-		local picked = pickUnownedTier(m, p, tier, nil, true)
+		local exclude={}
+		for _,r in ipairs(m.C.combos) do for _,id in ipairs(r.requiredIds) do exclude[id]=true end end
+		local picked = pickUnownedTier(m, p, tier, exclude, true)
 		if not picked then
 			return "획득할 수 있는 새 증강체가 없어요."
 		end

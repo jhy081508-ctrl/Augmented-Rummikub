@@ -161,6 +161,7 @@ return function(C, Rules)
 			end
 		end
 
+		local jokerFull = self.phase == "turn" and me and me.combos.C037 and MatchState.jokerRoom(self, me, 1) == 0
 		local manualRem = {}
 		local usedMap = {}
 		if me then
@@ -187,7 +188,9 @@ return function(C, Rules)
 			end
 		end
 
+		if jokerFull then usedMap.A015 = true end
 		return {
+			jokerFull = jokerFull == true,
 			version = C.version,
 			matchId = self.matchId,
 			targetVP = self.targetVP,

@@ -5,7 +5,7 @@ local Prism = require("./Prism")
 local TimeControl = {}
 
 local function mark(player, source, caster, seconds)
-	if player.timeMark or player.clockGuard then
+	if player.combos.C058 or player.combos.C053 or player.timeMark or player.clockGuard then
 		return false
 	end
 	-- A seat can lose its turn only once in the entire round.
@@ -31,6 +31,7 @@ function TimeControl.commit(m, p, stats)
 	-- Combined clock techniques replace their component triggers. The
 	-- entire build can put at most one mark on any seat per submission.
 	if p.combos.C038 then
+		if (p.roundUses.turns or 0)<3 then return end
 		id, skill, seconds, special = "C038", "A060", m.C.flashTurnSeconds, true
 	elseif p.links.C038 and not p.roundUses.linkTime then
 		id, skill, seconds = "linkTime", "A053", m.C.timeSkills.A053.seconds
@@ -143,7 +144,7 @@ function TimeControl.timeout(m)
 	-- A guard, voluntary draw, disconnect, or successful play breaks unanimity.
 	caster.flashMisses += 1
 	if caster.flashMisses == #m.players - 1 then
-		Prism.claim(m, caster, "C038", "시간 정지 · 전원 0.2초 초과")
+		Prism.claim(m, caster, "C038", "시간 정지 · 전원 1초 초과")
 	end
 end
 

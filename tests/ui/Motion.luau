@@ -17,8 +17,17 @@ voice.clips.C052 = riseLine
 local created, freed, uploads, hits = 0, 0, 0, 0
 local fail, missing = false, false
 local noArmy = false
+local sharedFilm = false
 local fake = {}
+local wideFilms = {luffy=true,naruto=true,saitama=true,tanjiro=true,sukuna=true}
+local allFilms = {gojo=288,jinwoo=216,guy=228,sukuna=240,light=264,saitama=252,naruto=216,luffy=264,tanjiro=234,zilean=240}
 function fake:FindFirstChild(name)
+	if sharedFilm then
+		local key = name:match("^motion(%a+)$")
+		if key and allFilms[key] then
+			return { Value = (if wideFilms[key] then "M2 640 1" else "M2 576 1") .. string.rep(" 1 0 1 1", allFilms[key] // 4) .. (if allFilms[key] % 4 == 2 then " 1 0" else "") }
+		end
+	end
 	if name == "motionjinwoo" then
 		return if noArmy then nil else { Value = "M1" .. string.rep(" 1", 325) }
 	end
@@ -27,6 +36,12 @@ function fake:FindFirstChild(name)
 	end
 	if missing then
 		return nil
+	end
+	if sharedFilm then
+		local key, number = name:match("^motion(%a+)_(%d+)_1$")
+		local n = assert(tonumber(number))
+		assert(n <= allFilms[key] and n % 4 ~= 2)
+		return { Value = if n == 0 then "book" elseif wideFilms[key] then "wide" else "shared" }
 	end
 	local index = tonumber(name:match("^motionjinwoo_(%d+)_1$"))
 	if index then
@@ -62,11 +77,16 @@ local function sourceFor(width)
 	return b
 end
 local phone, soldier, soldierSmall = sourceFor(512), sourceFor(896), sourceFor(448)
+local shared, wide = sourceFor(576), sourceFor(640)
 local old = services.EncodingService.DecompressBuffer
 services.EncodingService.DecompressBuffer = function(o, data)
 	local key = buffer.tostring(data)
 	if key == "book" then
 		return palette
+	elseif key == "wide" then
+		return wide
+	elseif key == "shared" then
+		return shared
 	elseif key == "frame" then
 		return spans
 	elseif key == "soldier" then
@@ -80,7 +100,7 @@ services.EncodingService.DecompressBuffer = function(o, data)
 end
 local create = services.AssetService.CreateEditableImage
 services.AssetService.CreateEditableImage = function(o, opts)
-	if not (table.find({ 1024, 512, 896, 448 }, opts.Size.X) and opts.Size.Y == opts.Size.X * 9 / 16) then
+	if not (table.find({ 1024, 512, 896, 448, 576, 640 }, opts.Size.X) and opts.Size.Y == opts.Size.X * 9 / 16) then
 		return create(o, opts)
 	end
 	if fail == "large" and opts.Size.X > 512 then
@@ -354,4 +374,130 @@ assert(not next(activation.films) and not next(voice.uses) and freed == created)
 assert(wave(1).motion and voice.current)
 activation:reset()
 assert(not voice.current and freed == created)
+sharedFilm = true
+for _, small in ipairs({ false, true }) do
+	book:open(recipe, 0, 0, view.w, view.h, small)
+	book:show(false, true)
+	local movie = book.shot
+	assert(movie.motion and movie.shared and movie.size.X == 576 and movie.size.Y == 324)
+	assert(movie:draw(book.size, 1.25 / 48, small, false) and movie.frame == 1)
+	assert(movie:draw(book.size, 3.25 / 48, small, false) and movie.frame == (if small then 3 else 4))
+	book:close()
+	assert(freed == created)
+end
+-- A shop reveal has no felt until the next round. Use the live event router
+-- and switch to the board while the same texture and clock are active.
+local function checkReveals()
+	local previous = activation.view
+	local screen = table.clone(previous())
+	screen.felt = nil
+	screen.hudBottom = 100
+	activation.view = function() return screen end
+	activation:newMatch()
+	voice:setEnabled(false)
+	local count = 0
+	for i,def in ipairs(C.combos) do
+		local id = def.id
+		local ev = {kind="collab_unlock",source=id,seq=900+i,seat=1}
+		if id == "C053" then
+			ev.gate = 7
+			activation:consume({ev},s,s,tiles,{})
+			assert(not activation:busy())
+			ev.gate = 8
+		end
+		if def.character then
+			activation:consume({ev},s,s,tiles,{})
+			activation:consume({ev},s,s,tiles,{})
+			activation:step(0.5)
+			local film = assert(activation.current.cutin,id)
+			assert(film.motion and film.shared and film.heading.Text == def.name, id)
+			assert(film.result.Text:find(def.winCondition,1,true))
+			local function checkBox(stage)
+				local f = film.root
+				local w,h = f.Size.X.Offset, f.Size.Y.Offset
+				local x,y = f.Position.X.Offset, f.Position.Y.Offset
+				assert(film.surround.Size.X.Offset < screen.w and film.surround.Size.Y.Offset < screen.h)
+				assert(x >= 0 and y >= 0 and x+w <= screen.w and y+h <= screen.h)
+				local pw,ph = film.picture.Size.X.Offset, film.picture.Size.Y.Offset
+				assert(math.abs(pw*9/16-ph)<1)
+				assert(film.size.X == (if wideFilms[film.profile.key] then 640 else 576))
+				assert(pw*screen.pixelScale<=film.size.X+0.01 and ph*screen.pixelScale<=film.size.Y+0.01)
+				local prev = 0
+				for _,obj in ipairs({film.by,film.heading,film.result}) do
+					local bx,by = obj.Position.X.Offset,obj.Position.Y.Offset
+					assert(by >= prev and bx>=0 and bx+obj.Size.X.Offset<=w+1)
+					prev = by + obj.Size.Y.Offset
+					assert(prev<=h+1 and (bx>=pw-1 or by>=ph-1))
+					if audit then
+						print("TEST",device[1].."-"..id..stage,obj.Size.X.Offset,obj.Size.Y.Offset,obj.Font,obj.TextSize,
+							obj.TextWrapped,obj.TextScaled,obj:FindFirstChildOfClass("UITextSizeConstraint").MinTextSize,obj.Text)
+					end
+				end
+				if audit and stage=="shop" and id=="C051" then print("PASS panel",device[1],w,h,pw,ph,screen.pixelScale) end
+			end
+			checkBox("shop")
+			local image = film.image
+			screen.felt = board
+			activation:nextRound()
+			activation:step(0.4)
+			assert(activation.current.cutin==film and image==film.image)
+			bounds(film)
+			checkBox("board")
+			screen.felt = nil
+			local ratio = screen.pixelScale
+			screen.pixelScale = ratio * 1.5
+			activation:step(0.15)
+			checkBox("resize")
+			screen.pixelScale = ratio
+			activation:step(10)
+			assert(not activation:busy() and freed==created)
+			count += 1
+		end
+		local card = modules.Reveal.new(vfxLayer,K,Art,C,def,"테스트")
+		assert(card:draw(screen,modules.Reveal.hold,false,true))
+		local n = #def.requiredIds
+		assert(card.count.Text == (if n==1 then "각성" else n.."   /   "..n))
+		assert(card.w < screen.w and card.h < screen.h and card.surround.Size.X.Offset < screen.w)
+		card:destroy()
+	end
+	assert(count==10)
+	activation.view = previous
+	voice:setEnabled(true)
+	activation:newMatch()
+end
+checkReveals()
+
+-- End-to-end: the third material is bought from the shelf while the shop
+-- is still open. The subsequent turn must keep the same film and move it.
+do
+	local m = TestEngine.new(24, 0, 2)
+	local shop, owner = TestEngine.ShopService, m.players[1]
+	for _, id in ipairs({"A161","A162"}) do assert(shop.grantAugment(m,owner,id)) end
+	m:startRound(0)
+	m:settle(2,1)
+	owner.gold = 20
+	shop.startShop(m, workspace:GetServerTimeNow())
+	owner.offer[1] = {id="A163",tier=4}
+	update(m:view(1),667)
+	activation:reset()
+	activation.silent = true
+	assert(not shop.buy(m,owner,1) and owner.combos.C051)
+	update(m:view(1),667)
+	assert(not activation.view().felt)
+	activation:step(1)
+	local current = assert(activation.current and activation.current.cutin)
+	assert(current.motion and current.profile.key=="gojo" and current.heading.Text==recipe.name)
+	if dump then capture("completed-shop") end
+	m:startRound(workspace:GetServerTimeNow())
+	update(m:view(1),667)
+	activation:step(0.57)
+	assert(activation.view().felt and activation.current.cutin==current)
+	if dump then capture("completed-board") end
+	activation:reset()
+	assert(freed==created)
+	if dump then
+		openRecipes("A161")
+		capture("codex-goal")
+	end
+end
 print("PASS motion", device[1], uploads, "frames, voice sync, fallbacks and release", created, freed)

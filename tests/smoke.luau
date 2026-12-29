@@ -119,25 +119,16 @@ for seed = 1, 6 do
 	m:startRound(0)
 	local p = m.players[1]
 	m:settle(1, 1)
-	assert(p.gold == C.shopAllowance and p.gold == C.prices[2])
+	assert(p.gold == C.shopAllowance and p.gold == 4)
 	Engine.ShopService.startShop(m, 2)
 	assert(m.shopOpen and #p.offer == C.shopSlots)
 	m:startRound(3)
 	m:settle(4, 1)
-	assert(p.gold == C.prices[4])
-	Engine.ShopService.startShop(m, 5)
-	local bought = false
-	for slot, offer in ipairs(p.offer) do
-		if offer.tier == 4 then
-			assert(not act(m, 1, {op="buy", slot=slot}, 6))
-			assert(p.owned[offer.id] and p.spentGoldTotal == C.prices[4])
-			bought = true
-			break
-		end
-	end
-	assert(bought)
+	assert(p.gold==9)
+	Engine.ShopService.startShop(m,5)
+	assert(p.ordersLeft==1)
 end
-print("PASS baseline income, guaranteed transcendent at shop two")
+print("PASS baseline income and material budget")
 
 -- The first draft always has a gold-earning card, and taking it leads to purchases.
 local buys = 0
@@ -165,7 +156,10 @@ for _, combo in ipairs(C.combos) do
 		for _, id in ipairs(combo.requiredIds) do
 			assert(Engine.ShopService.grantAugment(m, m.players[1], id))
 		end
-		assert(m.players[1].combos[combo.id], combo.id)
+		local p=m.players[1]
+		if #combo.requiredIds==1 then assert(p.growth==combo.requiredIds[1])
+		elseif combo.tier==1 then assert(p.links[combo.id] and not p.combos[combo.id])
+		else assert(p.combos[combo.id],combo.id) end
 	end)
 	assert(m.winner)
 end

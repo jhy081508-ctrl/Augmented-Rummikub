@@ -9,6 +9,14 @@ const dictionary = 8192 * 128 + 24576 * 32 + 32767 * 16;
 // Each track uses a 48 Hz clock. Only high-motion windows keep both
 // pictures in each pair on desktop. The phone track always runs at 24 Hz.
 const tracks = {
+  luffy: { width: 1024, ticks: 264, bursts: [[96, 143], [176, 217]] },
+  naruto: { width: 1024, ticks: 216, bursts: [[63, 103], [124, 161]] },
+  light: { width: 1024, ticks: 264, bursts: [[52, 71], [143, 192]] },
+  saitama: { width: 1024, ticks: 252, bursts: [[146, 204]] },
+  tanjiro: { width: 1024, ticks: 234, bursts: [[48, 64], [97, 157]] },
+  zilean: { width: 1024, ticks: 240, bursts: [[94, 151]] },
+  guy: { width: 1024, ticks: 228, bursts: [[64, 99], [109, 162]] },
+  sukuna: { width: 1024, ticks: 240, bursts: [[24, 39], [55, 78], [86, 102], [109, 157]] },
   gojo: { width: 1024, ticks: 288, bursts: [[80, 108], [194, 236]] },
   jinwoo: { width: 896, ticks: 216, bursts: [[76, 86], [112, 152]] },
 };
@@ -19,22 +27,80 @@ function keep(track, tick) {
   return tick >= track.ticks || tick % 2 === 0 || track.bursts.some(([a, b]) => a <= tick && tick <= b);
 }
 
-function bundle(root, portraits) {
+// Load one self-contained shared track. Frame zero is the strip palette.
+// Unstored odd ticks intentionally hold the previous picture.
+function sharedValues(key, input) {
+  const track = tracks[key], stem = "motion" + key;
+  const data = Buffer.isBuffer(input) ? input : fs.readFileSync(input);
+  const end = data.indexOf(10);
+  assert(end > 0 && end < 8192, "bad shared film header");
+  const header = JSON.parse(data.toString("utf8", 0, end));
+  const { width, sizes } = header;
+  assert.equal(header.key, key);
+  assert(Number.isInteger(width) && width >= 320 && width <= track.width && width % 64 === 0);
+  assert.equal(sizes.length, 1 + track.ticks);
+  const manifest = ["M2", width];
+  const values = new Map();
+  let offset = end + 1;
+  for (const [index, length] of sizes.entries()) {
+    assert(Number.isInteger(length) && length >= 0 && offset + length <= data.length);
+    assert(length > 0 || (index > 0 && index % 2 === 0));
+    const b64 = data.toString("base64", offset, offset + length);
+    offset += length;
+    const count = Math.ceil(b64.length / 120000);
+    assert(count <= 40);
+    manifest.push(count);
+    for (let i = 0; i < count; i++)
+      values.set(segment(stem, index, i + 1), b64.slice(i * 120000, (i + 1) * 120000));
+  }
+  assert.equal(offset, data.length);
+  values.set(stem, manifest.join(" "));
+  return values;
+}
+
+function bundle(root, portraits, compact) {
   const project = path.join(root, "default.project.json");
   const dir = path.join(root, "assets/motion");
   let used = false;
   for (const [key, track] of Object.entries(tracks)) {
     const src = path.join("assets/collab/private", key + "-motion.bin");
-    if (!fs.existsSync(src)) continue;
+    const archived = path.join("assets/collab/private/packed", "motion" + key + ".txt");
+    // Local saved M2s take precedence over the pre-portrait M1 archive.
+    // A fresh compact render always bypasses this cache.
+    const saved = path.join("assets/collab/private/shared", key + ".m2");
+    if (!compact && !fs.existsSync(saved) && !fs.existsSync(src) && !fs.existsSync(archived)) continue;
     assert(portraits[key], "missing original portrait for " + key);
     if (!used) fs.mkdirSync(dir);
-    encode(dir, "motion" + key, track, fs.readFileSync(src));
+    if (compact || fs.existsSync(saved)) {
+      for (const [name, text] of sharedValues(key, compact ? compact(key) : saved))
+        fs.writeFileSync(path.join(dir, name + ".txt"), text);
+    } else if (fs.existsSync(src)) encode(dir, "motion" + key, track, fs.readFileSync(src));
+    else copyTrack(dir, archived, track);
     used = true;
   }
   if (!used) return;
   const spec = JSON.parse(fs.readFileSync(project));
   spec.tree.ReplicatedStorage.ChaosMotion = { $path: "assets/motion" };
   fs.writeFileSync(project, JSON.stringify(spec, null, 2) + "\n");
+}
+
+// Reuse recovered M1 clips byte-for-byte if the uncompressed master is
+// unavailable. Copy only the segments named by this track's manifest.
+function copyTrack(dir, archived, track) {
+  const stem = path.basename(archived, ".txt");
+  const [format, ...parts] = fs.readFileSync(archived, "utf8").trim().split(" ");
+  assert.equal(format, "M1");
+  assert.equal(parts.length, 1 + track.ticks * 3 / 2, "wrong duration for " + stem);
+  for (const [frame, count] of parts.entries()) {
+    const n = Number(count);
+    assert(Number.isInteger(n) && n >= 0 && n <= 40);
+    assert.equal(n > 0, frame === 0 || keep(track, frame - 1));
+    for (let i = 1; i <= n; i++) {
+      const name = segment(stem, frame, i) + ".txt";
+      fs.copyFileSync(path.join(path.dirname(archived), name), path.join(dir, name));
+    }
+  }
+  fs.copyFileSync(archived, path.join(dir, path.basename(archived)));
 }
 
 function encode(dir, stem, track, input) {
@@ -73,17 +139,23 @@ function verify(values) {
 }
 
 function verifyTrack(values, stem, track) {
-  const { width, ticks } = track, phoneFrames = ticks / 2;
-  const pixels = width * (width * 9 / 16) * 4;
+  const { ticks } = track;
   const sizes = values.get(stem).split(" ");
   values.delete(stem);
-  assert.equal(sizes.shift(), "M1");
+  const format = sizes.shift();
+  assert(format === "M1" || format === "M2");
+  const shared = format === "M2";
+  const width = shared ? Number(sizes.shift()) : track.width;
+  assert(Number.isInteger(width) && width >= 320 && width <= track.width && width % 64 === 0);
+  const pixels = width * (width * 9 / 16) * 4;
+  const phoneFrames = shared ? 0 : ticks / 2;
   assert.equal(sizes.length, ticks + phoneFrames + 1);
   let frames = 0;
   for (const [index, size] of sizes.entries()) {
     const n = Number(size);
     assert(Number.isInteger(n) && n >= 0 && n <= 40);
-    assert.equal(n !== 0, index === 0 || keep(track, index - 1));
+    if (shared) assert(n > 0 || (index > 0 && index % 2 === 0));
+    else assert.equal(n !== 0, index === 0 || keep(track, index - 1));
     if (!n) continue;
     const chunks = [];
     for (let i = 1; i <= n; i++) {
@@ -108,6 +180,7 @@ function verifyTrack(values, stem, track) {
     assert.equal(length, index > ticks ? pixels / 4 : pixels);
     frames++;
   }
-  console.log("PASS motion", stem, frames - phoneFrames, "full frames,", phoneFrames, "mobile frames");
+  if (shared) console.log("PASS motion", stem, width, "px,", frames, "shared frames");
+  else console.log("PASS motion", stem, frames - phoneFrames, "full frames,", phoneFrames, "mobile frames");
 }
-module.exports = { bundle, verify };
+module.exports = { bundle, verify, tracks, dictionary, keep, pack, sharedValues };

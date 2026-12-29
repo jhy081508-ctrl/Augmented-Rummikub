@@ -88,7 +88,7 @@ local function icon(s, card, z)
 	obj.AnchorPoint = middle
 	local scale = Instance.new("UIScale")
 	scale.Parent = obj
-	-- The three ingredients are their original crests, so a recipe with
+	-- Use the ingredient crests, so a recipe with
 	-- three cards for the same performer never shows three identical faces.
 	s.kit.emblem(obj, 0, 0, 128, card, s.light)
 	obj.Size = pos(128, 128)
@@ -180,15 +180,16 @@ function Reveal.new(parent, kit, art, catalog, def, actor, missing)
 	mask(s.border, 0, { 0, 1 }, { 0.16, 0 }, { 0.5, 0.12 }, { 1, 1 })
 	s.hairline = element(s, "Ruling", 15, s.light)
 	mask(s.hairline, 0, { 0, 0.13 }, { 0.77, 0.52 }, { 1, 1 })
-	local tag = catalog.comboTierNames[def.tier] .. " 완성"
+	local tag = catalog.comboTierNames[def.tier] .. (if #s.parts == 1 then " 각성" else " 완성")
 	local who = actor and actor ~= "" and ("    /    " .. actor) or ""
 	if profile and actor ~= profile.name and not def.name:find(profile.name, 1, true) then
 		tag ..= "  ·  " .. profile.name
 	end
 	s.kicker = text(s, "Tier", tag .. who, s.light, "bold")
 	s.title = text(s, "Recipe", def.name, white, "display")
-	s.detail = text(s, "Power", def.summary or def.desc, white, "bold", true)
-	s.count = text(s, "Assembly", "3   /   3", white, "display")
+	s.detail = text(s, "Power", if def.warning then "판승 조건 · " .. def.warning else def.summary or def.desc, white, "bold", true)
+	local total = #s.parts
+	s.count = text(s, "Assembly", if total == 1 then "각성" else total .. "   /   " .. total, white, "display")
 	s.count.TextXAlignment = Enum.TextXAlignment.Center
 	return s
 end
@@ -229,7 +230,7 @@ local function ems(label)
 end
 local function balance(s, u)
 	local width = s.textW
-	local sentence = s.def.summary or s.def.desc
+	local sentence = if s.def.warning then "판승 조건 · " .. s.def.warning else s.def.summary or s.def.desc
 	local best = math.min(u * 0.076, width * 0.971 / ems(sentence))
 	local first, second = sentence:match("^(.+) · (.+)$")
 	if first and second and best < math.max(16, u * 0.053) then
@@ -243,15 +244,27 @@ local function balance(s, u)
 	printSize(s.kicker, math.min(u * 0.067, width * 0.068, width * 0.97 / ems(s.kicker.Text)))
 end
 
+-- Shop/draft snapshots have no board. Reserve a floating stage between
+-- the public seats and the action bar instead of using the entire viewport.
+function Reveal.bounds(view)
+	if view.framed then return 0, 0, view.w, view.h end
+	local b = view.felt
+	if b then return b.x, b.y, b.w, b.h end
+	local w, h = view.w, view.h
+	local top = math.clamp(view.hudBottom or 0, 0, h * 0.24)
+	local bottom = math.min(h * 0.12, 78)
+	local aw = math.min(w * 0.89, 936)
+	local ah = math.min(h - top - bottom, h * 0.66, if w < h then 548 else 406)
+	return (w - aw) * 0.5, top + (h - top - bottom - ah) * 0.5, aw, ah
+end
+
 local function layout(s, view)
-	local b, W, H = view.felt, view.w, view.h
-	local aw, ah = if b then b.w else W, if b then b.h else H
-	local cx = if b then b.x + aw * 0.5 else W * 0.5
-	local cy = if b then b.y + ah * 0.5 elseif view.framed then H * 0.5 else H * 0.46
+	local x, y, aw, ah = Reveal.bounds(view)
+	local cx, cy = x + aw * 0.5, y + ah * 0.5
 	local tall = aw < ah * 1.3
-	local w = aw * (if view.framed then 1 else 0.99)
+	local w = if view.framed then aw else math.min(aw * 0.96, 884)
 	local h = math.min(
-		ah * (if view.framed then 1 elseif b then 0.94 elseif tall then 0.78 else 0.66),
+		if view.framed then ah else math.min(ah * 0.94, if tall then 532 else 366),
 		w * (if tall then 1.27 else 0.55)
 	)
 	if not tall then
@@ -389,10 +402,9 @@ local function assembly(s, t, still)
 	for i, pair in ipairs(s.parts) do
 		local appear = out(t, 0.035 * (i - 1), 0.18 + 0.035 * (i - 1))
 		if intro > 0 then
-			local sx = x + (i - 2) * math.min(w * 0.227, d * 0.46) * (1 - merge)
-			local sy = y + d * (0.15 * (1 - appear) + 0.057 * math.abs(i - 2) - 0.14 * sin(pi * merge) * math.abs(
-					i - 2
-				)) * (1 - merge)
+			local offset = i - (#s.parts + 1) * 0.5
+			local sx = x + offset * math.min(w * 0.227, d * 0.46) * (1 - merge)
+			local sy = y + d * (0.15 * (1 - appear) + math.abs(offset) * (0.057 - 0.14 * sin(pi * merge))) * (1 - merge)
 			local side = d * (if s.tall then 0.279 else 0.299) * appear * intro
 			stamp(pair, sx, sy, side)
 			plate(s, "flame" .. i, 4, 11, sx, sy, side * 2, side * 2, 0, 0.51 * intro, s.main)
@@ -621,8 +633,8 @@ function Reveal:draw(view, seconds, low, reduced)
 	-- A short pause on the strike rather than a camera shake or white-out.
 	local beat = if t < 1.54 then t elseif t < 1.605 then 1.54 else t - 0.065 * (1 - ramp(t, 1.605, 1.92))
 	local iris = pulse(t, 0.34, 0.545, 0.991)
-	local depth = if view.framed then 0 elseif view.felt then 0.31 else 0.62
-	place(self.surround, 0, 0, view.w, view.h)
+	local depth = if view.framed then 0 else 0.32
+	place(self.surround, self.x - 6, self.y - 6, w + 12, h + 12)
 	self.surround.BackgroundTransparency = 1 - depth * out(t, 0, 0.27) * (1 - ease(t, 3.14, Reveal.duration))
 	local opening = math.clamp(0.34 + 0.105 * (w / h - 2), 0.34, 0.62)
 	local aperture = (1 - (1 - opening) * iris) * out(t, 0, 0.213) * (1 - ease(t, 3.18, Reveal.duration))

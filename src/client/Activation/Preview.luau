@@ -11,24 +11,25 @@ local ids = { "C052", "C051", "C053", "A161", "A162", "A163", "A160", "A166" }
 -- events. Its example numbers are synthetic, never taken from a player's rack.
 local finales = { "C038", "C055", "C056", "C057", "C058", "C059", "C060" }
 local examples = {
-	C038 = { text = "상대 전원 · 제한 시간 0.2초" },
+	C038 = { text = "상대 전원 · 제한 시간 1초" },
 	C055 = { text = "2명 적중 · 총 16장 봉인", locked = 16, cuts = 2 },
 	C056 = { kind = "prism_win", text = "기록한 숫자 적중" },
 	C057 = { text = "전원 12장 공격 · 변환 +2 · 반납 +3", heat = 3 },
 	C058 = { text = "4연속 · 2명 적중 · 총 +16장 · 변환 +2" },
-	C059 = { kind = "prism_win", text = "단 한 장으로 마무리" },
+	C059 = { kind = "prism_win", text = "진심 완충 · 4장 동시 제출" },
 	C060 = { text = "분신 성공 · 변환 +3 · 반납 +2" },
 }
 local modes = {
 	C052 = { "attack", "unlock" }, C051 = { "attack", "reverse", "unlock" },
-	C053 = { "charge", "attack", "unlock" }, A161 = { "reverse", "acquire" },
+	C053 = { "unlock" }, A161 = { "reverse", "acquire" },
 	A162 = { "ward", "acquire" }, A163 = { "attack", "acquire" },
 	A160 = { "join", "attack", "acquire" }, A166 = { "write", "verdict", "acquire" },
 }
 for _, id in ipairs(finales) do modes[id] = { "action", "unlock" } end
+modes.C055 = { "unlock", "action" }
 local labels = {
 	action = "기술 발동",
-	unlock = "콜라보 완성", attack = "공격", reverse = "반전", charge = "충전", acquire = "획득",
+	unlock = "콜라보 완성", attack = "공격", reverse = "반전", acquire = "획득",
 	join = "병사 합류", ward = "방어", write = "기록", verdict = "판결",
 }
 local targets = { "달", "별", "해" }
@@ -64,15 +65,11 @@ function Preview:cue(id, mode)
 			target.count, j.domain, j.credits = 6, true, 3
 			table.insert(j.targets, { seat = 5 - victim, count = 6 })
 		end
-	elseif mode == "charge" then
-		j.targets = { { seat = 1 } }
-		j.dodge, j.jokers = 5, 2
 	elseif mode == "join" then
 		j.soldiers, j.joined = 2, 1
 	elseif mode == "attack" then
-		j.power = ({ A160 = 3, C052 = 12, C053 = 12, C051 = 8, A163 = 6 })[id]
+		j.power = ({ A160 = 3, C052 = 12, C051 = 8, A163 = 6 })[id]
 		if id == "C052" then j.soldiers, j.credits, j.free = 12, 4, 2 end
-		if id == "C053" then j.credits, j.free = 4, 3 end
 		target.amount = if id == "A160" then 1 else j.power
 		if id == "A163" or id == "C051" then j.origins = { 1, 2, 3, 4 } end
 		if id ~= "A163" then table.insert(j.targets, { seat = 5 - victim, amount = if id == "A160" then 2 else j.power }) end

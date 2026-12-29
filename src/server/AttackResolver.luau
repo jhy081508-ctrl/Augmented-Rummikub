@@ -3,7 +3,6 @@
 
 local MatchState = require("./MatchState")
 
-local Prism = require("./Prism")
 local AttackResolver = {}
 
 local function pickOtherOpponent(m, attackerSeat, excludedSeat)
@@ -84,36 +83,26 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		emitAttackTrigger()
 		if not isDerived and attacker ~= target then
 			MatchState.recordUsed(target, "C034")
-			if target.roundUses.C034 >= 2 then
-				Prism.claim(m, target, "C034", "신성한 방벽 · 두 번째 공격 봉쇄")
-			end
+			target.pendingFreeConvert+=1
 		end
 		MatchState.emitAugment(m, "block", "C034", {
-			seat = targetSeat, text = "직접 공격 봉쇄 " .. (target.roundUses.C034 or 0) .. "/2",
+			seat = targetSeat, text = "직접 공격 봉쇄 " .. (target.roundUses.C034 or 0) .. "회",
 		})
 		rewardGoldArmor(m, target)
 		return 0
 	end
 
-	-- The first avoidable direct strike slips past. Piercing attacks, echoes
-	-- and a second strike do not consume or repeat this response.
-	if target.combos.C053 and attacker ~= target and amount > 0 and not isDerived
-		and not pierce and not target.roundUses.instinct then
-		MatchState.recordUsed(target, "instinct")
-		emitAttackTrigger()
-		target.ki, target.limitBreak = 3, true
-		local changed = {}
-		if not target.roundUses.A171 then
-			MatchState.recordUsed(target, "A171")
-			changed = m.TilePool.jokerizeRandom(m.tiles, MatchState.playableHand(target), 2, m.rng)
-		end
-		local ev = { seat = targetSeat, fx = "charge", dodge = amount, jokers = #changed,
-			text = "회피 " .. amount .. "장 · 기 완전 충전" }
-		MatchState.anchor(ev, targetSeat, changed)
-		MatchState.emitAugment(m, "combo", "C053", ev)
+	if target.combos.C053 then return 0 end
+	if target.combos.C059 and not isDerived then
+		target.roundUses.power=math.min(3,(target.roundUses.power or 1)+1)
+		amount=math.ceil(amount/2)
+	end
+	if target.combos.C058 and not isDerived and not pierce and not target.roundUses.nika then
+		target.roundUses.nika=1
+		MatchState.emitAugment(m,"reflect","C058",{seat=targetSeat,to=attackerSeat,amount=amount*2,text="니카 · 두 배 반송"})
+		AttackResolver.resolve(m,targetSeat,attackerSeat,amount*2,{sourceId="C058",isDerived=true,unbound=true})
 		return 0
 	end
-
 	-- 2) Focus-fire limit per round cycle: 1st normal, 2nd ceil(n/2), 3rd+ immune.
 	-- Blocked attempts STILL increment the attempt counter!
 	target.attackAttemptsInCycle += 1
@@ -188,7 +177,7 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 					seat = targetSeat, to = attackerSeat, amount = dealt, text = "반사 +" .. dealt .. "장",
 				})
 				if full and dealt > 0 then
-					Prism.claim(m, target, "C025", "반사 " .. dealt .. "장 적중")
+					MatchState.grantReturn(m,target,3,"C025",true)
 				end
 				return 0
 			end

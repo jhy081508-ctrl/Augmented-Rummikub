@@ -117,12 +117,16 @@ function Casts.finish(jobs, ev, profiles, cues, catalog)
 		targets = {},
 		origins = {},
 		finish = ev,
-		-- A clock timeout resolves an earlier .2s cast.
+		-- A clock timeout resolves an earlier one-second cast.
 		miss = ev.source == "C038",
 	}
 end
 
-function Casts.score(ev)
+function Casts.score(ev, catalog)
+	local recipe = catalog and catalog.comboById[ev.source]
+	if recipe and recipe.winCondition then
+		return (if ev.match then "매치 승리" else "판 승리") .. " · " .. recipe.winCondition
+	end
 	return (if ev.match then "매치 승리" else "판 승리") .. "  ·  " .. (ev.text or ("+" .. (ev.points or 1) .. "점"))
 end
 
@@ -150,7 +154,7 @@ function Casts.describe(job, view, catalog, profiles, cues)
 		title = name,
 		byline = if actor then actor .. "   /   " .. by else by,
 		detail = detail or job.profile.name,
-		score = if job.finish then Casts.score(job.finish) else nil,
+		score = if job.finish then Casts.score(job.finish, catalog) else nil,
 	}
 end
 

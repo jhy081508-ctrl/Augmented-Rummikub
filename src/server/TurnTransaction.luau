@@ -34,11 +34,6 @@ end
 local function awardRoundWin(m:MatchState.RoundState, winnerSeat)
 	local p = m.players[winnerSeat]
 	local points = 1
-	-- C035 기적의 역전
-	if MatchState.hasCollab(p, "C035") and p.startedSoleLast then
-		points = 2
-		MatchState.emitAugment(m, "combo", "C035", { seat = winnerSeat, text = "승점 2점!" })
-	end
 	p.vp += points
 	return points
 end
@@ -80,6 +75,7 @@ local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, no
 		end
 	end
 
+	for _, player in ipairs(m.players) do MatchState.trimJokers(m, player) end
 	local ranked = MatchState.rankPlayers(m)
 	if forcedWinnerSeat then
 		-- A hand-clear or a server-confirmed finisher ranks ahead of hand size.
@@ -105,21 +101,13 @@ local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, no
 
 	local matchWinner, matchRule
 	local special = finish ~= nil
-	if MatchState.hasCollab(m.players[winSeat], "C040") then
-		matchWinner, matchRule = winSeat, "rule"
-		MatchState.emitAugment(m, "combo", "C040", { seat = winSeat, text = "매치 즉시 승리!" })
-	elseif m.players[winSeat].vp >= m.targetVP then
+	if m.players[winSeat].vp >= m.targetVP then
 		matchWinner, matchRule = winSeat, "target"
 	elseif m.round >= m.C.maxRounds then
 		matchWinner, matchRule = MatchState.overallLeader(m), "cap"
 	end
 
 	-- The round winner and the match winner may differ at the round cap.
-	if not finish and MatchState.hasCollab(m.players[winSeat], "C040") then
-		finish = { seat = winSeat, id = "C040", text = "규칙 지배 · 한 판으로 매치 우승" }
-	elseif not finish and points == 2 then
-		finish = { seat = winSeat, id = "C035", text = "단독 최하위에서 역전" }
-	end
 	if finish and finish.seat == winSeat then
 		m.prismResult = { seat = winSeat, id = finish.id, text = finish.text,
 			points = points, match = matchWinner == winSeat }
@@ -157,6 +145,21 @@ end
 local function settlePrism(m, now)
 	local claim = m.prismClaim
 	if not claim then return false end
+	local caster=m.players[claim.seat]
+	if m.C.comboById[claim.id].tier==3 then
+		for _,q in ipairs(m.players) do
+			if q==caster or q.roundUses.resist then continue end
+			for _,id in ipairs(q.comboIds or {}) do
+				if m.C.comboById[id].tier==3 then
+					q.roundUses.resist=1
+					m.prismClaim=nil
+					MatchState.logHistory(m,q.seat.."번 초월 저항 · "..claim.id.." 판승 저지")
+					MatchState.addEvent(m,"block",{seat=q.seat,text="초월 저항 · 특수 판승 저지"})
+					return false
+				end
+			end
+		end
+	end
 	settleRound(m, claim.seat, m.C.comboById[claim.id].name, now)
 	return true
 end
@@ -176,7 +179,13 @@ local function advanceTurn(m:MatchState.RoundState, now)
 		p.pendingHalfConvert += p.nextTurnHalfConvert
 		p.nextTurnHalfConvert = 0
 	end
-	beginTurn(m, TimeControl.nextSeat(m), now)
+	if p.roundUses.extra then
+		p.roundUses.extra=nil
+		MatchState.logHistory(m,p.seat.."번 · 추가 턴")
+		beginTurn(m,p.seat,now)
+	else
+		beginTurn(m, TimeControl.nextSeat(m), now)
+	end
 end
 
 local function finishZeroPlaceTurn(m:MatchState.RoundState, seat, drew, now)
@@ -301,7 +310,7 @@ local function checkNonce(p, action)
 	return true
 end
 
-function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
+local function command(m:MatchState.RoundState, seat, action, now)
 	local p = m.players[seat]
 	if not p then
 		return "존재하지 않는 플레이어예요."
@@ -558,7 +567,7 @@ function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
 	return "알 수 없는 명령이에요."
 end
 
-function TurnTransaction.tick(m:MatchState.RoundState, now)
+local function tick(m:MatchState.RoundState, now)
 	if m.phase == "review" then
 		if now < m.deadline then return false end
 		exitReview(m, now)
@@ -685,6 +694,27 @@ function TurnTransaction.tick(m:MatchState.RoundState, now)
 		end
 	end
 	return false
+end
+
+-- Resolve the final rack, including off-turn trades, released seals and
+-- reflected attacks. Never edit a proposed board or a rejected command.
+local function trimRacks(m)
+	if m.phase ~= "turn" then return end
+	for _, player in ipairs(m.players) do
+		MatchState.trimJokers(m, player)
+	end
+end
+
+function TurnTransaction.command(m:MatchState.RoundState, seat, action, now)
+	local err = command(m, seat, action, now)
+	if not err and action.op ~= "target" then trimRacks(m) end
+	return err
+end
+
+function TurnTransaction.tick(m:MatchState.RoundState, now)
+	local changed = tick(m, now)
+	if changed then trimRacks(m) end
+	return changed
 end
 
 return TurnTransaction

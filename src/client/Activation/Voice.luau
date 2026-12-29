@@ -7,7 +7,7 @@ local signature = {
 	C038 = { "C038", "chronos" }, -- 시간의 특이점 · 개인 녹음 슬롯
 	C051 = { "A164", "void" },    -- 고죠 · 무량공처
 	C052 = { "A160", "arise" },   -- 성진우 · 일어나라
-	C053 = { "A171", "instinct" }, -- 무의식의 극의
+	C053 = { "NightGate", "instinct" }, -- 밤가이
 	C055 = { "A165", "cleave" },  -- 스쿠나 · 마다마다
 	C056 = { "A166_verdict", "page" },
 	C057 = { "A168", "blaze" },
@@ -63,7 +63,7 @@ end
 -- Timing in seconds from the start of the supplied voice takes. TimePosition
 -- owns the reveal while a take is live. Only the short lead and exit use dt.
 local stresses = {
-	C038 = 2.65, C051 = 4.04, C052 = 2.54, C053 = 3.90, C055 = 2.53,
+	C038 = 2.65, C051 = 4.04, C052 = 2.54, C053 = 2.865, C055 = 2.53,
 	C056 = 3.48, C057 = 2.55, C058 = 3.97, C059 = 3.64, C060 = 1.58,
 }
 Voice.lead = 0.26

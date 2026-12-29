@@ -50,7 +50,7 @@ local function drawPhoto(self, quality)
 		return false
 	end
 	local w, h = self.size.w, self.size.h
-	local scale = math.min(w / iw, h / ih)
+	local scale = math.min(w / iw, h / ih, 1 / self.size.pixelScale)
 	v.Size = UDim2.fromOffset(iw * scale, ih * scale)
 	v.Position = UDim2.fromOffset((w - iw * scale) * 0.5, (h - ih * scale) * 0.5)
 	self.photo = v
@@ -153,7 +153,8 @@ function Folio:resize(x, y, w, h)
 	local panel = k.box(self.parent, x, y, w, h, k.c.deep, 10)
 	panel.Active, panel.Name, panel.ZIndex = true, "RecipeProof", 63
 	self.panel, self.head = panel, head
-	self.size = { w = w, h = h - head - foot, framed = true }
+	local scale = self.parent:FindFirstChildOfClass("UIScale")
+	self.size = { w = w, h = h - head - foot, framed = true, pixelScale = if scale then scale.Scale else 1 }
 	local bw = math.clamp(w * 0.18, 68, 120)
 	k.fit(k.text(panel, 17, 4, w - bw - 37, head - 8, self.recipe.name, 22, k.c.white, nil, "display"), 10)
 	k.button(panel, w - bw - 10, 6, bw, head - 12, "닫기", "secondary", function()
