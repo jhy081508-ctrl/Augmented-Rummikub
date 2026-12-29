@@ -92,6 +92,14 @@ for _, p in ipairs(profiles.order) do
 					received = true
 					presentations += 1
 				end
+				-- A personal build can have a real recording slot. Advancing the
+				-- scene clock alone never fires the mock Sound's Loaded/Ended.
+				local line = runner.voice.current
+				if line then
+					advance(modules.Voice.lead + 0.01)
+					assert(line.IsLoaded and line.Ended.fn, id)
+					line.Ended.fn()
+				end
 				runner:step(6)
 			end
 			assert(received, id .. " missing for viewer " .. viewer)
