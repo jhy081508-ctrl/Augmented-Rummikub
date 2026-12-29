@@ -4,6 +4,7 @@ local K = require(script.Parent:WaitForChild("Kit"))
 local Art = require(script.Parent:WaitForChild("Art"))
 local Wardrobe = require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"):WaitForChild("Wardrobe"))
 local C = require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"):WaitForChild("Catalog"))
+local Ink = require(script.Parent:WaitForChild("Ink"))
 local Mobile = {}
 local c, box, text, btn = K.c, K.box, K.text, K.button
 local function point(input)
@@ -243,7 +244,7 @@ function Mobile.header(page, s, layout, o)
 	for i = #o.actions, 1, -1 do
 		local a = o.actions[i]
 		x -= bw + gap
-		K.iconButton(page, x, 4, bw, h, a.art, a.label, if a.style == "secondary" then "nav" else a.style, a.fn, if many then 13 else 14)
+		K.iconButton(page, x, 4, bw, h, a.art, a.label, if a.style == "secondary" then "nav" else a.style, a.fn, if many then 13 else 14, nil, if o.lobby then Ink.cap else nil)
 	end
 	x -= gap
 	layout.inline, layout.warningHeight = false, 0

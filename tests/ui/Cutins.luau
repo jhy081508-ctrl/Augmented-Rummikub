@@ -45,7 +45,7 @@ for index, p in ipairs(profiles.order) do
 	shot:destroy()
 	assert(not shot.root.Parent and #vfxLayer:GetChildren() == 0, p.key)
 end
-assert(#profiles.order == 15 and #requests == calls and s == saved)
+assert(#profiles.order == 10 and #requests == calls and s == saved)
 print("PASS", "cutins", device[1], count, peak)
 
 if movie then
@@ -186,9 +186,9 @@ press("반복 끔")
 local before = preview.shot.root
 preview:step((preview.shot.duration or profiles.duration) / preview.rate + .1)
 assert(preview.shot and not before.Parent)
-press("15종 연속")
+press(#profiles.order .. "종 연속")
 local groups = {}
-for i = 1, 15 do
+for i = 1, #profiles.order do
 	local p = preview.shot.profile
 	assert(not groups[p.key] and not preview.loop)
 	groups[p.key] = true
@@ -223,7 +223,7 @@ end
 local live = liveShot(901)
 assert(activation.voice.uses["fixture:voice"] == 1)
 key(Enum.KeyCode.F8)
-press("15종 연속")
+press(#profiles.order .. "종 연속")
 local showing = preview.shot.root
 services.Players.LocalPlayer.CharacterAdded.fn()
 assert(not live.Parent and not showing.Parent and not activation:busy() and not preview.open)
@@ -245,10 +245,10 @@ print("PASS", "gallery", device[1], "voice, all titles, series, access gate, rot
 -- Run last because the real bank caches successfully delivered content.
 if device[1] == "tablet-landscape" and not dump then
 	local slots = modules.Portraits
-	local a, b, c = slots.aizen, slots.law, slots.ekko
-	slots.aizen = { id = 101, width = 827, height = 513 }
-	slots.law = { id = "rbxassetid://102" }
-	slots.ekko = { id = "103" }
+	local a, b, c = slots.hostedReady, slots.hostedMissing, slots.hostedBlocked
+	slots.hostedReady = { id = 101, width = 827, height = 513 }
+	slots.hostedMissing = { id = "rbxassetid://102" }
+	slots.hostedBlocked = { id = "103" }
 	local delivered = 0
 	services.ContentProvider = {
 		PreloadAsync = function(_, objects)
@@ -264,12 +264,12 @@ if device[1] == "tablet-landscape" and not dump then
 	repeat
 		assert(coroutine.resume(loading))
 	until coroutine.status(loading) == "dead"
-	assert(not Art.portrait(root, "aizen"), "unexpected wait for download")
+	assert(not Art.portrait(root, "hostedReady"), "unexpected wait for download")
 	advance(2)
-	local image, width, height = Art.portrait(root, "aizen")
+	local image, width, height = Art.portrait(root, "hostedReady")
 	assert(delivered == 3 and image and image.Image == "rbxassetid://101" and width == 827 and height == 513)
 	image:Destroy()
-	assert(not Art.portrait(root, "law") and not Art.portrait(root, "ekko"))
-	slots.aizen, slots.law, slots.ekko = a, b, c
+	assert(not Art.portrait(root, "hostedMissing") and not Art.portrait(root, "hostedBlocked"))
+	slots.hostedReady, slots.hostedMissing, slots.hostedBlocked = a, b, c
 	print("PASS", "in-memory portrait replacement, pending load, rejection, preload exception")
 end

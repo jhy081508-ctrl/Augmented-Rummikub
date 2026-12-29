@@ -193,6 +193,8 @@ local function sample(t)
 end
 local signals = {
 	FocusLost = true,
+	SelectionGained = true,
+	SelectionLost = true,
 	MouseEnter = true,
 	MouseLeave = true,
 	Activated = true,
@@ -289,6 +291,12 @@ function Instance.new(kind)
 			__newindex = function(self, k, value)
 				if k == "Parent" and value then
 					table.insert(value.children, self)
+					if value.Name == "ChaosBackground" then
+						-- The drawing extends outside DeviceSafeInsets. The mock uses
+						-- the safe corner as its origin so full glass begins above it.
+						rawset(self, "AbsolutePosition", Vector2.new(-safe.l, -safe.t))
+						rawset(self, "AbsoluteSize", Vector2.new(device[2], device[3]))
+					end
 				end
 				rawset(self, k, value)
 				if k == "Name" and value == "TopbarProbe" then

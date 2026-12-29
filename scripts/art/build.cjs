@@ -58,10 +58,7 @@ function sheet(name, items, width, height) {
   save("chrome", a.canvas);
   save("stage", b.canvas);
   save("letters", l.canvas);
-  const mark = createCanvas(1024, 504), mc = mark.getContext("2d");
-  mc.scale(2, 2);
-  chrome.logo(mc);
-  save("wordmark", mark);
+  save("wordmark", require("./wordmark.cjs")());
   save("legends", await require("./legends.cjs")(root));
   save("lounge", await lounge());
   const row = (k, v) => `\t\t${k} = { ${v.join(", ")} },`;

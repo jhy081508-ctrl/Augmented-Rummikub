@@ -19,6 +19,9 @@
           "TableStyle": {
             "$path": "src/client/TableStyle.luau"
           },
+          "Ink": {
+            "$path": "src/client/Ink.luau"
+          },
           "Kit": {
             "$path": "src/client/Kit.luau"
           },

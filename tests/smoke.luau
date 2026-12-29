@@ -112,31 +112,39 @@ local function run(seed, pick, setup)
 	return m
 end
 
--- Every build has a shopping budget. With no income cards, saving the
--- two guaranteed allowances is exactly the cost of a transcendent.
+-- No income augments: two standard allowances carry over across shops.
 for seed = 1, 6 do
 	local m = Engine.new(seed, 0, 2)
 	m:startRound(0)
 	local p = m.players[1]
 	m:settle(1, 1)
-	assert(p.gold == C.shopAllowance and p.gold == 4)
+	assert(p.gold == C.shopAllowance and p.gold == 3)
 	Engine.ShopService.startShop(m, 2)
 	assert(m.shopOpen and #p.offer == C.shopSlots)
 	m:startRound(3)
 	m:settle(4, 1)
-	assert(p.gold==9)
+	assert(p.gold == 6 and C.secondShopBonus == 0)
 	Engine.ShopService.startShop(m,5)
 	assert(p.ordersLeft==1)
 end
 print("PASS baseline income and material budget")
 
--- The first draft always has a gold-earning card, and taking it leads to purchases.
+-- Character materials are now optional in slot three. Take economy when offered.
 local buys = 0
 for seed = 1, 6 do
 	local m = run(seed, function(m, p)
 		if m.phase == "draft1" then
-			assert(C.byId[p.offer[3].id].gold, "no gold card in the first draft")
-			return 3
+			assert(#p.offer == 3)
+			local pick = 1
+			for i, item in ipairs(p.offer) do
+				local character = false
+				for _, recipe in ipairs(C.collabsFor(item.id)) do
+					if recipe.character then character = true end
+				end
+				assert(not character or (i == 3 and item.collabHint))
+				if C.byId[item.id].gold then pick = i end
+			end
+			return pick
 		end
 		return 1
 	end)
@@ -146,7 +154,7 @@ for seed = 1, 6 do
 	end
 end
 assert(buys > 0)
-print("PASS gold players buy augments", buys)
+print("PASS opening choices lead to purchases", buys)
 
 -- Every collab survives a whole match in play.
 for _, combo in ipairs(C.combos) do

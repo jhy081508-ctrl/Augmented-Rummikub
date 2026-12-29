@@ -213,6 +213,37 @@ local function topRow()
 end
 update({phase="lobby",players={},seat=0,count=0,rooms={}})
 capture("empty")
+-- The lobby skin may change pigment, never hitboxes, text placement or focus order.
+if modules.Ink then
+	local function action(caption)
+		for _, child in ipairs(page:GetDescendants()) do
+			if child.Name == "Action · " .. caption then return child end
+		end
+		error("No lobby control " .. caption)
+	end
+	local button = action("방 만들기")
+	local face = button:FindFirstChildOfClass("Frame")
+	local pos, size = button.Position, button.Size
+	local label = face:FindFirstChildOfClass("TextLabel")
+	local baseline = label.Position
+	local focus
+	for _, child in ipairs(button:GetChildren()) do
+		if child.Name == "Focus" then focus = child end
+	end
+	assert(button.Active and button.Selectable and focus and not focus.Visible)
+	assert(colorText(face.BackgroundColor3) == "f2dabb" and colorText(label.TextColor3) == "141214")
+	button.SelectionGained.fn()
+	assert(focus.Visible)
+	button.MouseEnter.fn()
+	assert(colorText(face.BackgroundColor3) == "ffe9c9")
+	button.MouseButton1Down.fn()
+	assert(colorText(face.BackgroundColor3) ~= "ffe9c9")
+	assert(button.Position == pos and button.Size == size and label.Position == baseline)
+	button.MouseButton1Up.fn()
+	button.MouseLeave.fn()
+	button.SelectionLost.fn()
+	assert(not focus.Visible and colorText(face.BackgroundColor3) == "f2dabb")
+end
 local open = {
 	{ id = 7, host = "루나", count = 2, hints = false, playing = false },
 	{ id = 9, host = "밤의 경비원", count = 3, hints = true, playing = false, testMode = true },
@@ -242,11 +273,29 @@ click(page,"바로 플레이")
 assert(requests[#requests].op=="roomCreate" and requests[#requests].hints)
 update(lobbyState)
 capture("room")
+if modules.Ink then
+	local idle = false
+	for _, el in ipairs(page:GetDescendants()) do
+		if el.Name == "Action · 친구 또는 봇을 기다리는 중" then
+			idle = true
+			assert(not el.Active and not el.Selectable and not el.MouseEnter.fn and not el.Activated.fn)
+		end
+	end
+	assert(idle)
+	click(page, "추천 조합  끔")
+	assert(requests[#requests].op == "setHints" and requests[#requests].hints)
+	click(page, "3점 먼저 내기")
+	assert(requests[#requests].op == "setMode" and requests[#requests].testMode)
+end
 click(page, "＋ 봇 추가")
 assert(requests[#requests].op == "addBot" and requests[#requests].size == 1)
 local botLobby = {phase="lobby", seat=1, count=2, botCount=1, players={{},{name="봇 · 단추", botName="단추", botIcon=8, bot=true, botId=9}}}
 update(botLobby)
 capture("roomBots")
+if modules.Ink then
+	click(page, "2명이서 시작")
+	assert(requests[#requests].op == "start" and requests[#requests].size == 2)
+end
 click(page, "빼기")
 assert(requests[#requests].op == "removeBot" and requests[#requests].botId == 9)
 update(lobbyState)

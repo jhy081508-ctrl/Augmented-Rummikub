@@ -299,8 +299,7 @@ local function caption(s, t)
 	local detail = ramp(t, 0.56, 0.76) * s.alpha * (1 - s.hush)
 	local tx = s.margin - w * 0.029 * (1 - show)
 	local width = s.caption
-	local inv = s.invert
-	local high, low = if inv then black else white, if inv then black else s.light
+	local high, low = white, s.light
 	local d = math.max(3, h * 0.043)
 	frame(s.diamond, tx + h * 0.011, 0.215 * h, d, d)
 	frame(s.actor, tx + h * 0.11, 0.147 * h, width - h * 0.11, h * 0.18)
@@ -311,7 +310,7 @@ local function caption(s, t)
 	s.title.TextTransparency, s.shadow.TextTransparency = 1 - show * s.alpha, 1 - 0.54 * show * s.alpha
 	s.detail.TextTransparency, s.actor.TextTransparency = 1 - detail, 1 - fade
 	s.diamond.BackgroundTransparency, s.stroke.BackgroundTransparency = 1 - fade, 1 - 0.80 * fade
-	s.shade.BackgroundColor3 = if inv then s.light else black
+	s.shade.BackgroundColor3 = black
 	s.diamond.BackgroundColor3, s.title.TextColor3 = low, high
 	s.actor.TextColor3, s.detail.TextColor3 = low, high
 end
@@ -348,10 +347,8 @@ function Cutin:draw(view, seconds, low, reduced, scene)
 	self.dye.BackgroundTransparency, self.shade.BackgroundTransparency = 1 - self.alpha, 1 - self.alpha
 	self.top.BackgroundTransparency, self.bottom.BackgroundTransparency = 1 - self.alpha, 1 - self.alpha
 	self.hush = if self.take and not reduced then self.take.hush else 0
-	local invert = self.profile.effect == "Halt" and t > 0.59 and t < 1.09 and self.hush < 0.25
-	self.invert = invert
-	self.base.BackgroundColor3 = if invert then self.light else self.ink
-	self.dye.BackgroundColor3 = if invert then black else self.main:Lerp(black, 0.58 * self.hush)
+	self.base.BackgroundColor3 = self.ink
+	self.dye.BackgroundColor3 = self.main:Lerp(black, 0.58 * self.hush)
 	placePortrait(self, t)
 	-- The character carries the motion. Keep the eye line and the type clear.
 	Motifs[self.profile.effect](self, t)

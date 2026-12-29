@@ -1,6 +1,8 @@
 -- Runtime sprite bank. Set an approved image ID here to use a hosted Roblox
 -- texture instead of the built-in Studio atlas. Dimensions must match the manifest.
 local Art = {}
+-- Optional packed lobby print. Set to its width/height ratio in the personal copy.
+Art.inkTable = nil
 local hosted = {
 	rooftop = 0, reactions = 0, relics = 0, arsenal = 0, arcana = 0, inlay = 0, gilding = 0,
 	medals = 0, tokens = 0, crests = 0,

@@ -214,8 +214,8 @@ local function ink(label, palette, size)
 	return K.fit(label, 9)
 end
 
-function K.button(p, x, y, w, h, caption, style, fn, size, focus)
-	local v, face, palette, fh = K.cap(p, x, y, w, h, style, fn, "Action · " .. caption, focus)
+function K.button(p, x, y, w, h, caption, style, fn, size, focus, cap)
+	local v, face, palette, fh = (cap or K.cap)(p, x, y, w, h, style, fn, "Action · " .. caption, focus)
 	size = size or 18
 	ink(text(face, 6, 0, w - 12, fh, caption, size, palette[4], "center", if size >= 20 then "display" else "bold"), palette, size)
 	return v
@@ -227,8 +227,8 @@ local nav = {
 }
 
 -- Picture first, caption second. `art` is an icon index or a function(parent, x, y, d).
-function K.iconButton(p, x, y, w, h, art, caption, style, fn, size, row)
-	local v, face, palette, fh = K.cap(p, x, y, w, h, style, fn, "Action · " .. caption)
+function K.iconButton(p, x, y, w, h, art, caption, style, fn, size, row, cap)
+	local v, face, palette, fh = (cap or K.cap)(p, x, y, w, h, style, fn, "Action · " .. caption)
 	size = size or 14
 	local d = if row then math.min(fh - 8, 52) else math.min(fh - size - 9, w - 8)
 	if style == "nav" then d = math.floor(d * 0.82) end
