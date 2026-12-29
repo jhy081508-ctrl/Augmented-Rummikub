@@ -13,6 +13,7 @@ local Profiles = require(folder:WaitForChild("Profiles"))
 local Casts = require(folder:WaitForChild("Casts"))
 local Cutin = require(folder:WaitForChild("Cutin"))
 local Reveal = require(folder:WaitForChild("Reveal"))
+local Motion = require(script.Parent:WaitForChild("Motion"))
 local Controller = {}
 Controller.__index = Controller
 
@@ -241,12 +242,18 @@ function Controller:beginReveal(j)
 	-- keeps a readable card, but old items do not build a long film queue.
 	if self.reduced or (not self.serial and self.clock - j.enqueued > 2.5) then
 		shot:shorten(self.reduced)
+	else
+		shot = Motion.wrap(shot, if j.preview then nil else { byline = shot.kicker.Text, detail = def.summary or def.name }, self.low)
 	end
 	self.current = Scene.new(self.pool, j, false)
 	self.current.cutin = shot
 	self.show, j.duration = shot.root, shot.duration
 	self.elapsed, self.played, self.hit = 0, self.played + 1, false
-	if self.audio and not self.silent then
+	if shot.motion then
+		local voice = if not self.silent and not self.sandbox then self.voice else nil
+		shot:start(voice, if not self.silent then self.audio else nil, j.preview)
+		j.take = shot.take
+	elseif self.audio and not self.silent then
 		self.stopCue = shot:sound(self.audio, self.speed, self.reduced)
 	end
 end
@@ -255,10 +262,26 @@ function Controller:beginCast(j)
 	local view = self.view()
 	local labels = Casts.describe(j, view, self.catalog, Profiles, Cues)
 	local shot = Cutin.new(self.pool.layer, self.pool.kit, self.pool.art, j.profile, labels)
+	-- The glass sequence is the domain. Fusion, wards and the other
+	-- ingredients keep their own short illustrations and effects.
+	local illustrated = j.profile.key == "gojo" and Motion.available()
+	local domain = j.id == "A164" or (j.id == "C051" and j.mode == "reverse")
+	local clip = self.voice.clips[j.profile.recipe]
+	if illustrated and domain and not self.reduced and not j.miss and not j.attempt
+		and (self.clock - j.enqueued < 2.25 or self.serial)
+		and (not clip or (self.voice.uses[clip] or 0) < 2) then
+		shot = Motion.wrap(shot, if j.preview then nil else labels, self.low)
+	end
 	self.current = Scene.new(self.pool,j,false)
 	self.current.cutin = shot
-	self.show, j.duration = shot.root, Profiles.duration
+	self.show, j.duration = shot.root, shot.duration or Profiles.duration
 	self.elapsed, self.played, self.hit = 0, self.played + 1, false
+	if shot.motion then
+		local voice = if not self.silent and not self.sandbox and not j.preview then self.voice else nil
+		shot:start(voice, if not self.silent then self.audio else nil, false)
+		j.take = shot.take
+		return
+	end
 	if self.silent then return end
 	local audible = not j.miss and not j.attempt
 	if j.mode == "attack" or j.mode == "verdict" then
@@ -267,7 +290,7 @@ function Controller:beginCast(j)
 			if (target.amount or 0) > 0 then audible = true break end
 		end
 	end
-	if audible and not self.sandbox and not j.preview then
+	if audible and not self.sandbox and not j.preview and (not illustrated or domain) then
 		local _, take = self.voice:cast(j.profile.recipe)
 		j.take, shot.take = take, take
 	end
@@ -367,7 +390,9 @@ function Controller:step(dt)
 	end
 	local scene = self.current
 	local job = scene.job
-	if job.take then
+	if scene.cutin and scene.cutin.motion then
+		self.elapsed = scene.cutin:advance(realTime, self.speed)
+	elseif job.take then
 		local position, strike = job.take:step(realTime, Profiles.duration, Profiles.impact)
 		self.elapsed = position
 		if self.audio and not self.silent and not self.stopCue then

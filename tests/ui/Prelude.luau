@@ -373,6 +373,7 @@ local function setSize(spec)
 	services = {
 		SoundService = Instance.new("Folder"),
 		ReplicatedStorage = {
+			FindFirstChild = noop,
 			WaitForChild = function()
 				return folder
 			end,

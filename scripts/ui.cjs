@@ -1,4 +1,4 @@
-// Non-interactive render and interaction checks. Run with node scripts/ui.cjs [luau-executable] [--dump] [--clip] [--effects] [--audit] [--fallback] [--audio-check] [--cutin-check | --cutins | --cutin-reel | --reveals]
+// Non-interactive render and interaction checks. Run with node scripts/ui.cjs [luau-executable] [--dump] [--clip] [--effects] [--audit] [--fallback] [--motion-check] [--audio-check] [--cutin-check | --cutins | --cutin-reel | --reveals]
 // The generated fixture runs the actual UI source with deterministic signals, tween end points,
 // mock content and real game snapshots. No disk access, purchases or sounds in the simulated client.
 const { fixture, read } = require("./fixture.cjs");
@@ -22,7 +22,7 @@ for (const name of ["Sprites", ...(require("fs").existsSync(require("path").join
   content +=
     "\nmodules." + name + "=(function(script)\n" + readClient(name) + "\nend)(child)\n";
 }
-for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Recordings", "Voice", "Cues", "Casts", "Motifs", "Cutin", "Reveal", "Folio", "Controller", "Gallery", "Preview"]) {
+for (const name of ["Pool", "Queue", "Events", "Scene", "A160", "A161", "A162", "A163", "A166", "C051", "C052", "C053", "Registry", "Recordings", "Voice", "Cues", "Casts", "Motifs", "Cutin", "Reveal", "Motion", "Folio", "Controller", "Gallery", "Preview"]) {
   content +=
     "\nmodules." + name + "=(function(script)\n" + readClient("Activation/" + name) + "\nend)(child)\n";
 }
@@ -36,6 +36,7 @@ content +=
   "\nlocal function exercise(device,dump,clip,audit,effects)\n setSize(device)\n" + readClient("Game.client");
 const prismReel = process.argv.includes("--prism-reel");
 const reel = prismReel || process.argv.includes("--reel");
+const motion = process.argv.includes("--motion-check");
 const reveals = process.argv.includes("--reveals");
 const cutins = process.argv.includes("--cutins") || process.argv.includes("--cutin-check") || process.argv.includes("--cutin-reel");
 const movie = process.argv.includes("--cutin-reel");
@@ -48,7 +49,9 @@ if (trace) {
   scenes = read("tests/ui/Controls.luau") + "\n" + scenes.replace(
     "local function capture(name, frozenBoard)", "$&\n traceInputs(name)");
 }
-if (reveals) {
+if (motion) {
+  scenes = scenes.slice(0, scenes.indexOf("assert(requests[1].op")) + read("tests/ui/Motion.luau");
+} else if (reveals) {
   scenes = scenes.slice(0, scenes.indexOf("assert(requests[1].op")) + read("tests/ui/RevealFrames.luau");
 } else if (cutins) {
   scenes = scenes.slice(0, scenes.indexOf("assert(requests[1].op")) +

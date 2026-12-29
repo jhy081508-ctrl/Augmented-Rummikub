@@ -1,6 +1,12 @@
-# RUMMY CHAOS 4.8 · 달빛 옥상
+# RUMMY CHAOS 4.9 · 달빛 옥상
 
 [플레이와 조작](../README.md) · [전체 도감](../CATALOG.md) · [Studio 장소 파일](../play/RummyChaos.rbxl)
+
+## 4.9 무량공처 모션
+
+- 개인용 빌드에서 최강 고죠 사토루 완성, 반전 술식으로 무량공처 발동, 단독 영역 전개에 6초짜리 장면을 사용합니다. 도감의 **연출 재생**과 Studio의 **F8 → 고죠 사토루 → 대사 듣기**에서도 확인할 수 있습니다.
+- 실전에서는 손패와 점수판을 그대로 둡니다. 가로로 긴 보드에서는 효과 설명을 오른쪽에, 좁은 보드에서는 아래에 표시합니다. 대사를 끄면 장면은 자체 시간으로 진행합니다.
+- 공개 장소는 기존 문장을 사용합니다. 개인용 자료를 분리해 빌드하는 방법은 [모션 빌드 안내](motion-49.md)에 있습니다.
 
 ## 4.8 판 종료와 문양
 
@@ -180,6 +186,7 @@ luau tests/cutins.luau
 node scripts/ui.cjs --cutin-check
 node scripts/ui.cjs --cutin-check --fallback
 node scripts/ui.cjs --audio-check
+node scripts/ui.cjs --motion-check
 node scripts/ui.cjs --fx-check
 node scripts/ui.cjs --fx-check --fallback
 node scripts/ui.cjs --audit

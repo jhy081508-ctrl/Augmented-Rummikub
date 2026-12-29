@@ -181,7 +181,7 @@ local activation = require(script:WaitForChild("Activation"):WaitForChild("Contr
 activation.review = require(script:WaitForChild("RoundReview"))
 activation.low = touch
 activation.occupied = Vfx.occupied
-activation.folio = require(script:WaitForChild("Activation"):WaitForChild("Folio")).new(root, K, Art, C, Audio)
+activation.folio = require(script:WaitForChild("Activation"):WaitForChild("Folio")).new(root, K, Art, C, Audio, activation.voice)
 activation.vfx = Vfx
 if RunService:IsStudio() then
 	activation.preview = require(script:WaitForChild("Activation"):WaitForChild("Preview")).new(root, K, Art, Audio, C, Vfx, activation.voice)

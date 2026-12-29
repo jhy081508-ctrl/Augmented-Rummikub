@@ -2,11 +2,12 @@
 -- A local proof is never enqueued on the match controller or its voice budget.
 local Reveal = require(script.Parent:WaitForChild("Reveal"))
 local Profiles = require(script.Parent:WaitForChild("Profiles"))
+local Motion = require(script.Parent:WaitForChild("Motion"))
 local Folio = {}
 Folio.__index = Folio
 
-function Folio.new(parent, kit, art, catalog, audio)
-	return setmetatable({ parent = parent, kit = kit, art = art, catalog = catalog, audio = audio }, Folio)
+function Folio.new(parent, kit, art, catalog, audio, voice)
+	return setmetatable({ parent = parent, kit = kit, art = art, catalog = catalog, audio = audio, voice = voice }, Folio)
 end
 
 function Folio:clear()
@@ -96,10 +97,13 @@ function Folio:step(dt)
 		return
 	end
 	if motion then
-		motion += dt
+		motion = if self.shot.motion then self.shot:advance(dt, 1) else motion + dt
 		if motion >= self.shot.duration then
 			if self.stopCue then
 				self.stopCue()
+			end
+			if self.shot.motion then
+				self.shot = self.shot:finish()
 			end
 			motion, self.stopCue = nil, nil
 		end
@@ -119,7 +123,12 @@ function Folio:show(original, play)
 	self.shot = Reveal.new(self.view, self.kit, self.art, self.catalog, self.recipe, "")
 	if play then
 		self.original, self.elapsed = false, 0
-		self.stopCue = self.shot:sound(self.audio, 1, self.kit.reduced)
+		self.shot = Motion.wrap(self.shot, nil, self.low)
+		if self.shot.motion then
+			self.shot:start(self.voice, self.audio, true)
+		else
+			self.stopCue = self.shot:sound(self.audio, 1, self.kit.reduced)
+		end
 	end
 	self:step(0)
 end
@@ -131,7 +140,10 @@ function Folio:resize(x, y, w, h)
 		return
 	end
 	local k = self.kit
-	self:clear()
+	-- Reparent an in-flight film across a rotation so the audio channel,
+	-- texture, and exact frame survive rebuilding just the panel controls.
+	local keep = self.shot and self.shot.motion and self.elapsed
+	if keep then self.view.Parent = nil else self:clear() end
 	if self.panel then
 		self.panel:Destroy()
 	end
@@ -166,7 +178,15 @@ function Folio:resize(x, y, w, h)
 		end)
 	end
 	self.info = k.fit(k.text(panel, 14, h - foot, ix - 24, foot, "", 15, k.c.sub, nil, "bold", true), 9)
-	self:show(self.original, false)
+	if keep then
+		self.view.Position = UDim2.fromOffset(0, head)
+		self.view.Size = UDim2.fromOffset(w, self.size.h)
+		self.view.Parent = panel
+		self.quality = nil
+		self:step(0)
+	else
+		self:show(self.original, false)
+	end
 end
 
 function Folio:open(recipe, x, y, w, h, low)

@@ -410,6 +410,9 @@ do
 	runner.speed = 1
 	runner.audio = { play = function(name)
 		table.insert(cues, { sound = name, time = runner.elapsed })
+	end, cutin = function(name, gain, rate, hit)
+		table.insert(cues, { sound = name, time = runner.elapsed, gain = gain, rate = rate, hit = hit })
+		return function() end
 	end }
 	local variants = {
 		A160 = { "join", "attack", "acquire" }, A161 = { "reverse", "acquire" },
@@ -431,7 +434,16 @@ do
 			if job.acquire then assert(job.duration >= 1.5 and #job.targets == 0) end
 			local intro = job.spec.intro
 			local collab = string.sub(id, 1, 1) == "C"
-			if collab then assert(job.framed and intro == "combo") end
+			if collab and mode == "unlock" then
+				-- A recipe completion plays the illustrated card, with one
+				-- scheduled cue. Its later attacks retain the framed VFX path.
+				assert(job.reveal and job.duration == modules.Reveal.duration and #job.targets == 0, id)
+				assert(#cues == 1 and cues[1].sound == modules.Voice.effect(id, C.comboById[id].tier), id)
+				assert(cues[1].hit == modules.Reveal.impact and cues[1].rate == 1 and cues[1].gain > 0, id)
+				checked += 1
+				continue
+			end
+			if collab then assert(job.framed and intro == "combo", id .. "/" .. mode) end
 			if collab or job.acquire then
 				if collab then
 					assert(#cues == 1 and cues[1].sound == modules.Voice.effect(id, C.comboById[id].tier), id)
