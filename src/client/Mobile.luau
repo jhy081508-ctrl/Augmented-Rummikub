@@ -180,13 +180,53 @@ function Mobile.seat(page, s, i, x, y, w, h, target, selectSeat, inspect)
 	return { x = x, y = y, w = w, h = h }
 end
 
+-- These conditions are derived from the current public build on each
+-- snapshot. Rejoining, changing seats or replacing an ingredient cannot
+-- leave a stale warning. Growth recipes enter combos only after awakening.
+local function warningRow(page, s, seat, rect, inspect)
+	local conditions = {}
+	for _, id in ipairs(s.players[seat].combos or {}) do
+		local recipe = C.comboById[id]
+		if recipe and recipe.warning then table.insert(conditions, recipe.warning) end
+	end
+	if #conditions == 0 then return 0 end
+	local own, narrow = s.seat == seat, rect.w < 220
+	local ink = hex(if own then "3D2C12" else "481621")
+	local accent = hex(if own then "FFD276" else "FF7772")
+	local caption = hex(if own then "FFF3CB" else "FFF0DF")
+	local h = (if narrow then 17 else 4) + 18 * #conditions + 3
+	local w = rect.w
+	local panel = K.hit(page, rect.x, rect.y + rect.h + 3, w, h, function() inspect(seat) end, 6)
+	panel.Name = "WinCondition " .. seat
+	panel.BackgroundColor3, panel.BackgroundTransparency = ink, 0.04
+	K.stroke(panel, accent, 1, 0.36)
+	local markW = if narrow then w else 72
+	local markY = if narrow then 1 else (h - 16) / 2
+	local tag = if own then "내 판승 조건" else "WARNING"
+	local title = K.fit(text(panel, 3, markY, markW - 6, 16, tag, 13, accent, "center", "bold"), 10)
+	title.Name = "Signal"
+	if not narrow then
+		box(panel, markW, 5, 1, h - 10, accent).BackgroundTransparency = 0.48
+	end
+	local left, top = if narrow then 3 else markW + 4, if narrow then 17 else 3
+	for j, condition in ipairs(conditions) do
+		local line = K.fit(text(panel, left, top + 18 * (j - 1), w - left - 3, 18, condition,
+			if narrow then 14 else 15, caption, "center", "bold"), 9)
+		line.Name = "Goal " .. j
+	end
+	return h + 3
+end
+
 function Mobile.scores(page, s, x, y, width, h, target, rects, selectSeat, inspect)
 	local n = #s.players
 	local w = (width - (n - 1) * 7) / n
+	local extra = 0
+	local show = s.phase == "turn" or s.phase == "round_draft" or s.phase == "shop"
 	for i = 1, n do
 		rects[i] = Mobile.seat(page, s, i, x + (i - 1) * (w + 7), y, w, h, target, selectSeat, inspect)
+		if show then extra = math.max(extra, warningRow(page, s, i, rects[i], inspect)) end
 	end
-	return y + h + 9
+	return y + h + 9 + extra, extra
 end
 
 -- The whole top row is ours except the corner under the Roblox buttons.
@@ -206,7 +246,7 @@ function Mobile.header(page, s, layout, o)
 		K.iconButton(page, x, 4, bw, h, a.art, a.label, if a.style == "secondary" then "nav" else a.style, a.fn, if many then 13 else 14)
 	end
 	x -= gap
-	layout.inline = false
+	layout.inline, layout.warningHeight = false, 0
 	if o.lobby then return nil end
 	local room = x - left
 	local n = #s.players
@@ -214,7 +254,8 @@ function Mobile.header(page, s, layout, o)
 	-- A seat below this width can no longer show its name, tiles and gold.
 	layout.inline = not layout.portrait and n > 0 and (room - pw - n * 7) / n >= 104
 	if layout.inline then
-		Mobile.scores(page, s, left, 4, room - pw - 7, h + 1, o.target, o.rects, o.selectSeat, o.inspect)
+		local _, extra = Mobile.scores(page, s, left, 4, room - pw - 7, h + 1, o.target, o.rects, o.selectSeat, o.inspect)
+		layout.warningHeight = extra
 		left += room - pw
 	else
 		pw = room

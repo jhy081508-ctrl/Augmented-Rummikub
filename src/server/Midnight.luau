@@ -409,9 +409,6 @@ function Midnight.cast(
 end
 
 function Midnight.deal(m: State.RoundState, p: State.RoundPlayer)
-	for _,id in ipairs({"A155","A156"}) do
-		if State.hasAugment(p,id) then gold(m,p,id,2) end
-	end
 	if claim(m, p, "A131") then
 		local roll = State.rand(m, 10)
 		gold(m, p, "A131", if roll <= 5 then 3 elseif roll <= 9 then 5 else 7)
@@ -490,7 +487,7 @@ function Midnight.scoreTwentyOne(m,p,stats)
 		p.pendingFreeConvert+=1
 		say(m,p,"A151","21! +"..amount.."G · 자유 변환 +1","luck")
 		stats.houseGold = amount
-		stats.houseBreak = p.combos.C049 and not p.roundUses.C049
+		stats.houseBreak = p.links.C049 and not p.roundUses.C049
 	end
 end
 
@@ -507,7 +504,7 @@ local function tableRewards(m,p,stats,ranks)
 	if (stats.bridge or 0)>0 and claim(m,p,"A152") then
 		routeGold += gold(m,p,"A152",5)
 		local express=p.combos.C050 and not p.roundUses.C050
-		local credits=State.grantReturn(m,p,if express then 2 else 1,"A152",express)
+		local credits=State.grantReturn(m,p,if p.links.C050 then 2 else 1,"A152",express)
 		if express then
 			State.recordUsed(p,"C050")
 			sweep(m,p,"C050",4,false)
@@ -577,7 +574,7 @@ function Midnight.commit(m: State.RoundState, p: State.RoundPlayer, stats)
 			local credits=State.grantReturn(m,p,2,"C047",true)
 			say(m,p,"C047","전원 "..hits.."장 공격 · 반납권 +"..credits,"combo")
 		else
-			Attack.resolve(m,p.seat,State.getTarget(m,p.seat),2,{sourceId="A145",isSingleTarget=true,fromCommit=true})
+			Attack.resolve(m,p.seat,State.getTarget(m,p.seat),if p.links.C047 then 4 else 2,{sourceId="A145",isSingleTarget=true,fromCommit=true})
 		end
 	end
 	if largest>=2 and claim(m,p,"A146") then

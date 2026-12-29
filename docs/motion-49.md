@@ -13,9 +13,25 @@
 
 저장소의 `play/RummyChaos.rbxl`에는 재생 코드와 공용 문장이 들어 있습니다. 개인 원화, 영상 프레임, 녹음 ID는 들어 있지 않습니다. 로컬 개인용 빌드에는 프레임이 포함되므로 별도 동영상 업로드가 필요 없습니다. 대사는 기존 Roblox 오디오 ID와 재생 권한을 사용합니다.
 
-- PC는 1024×576에서 기본 24 fps, 눈과 파편이 빠르게 움직이는 구간은 48 fps입니다. 터치 기기와 큰 텍스처를 할당할 수 없는 PC는 512×288에서 24 fps를 사용합니다.
-- 두 크기 모두 같은 색상 사전을 사용합니다. 화면을 그릴 때 현재 프레임의 가로 픽셀 묶음만 풀어 하나의 `EditableImage`에 씁니다. 프레임을 건너뛰어도 직전 화면에 의존하지 않습니다.
-- 개인용 파일의 `ReplicatedStorage.ChaosMotion`에는 두 해상도의 압축본이 함께 들어갑니다. 이 폴더는 접속자에게 복제됩니다. 개인용 빌드의 원화와 프레임은 외부에 공개하지 않을 자료라면 로컬에서만 사용하세요.
+- M2 게시용 파일은 PC와 모바일에서 같은 프레임을 씁니다. 루피·나루토·탄지로·사이타마·스쿠나는 640×360, 나머지 다섯 연출은 576×324로 묶습니다. PC는 기본 24fps에서 지정한 구간만 48fps로 전환하고 모바일은 24fps를 유지합니다. 대사와 효과음은 기존 48Hz 타임라인을 따릅니다.
+- M1 보관본에는 PC와 모바일 해상도가 따로 들어 있습니다. 두 형식 모두 재생할 프레임의 가로 픽셀 묶음만 풀어 하나의 `EditableImage`에 씁니다. 프레임을 건너뛰어도 직전 화면에 의존하지 않습니다.
+- 개인용 파일의 `ReplicatedStorage.ChaosMotion`이 접속자에게 복제됩니다. 원화와 프레임은 게시해도 되는 자료만 사용하세요.
+
+## 게시용 게임 파일 만들기
+
+이 프로젝트에서 쓰는 Node.js 24와 Rojo, FFmpeg, C++17 컴파일러가 필요합니다. 최초 한 번 `scripts/motion-pack.cpp`를 컴파일해 Windows에서는 `tools/compact-pack.exe`, 그 외에는 `tools/compact-pack`에 둡니다. 실행 파일 경로는 환경 변수 `ROJO`, `FFMPEG`, `MOTION_PACK`으로 직접 지정할 수 있습니다.
+
+```powershell
+npm install --prefix tools @napi-rs/canvas pngjs
+$env:NODE_PATH = (Resolve-Path tools/node_modules).Path
+node scripts/cutins.cjs assets/collab/private/Recordings.luau --compact
+```
+
+마지막 줄의 경로가 새 로컬 `.rbxl`입니다. Rojo가 만든 큰 속성 블록을 Zstd로 다시 압축하고 복원 결과를 대조한 뒤 [Roblox의 게시 한도](https://create.roblox.com/docs/projects/place-files)인 104,857,600바이트 미만일 때만 파일을 내보냅니다. Studio에서 기존 장소를 직접 게시하거나 덮어쓰지 않습니다.
+
+- 루피·나루토·탄지로·사이타마는 `assets/collab/source`의 얼굴 원화를 사용합니다. 스쿠나는 같은 폴더의 `sukuna.jpg`와 `sukuna-grin.jpg`를 함께 사용합니다. 이 다섯 연출은 `scripts/cinematics`에서 직접 렌더링하므로 기존 전투 영상이 섞이지 않습니다.
+- 나머지 연출은 `assets/collab/private/<이름>.mp4` 또는 `assets/collab/private/packed`의 기존 M1에서 읽습니다. 열 편의 원화와 모션 자료를 로컬에 준비하세요.
+- `--compact`를 생략하면 아래 절차처럼 Rojo 프로젝트 경로를 출력합니다. 해당 모드는 `assets/collab/private/shared/<이름>.m2`가 있으면 우선 사용하고, 없으면 기존 M1 자료를 사용합니다. 연출 코드를 고친 후에는 `--compact`로 다시 렌더링합니다.
 
 ## 개인용 빌드 재생성
 

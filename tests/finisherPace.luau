@@ -12,6 +12,12 @@ local function trial(seed, seat, id)
 	local owner = m.players[seat]
 	if id ~= "control" then
 		fixture.grant(m, owner, C.comboById[id].requiredIds)
+		if id=="C053" or id=="C052" then
+			owner.awakened=id
+			owner.hunterXp=36
+			owner.opened=8
+			Engine.MatchState.recomputeCombos(m,owner)
+		end
 	end
 	m:startRound(0)
 	local room = { match = m, seats = { { bot = true, botId = 1 }, { bot = true, botId = 2 } }, botState = {} }
@@ -56,10 +62,10 @@ local function trial(seed, seat, id)
 	end
 	assert(m.phase == "over" and m.winner)
 	fixture.check(m)
-	return m.winner == seat, m.stats.turns, moves, owner.stats.attackTilesDealt, blasts
+	return m.winner == seat, owner.roundUses.turns or 0, moves, owner.stats.attackTilesDealt, blasts
 end
 
-print("build", "wins", "games", "avg_turns", "avg_plays", "avg_damage", "wins_by_2_plays", "avg_cast_commands")
+print("build", "wins", "games", "avg_owner_turns", "avg_plays", "avg_damage", "wins_by_2_turns", "avg_cast_commands")
 for _, id in ipairs({ "control", "C038", "C051", "C052", "C053", "C055", "C056", "C057", "C058", "C059", "C060" }) do
 	local wins, turns, moves, damage, fast, casts = 0, 0, 0, 0, 0, 0
 	for i = 1, repeats do
@@ -67,7 +73,7 @@ for _, id in ipairs({ "control", "C038", "C051", "C052", "C053", "C055", "C056",
 			local won, n, submitted, hits, bursts = trial(i * 701 + 103, seat, id)
 			if won then
 				wins += 1
-				if submitted <= 2 then
+				if n <= 2 then
 					fast += 1
 				end
 			end

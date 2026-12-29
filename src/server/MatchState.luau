@@ -217,7 +217,7 @@ function MatchState.grantReturn(m, p, count, source, silent)
 		local t = m.tiles[id]
 		if id ~= reserved and not p.seals[id] and not t.joker and t.n ~= 0 then eligible += 1 end
 	end
-	local room = math.min(4, eligible, #p.hand - 1) - p.pendingReturn
+	local room = math.min(if source=="C036" or source=="C039" then #p.hand else 4, eligible, #p.hand - 1) - p.pendingReturn
 	local granted = math.clamp(room, 0, count)
 	if granted > 0 then
 		p.pendingReturn += granted
@@ -242,13 +242,14 @@ function MatchState.returnChosen(m,p,ids,limit,source,attackOnly)
 		seen[id] = true
 	end
 	m.TilePool.returnAndShuffle(m.pile,p.hand,ids,m.rng)
+	MatchState.trimJokers(m, p)
 	MatchState.addEvent(m,"effect",{seat=p.seat,source=source,text="선택 반납 · 손패 -"..#ids.."장"})
 	m.revision += 1
 	return nil
 end
 
 function MatchState.addGold(m, p, amount)
-	if amount <= 0 then
+	if p.growth or amount <= 0 then
 		return 0
 	end
 	local before = p.gold
@@ -260,6 +261,11 @@ function MatchState.recomputeCombos(m, p)
 	local prev = p.combos or {}
 	local oldLinks = p.links
 	local activeMap, ids, names, links = m.C.comboList(p.owned)
+	if p.awakened then
+		activeMap[p.awakened]=true
+		table.insert(ids,p.awakened)
+		table.insert(names,m.C.comboById[p.awakened].name)
+	end
 	p.links = links
 	for _, recipe in ipairs(m.C.combos) do
 		if links[recipe.id] and not oldLinks[recipe.id] and not activeMap[recipe.id] then
@@ -278,18 +284,19 @@ function MatchState.recomputeCombos(m, p)
 	for _, cid in ipairs(ids) do
 		if not prev[cid] then
 			local cdef = m.C.comboById[cid]
+			if cdef then MatchState.logHistory(m,p.seat.."번 · "..cdef.name.." · "..cdef.desc) end
 			MatchState.emitAugment(m, "collab_unlock", cid, {
 				seat = p.seat,
-				text = (if cdef then cdef.name else cid) .. " · 3/3 완성!",
+				gate = if cid=="C053" then p.opened else nil,
+				text = (if cdef then cdef.name else cid) .. " · 완성!",
 			})
 		end
 	end
-	-- C039 immediate match-once reward: +20G
+	-- C039 immediate match-once reward: +8G
 	if activeMap.C039 and not p.matchCounts.instant_C039 then
 		p.matchCounts.instant_C039 = 1
-		MatchState.addGold(m, p, 20)
-		if m.phase == "shop" then p.ordersLeft += 2 else p.bonusOrders += 2 end
-		MatchState.emitAugment(m, "gold", "C039", { seat = p.seat, amount = 20, text = "신들의 경매장 +20G · 주문 +2" })
+		MatchState.addGold(m,p,8)
+		MatchState.emitAugment(m,"gold","C039",{seat=p.seat,amount=8,text="신들의 경매장 +8G"})
 	end
 end
 
@@ -483,6 +490,57 @@ function MatchState.playableHand(p)
 		if not p.seals[id] then table.insert(free, id) end
 	end
 	return free
+end
+
+-- Normal melds need two numbered tiles per joker. Count only tiles that
+-- can actually be used. Neither a sealed tile nor a tile on the board moves.
+local function jokerBalance(m, p, candidates)
+	local count, playable = 0, 0
+	for _, id in ipairs(p.hand) do
+		if p.seals[id] then continue end
+		playable += 1
+		local t = m.tiles[id]
+		if t.joker or t.n == 0 then
+			count += 1
+			if candidates then
+				-- Keep natural jokers ahead of manufactured ones.
+				if t.baseJoker and not t.jokerFromN then
+					table.insert(candidates, 1, id)
+				else
+					table.insert(candidates, id)
+				end
+			end
+		end
+	end
+	return math.min(3, math.floor(playable / 3)) - count
+end
+
+function MatchState.jokerRoom(m, p, wanted)
+	if not p.combos.C037 then return wanted end
+	return math.clamp(jokerBalance(m, p), 0, wanted)
+end
+
+function MatchState.trimJokers(m, p)
+	if not p.combos.C037 then return end
+	local ids = {}
+	local excess = -jokerBalance(m, p, ids)
+	for _ = 1, excess do
+		local id = table.remove(ids)
+		local t = m.tiles[id]
+		local n, c = t.jokerFromN or t.baseN, t.jokerFromC or t.baseC
+		if not n or n == 0 then
+			-- A printed joker has no prior face. The owner can freely set it.
+			n, c = MatchState.rand(m, 13), MatchState.rand(m, 4)
+			p.pendingFreeConvert += 1
+		end
+		m.TilePool.convertTile(m.tiles, id, n, c, false)
+	end
+	if excess > 0 then
+		MatchState.addEvent(m, "convert", {
+			seat = p.seat, source = "C037", count = excess,
+			text = "남는 조커 " .. excess .. "장 → 숫자패",
+		})
+	end
 end
 
 function MatchState.endEclipseTurn(p)

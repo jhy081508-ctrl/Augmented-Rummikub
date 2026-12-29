@@ -148,11 +148,15 @@ static void emit(std::vector<Byte> &data, unsigned id) {
 }
 
 int main(int argc, char **argv) {
-    check(argc == 4 || argc == 5, "usage: motion-pack input.rgba output.bin frames [width]");
-    const int width = argc == 5 ? std::atoi(argv[4]) : 1024;
+    // In shared mode the caller already selected the timeline. Do not
+    // generate a second set of frames for small screens.
+    const bool shared = argc == 8;
+    check(argc == 4 || argc == 5 || shared,
+          "usage: motion-pack input.rgba output.bin frames [width [wideMSE midMSE fineMSE]]");
+    const int width = argc >= 5 ? std::atoi(argv[4]) : 1024;
     const int frames = std::atoi(argv[3]);
     check(width >= 64 && width <= 1024 && width % 64 == 0, "use a multiple of 64 up to 1024");
-    check(frames > 0 && frames <= 288 && frames % 2 == 0, "expected pairs of 48 fps frames, up to 6s");
+    check(frames > 0 && frames <= 288 && (shared || frames % 2 == 0), "invalid frame count");
     const int height = width * 9 / 16;
     const int pixels = width * height;
     std::ifstream in(argv[1], std::ios::binary);
@@ -175,7 +179,10 @@ int main(int argc, char **argv) {
         if (smooth(p, 32, 7))
             wide.push_back(p);
     Book<32> field(wide, 0, 8192);
-    const int wideLimit = 32 * 3 * 4, midLimit = 8 * 3 * 9, fineLimit = 4 * 3 * 88;
+    const int wideLimit = 32 * 3 * (shared ? std::atoi(argv[5]) : 4);
+    const int midLimit = 8 * 3 * (shared ? std::atoi(argv[6]) : 9);
+    const int fineLimit = 4 * 3 * (shared ? std::atoi(argv[7]) : 88);
+    check(wideLimit > 0 && midLimit > 0 && fineLimit > 0, "invalid strip limits");
     for (auto p : samples) {
         if (field.error(p, field.lookup(p)) <= wideLimit)
             continue;
@@ -249,8 +256,8 @@ int main(int argc, char **argv) {
 
     // The phone track uses the same palette. Filter before sampling so small
     // eyelashes, shards and title strokes survive display at table height.
-    std::vector<Byte> phone(pixels);
-    for (int t = 0; t < frames; t += 2) {
+    std::vector<Byte> phone(shared ? 0 : pixels);
+    for (int t = 0; !shared && t < frames; t += 2) {
         Pixels source = raw.data() + t * pixels * 4;
         for (int j = 0; j < height / 2; ++j)
             for (int i = 0; i < width / 2; ++i) {
@@ -265,6 +272,10 @@ int main(int argc, char **argv) {
     check(out.good(), "could not save all frames");
     std::cerr << "Strips/frame (32, 8, 4, literal): ";
     for (int n : counts)
-        std::cerr << n / (frames * 3 / 2) << " ";
-    std::cerr << "\nPSNR " << 10 * log10(255. * 255 * 3 * pixels * frames * 1.125 / total) << " dB\n";
+        std::cerr << n / (shared ? frames : frames * 3 / 2) << " ";
+    // Keep floating-point formatting out of the Windows iostream locale facet.
+    if (total == 0)
+        std::cerr << "\nPSNR lossless\n";
+    else
+        std::fprintf(stderr, "\nPSNR %.2f dB\n", 10 * log10(255. * 255 * 3 * pixels * frames * (shared ? 1.0 : 1.125) / total));
 }

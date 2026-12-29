@@ -857,6 +857,11 @@ end
 vfxLayer:ClearAllChildren()
 show("combos")
 capture("recipes")
+click(popup,"증강")
+assert(filter==4)
+capture("augments")
+click(popup,"전체")
+assert(filter==0)
 show(nil)
 match.players[1].gold = 20
 match:settle(4, 2)
@@ -871,7 +876,7 @@ end
 do
 	local r = TestEngine.new(24, 0, 2)
 	local user = r.players[1]
-	for _, id in ipairs({"A161","A162","A167","A160"}) do
+	for _, id in ipairs({"A161","A162","A168","A160"}) do
 		assert(TestEngine.ShopService.grantAugment(r,user,id))
 	end
 	r:startRound(0)

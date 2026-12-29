@@ -93,9 +93,15 @@ function Controller:nextRound()
 end
 
 function Controller:push(job, round, preview)
+	-- The eighth gate is a single reveal, even if the opening also wins.
+	if job.id == "C053" and job.mode ~= "unlock" then return false end
 	local spec = Registry[job.id]
 	if job.mode == "unlock" and self.catalog.comboById[job.id] then
 		job.reveal = true
+		-- The local player's first view of an earned win condition must
+		-- survive a burst of simultaneous shop and draft completions.
+		job.ownReveal = not preview and self.catalog.comboById[job.id].winCondition ~= nil
+			and self.view().me == job.actor
 		spec = { grade = 4, hit = Reveal.impact / Reveal.duration }
 	elseif job.profile then
 		spec = { grade = if job.profile.recipe == job.id then 3 else 2, hit = Profiles.impact/Profiles.duration }
@@ -198,8 +204,8 @@ local function frame(self, j, scene)
 		name = recipe.name,
 		skill = j.skill, mode = j.mode, soldiers = j.soldiers, power = j.power, dodge = j.dodge,
 		technique = if j.domain then "영역 전개 · 무량공처"
-			elseif j.id == "C053" and j.mode == "attack" then "무의식의 극의 · 일격"
-			elseif j.dodge then "무의식의 극의 · 회피"
+			elseif j.id == "C053" and j.mode == "attack" then "밤가이 · 일격"
+			elseif j.dodge then "밤가이 · 회피"
 			elseif j.skill then self.catalog.byId[j.skill].name else nil,
 		text = if j.finish then j.finish.text elseif unlock then recipe.summary else Cues.result(j) or scene:caption(),
 	}, recipe, if actor then actor.name else "연습실", self.reduced, self.catalog, self.sandbox)
@@ -255,18 +261,27 @@ local function startFilm(self, j, shot)
 	shot:start(voice, if not self.silent then self.audio else nil, false)
 	j.take = shot.take
 end
+
 function Controller:beginReveal(j)
 	local view = self.view()
 	local actor = view.players and view.players[j.actor]
-	local name = if j.preview then "미리보기" elseif actor then actor.name else ""
+	local name = if j.preview then "미리보기" elseif actor then actor.name or (j.actor .. "번") else ""
 	local def = self.catalog.comboById[j.id]
 	local shot = Reveal.new(self.pool.layer, self.pool.kit, self.pool.art, self.catalog, def, name)
 	-- A purchase can complete several recipes in one update. Every family
 	-- keeps a readable card, but old items do not build a long film queue.
-	if self.reduced or (not self.serial and self.clock - j.enqueued > 2.5) then
+	if self.reduced or (j.id ~= "C053" and not j.ownReveal and not self.serial and self.clock - j.enqueued > 2.5) then
 		shot:shorten(self.reduced)
-	elseif canShow(self, j, shot.profile) then
-		shot = Motion.wrap(shot, if j.preview then nil else { byline = shot.kicker.Text, detail = def.summary or def.name }, self.low)
+	elseif j.id == "C053" or canShow(self, j, shot.profile) then
+		local caption = if j.preview then nil else {
+			byline = self.catalog.comboTierNames[def.tier] .. (if #def.requiredIds == 1 then " 각성" else " 완성")
+				.. (if def.character and not def.name:find(def.character, 1, true) then "  ·  " .. def.character else "")
+				.. (if name ~= "" then "   /   " .. name else ""),
+			title = def.name,
+			condition = def.winCondition ~= nil,
+			detail = def.winCondition or def.summary or def.name,
+		}
+		shot = Motion.wrap(shot, caption, self.low)
 	end
 	self.current = Scene.new(self.pool, j, false)
 	self.current.cutin = shot
@@ -278,6 +293,10 @@ function Controller:beginReveal(j)
 		self.stopCue = shot:sound(self.audio, self.speed, self.reduced)
 	end
 end
+
+-- Use these films on completion and on the winning play. Passive effects,
+-- failed marks and ordinary casts still get the short action card.
+local scoreFilms = { C038 = true, C056 = true, C057 = true, C058 = true, C059 = true, C060 = true }
 
 function Controller:beginCast(j)
 	local view = self.view()
@@ -294,10 +313,12 @@ function Controller:beginCast(j)
 		end
 	end
 	local illustrated = Motion.available(j.profile.key)
-	local special = j.id == "A164" or (j.id == "C051" and j.mode == "reverse")
+	local scoring = j.finish ~= nil and scoreFilms[j.id] == true
+	local special = scoring or j.id == "A164" or (j.id == "C051" and j.mode == "reverse")
 		or (j.id == "C052" and j.mode == "attack")
-	local major = special and (self.serial or self.clock - j.enqueued < 2.25) and canShow(self, j, j.profile)
-	if illustrated and major and audible and not self.reduced then
+		or (j.id == "C055" and j.summary and not j.miss)
+	local major = special and (scoring or self.serial or self.clock - j.enqueued < 2.25) and canShow(self, j, j.profile)
+	if illustrated and major and (audible or scoring) and not self.reduced then
 		shot = Motion.wrap(shot, if j.preview then nil else labels, self.low)
 	end
 	self.current = Scene.new(self.pool,j,false)
@@ -318,17 +339,18 @@ function Controller:beginCast(j)
 	end
 end
 
--- The .2s timer can finish while the first shot is still visible or waiting
--- behind another ability. Promote the same clock without replaying the line.
+-- A one-second timeout can finish while a lock is still on the board.
+-- The illustrated result owns its own film. Otherwise promote the active card.
 function Controller:scoreCast(ev)
 	if ev.source ~= "C038" then return false end
+	if not self.reduced and Motion.available("zilean") and canShow(self, {}, Profiles.byId.C038) then return false end
 	local scene = self.current
 	local function clock(j)
 		return j and j.profile and j.id == ev.source and j.actor == ev.seat
 	end
 	if scene and clock(scene.job) and self.show and self.show.Parent then
 		scene.job.finish = ev
-		scene.cutin.data.score = Casts.score(ev)
+		scene.cutin.data.score = Casts.score(ev, self.catalog)
 		table.clear(self.deferred)
 		self.queue:clear()
 		return true
@@ -462,31 +484,6 @@ function Controller:step(dt)
 	scene:track(view, t, self.low or not pool.ready)
 	scene:draw()
 	pool:finish()
-end
-
--- A quiet charge indicator lives under the redrawn UI, never in the pool.
--- Its lifetime is the authoritative note, including a late spectator's view.
-function Controller:badges(page, players, seats)
-	for i, player in ipairs(players) do
-		local r = seats[i]
-		if r and player.notes and player.notes.C053 then
-			local kit, art = self.pool.kit, self.pool.art
-			local x, y = r.x + 4, r.y + 1
-			local icon = art.activation(page)
-			if icon then
-				icon.ImageRectOffset = Vector2.new(2, 386)
-				icon.ImageRectSize = Vector2.new(124, 124)
-				icon.Size = UDim2.fromOffset(20, 25)
-				icon.Position = UDim2.fromOffset(x - 6, y)
-				icon.ZIndex = 10
-			end
-			for j = 0, 2 do
-				local pip = kit.box(page, x + 14 + j * 8, y, 6, 4, Registry.C053.color, 2)
-				pip.Name = "C053Charged"
-				pip.ZIndex = 10
-			end
-		end
-	end
 end
 
 return Controller

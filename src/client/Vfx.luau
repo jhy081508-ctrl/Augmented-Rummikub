@@ -1196,7 +1196,7 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 	local duration, impact = Vfx.timing(recipe.id, unlock, if win then "finish" else ev.mode)
 	local unique = not unlock and not reduced and Art.signatureReady() and Signature[recipe.id]
 	local o = {
-		heading = if unlock then "3 / 3   프리즘 완성" elseif win and ev.match then "매치 우승"
+		heading = if unlock then "콜라보 완성" elseif win and ev.match then "매치 우승"
 			elseif win then "판 승리   +" .. (ev.points or 1) .. "점" else "프리즘 발동",
 		title = recipe.name,
 		span = duration - Vfx.finaleBurst,

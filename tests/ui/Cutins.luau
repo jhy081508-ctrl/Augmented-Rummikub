@@ -17,7 +17,7 @@ for index, p in ipairs(profiles.order) do
 	local label = if id then profiles.title(C, id) else p.name
 	local shot = cutin.new(vfxLayer, K, Art, p, {
 		title = label,
-		byline = if id then "루나   /   " .. profiles.title(C, p.ids[2]) else "연습실",
+		byline = if id then "루나   /   " .. (profiles.title(C, p.ids[2]) or p.name) else "연습실",
 		detail = if id then "콜라보 발동" else "미연결 프리셋",
 	})
 	local known = bundledPortraits["portrait" .. p.key:gsub("_", "")]
@@ -135,6 +135,7 @@ for index, p in ipairs(profiles.order) do
 		for _, id in ipairs(p.ids) do
 			local name = profiles.title(C, id)
 			assert(preview.shot.title.Text == name and preview.shot.profile == p)
+			if #p.ids == 1 then break end
 			local old = preview.shot.root
 			press("기술 변경  ·  " .. name)
 			assert(not old.Parent)

@@ -13,7 +13,7 @@ activation.silent = true
 for i, def in ipairs(C.combos) do
 	activation:reset()
 	vfxLayer:ClearAllChildren()
-	activation:consume({ { kind = "collab_unlock", seq = 2000 + i, source = def.id, seat = 1 } }, s, s, tiles, {})
+	activation:consume({ { kind = "collab_unlock", seq = 2000 + i, source = def.id, seat = 1, gate = if def.id == "C053" then 8 else nil } }, s, s, tiles, {})
 	activation:step(.20)
 	advance(5)
 	if def.id == "C051" then capture("assemble-" .. def.id) end

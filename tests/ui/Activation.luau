@@ -9,8 +9,8 @@ local seq, frame = 20, 0
 local replay = {
 	{ "C052", 1, "C052", "attack", 0.54 },
 	{ "C051", 0, "C051", "attack", 0.46 },
-	{ "C053", 1, "C053", "charge", 0.56 },
-	{ "release", 2, "C053", "attack", 0.70 },
+	{ "C053", 1, "C053", "unlock", 0.70 },
+	{ "release", 2, "C053", "silent", 0 },
 	{ "A161", 2, "A161", "reverse", 0.61 },
 	{ "A162", 2, "A162", "ward", 0.51 },
 	{ "A163", 1, "A163", "attack", 0.24 },
@@ -93,6 +93,12 @@ local function checkCase(spec, index)
 	local key, viewer, id, mode, still = table.unpack(spec)
 	local case = cases[key]
 	apply(case, viewer)
+	if mode == "silent" then
+		assert(not activation:busy(), "later actions must not replay the eighth gate")
+		apply(cases.gateBlock, viewer)
+		assert(not activation:busy(), "blocking must not replay the eighth gate")
+		return
+	end
 	assert(activation:busy(), key)
 	local calls = #requests
 	local last = activation.queue.serial
@@ -101,7 +107,7 @@ local function checkCase(spec, index)
 	if current.id ~= id or current.mode ~= mode then
 		error(key .. " got " .. current.id .. "/" .. current.mode)
 	end
-	local skills = { C051="A163", reverseAll="A161", C052="A160", C053="A171", release="A167" }
+	local skills = { C051="A163", reverseAll="A161", C052="A160" }
 	if skills[key] then assert(current.skill == skills[key], "wrong technique for " .. key) end
 	-- An idempotent snapshot should not queue more work.
 	update(case.after[viewer], seq)
@@ -109,19 +115,12 @@ local function checkCase(spec, index)
 	layoutTree(root, safe.l, safe.t, W, H, scale.Scale)
 	if key == "verdict" then assert(last == 1 and current.number == 5 and current.targets[1].amount == 4) end
 	if key == "C051" or key == "C052" or key == "reverseAll" then assert(#current.targets == 3 and last == 1) end
-	if key == "C053" then assert(current.jokers ~= nil, "transformation was not folded into charge") end
+	if key == "C053" then assert(current.reveal and current.mode == "unlock") end
 	if key == "A163" or key == "C051" then assert(#current.origins == 4) end
 	if key == "A161" then assert(last == 1 and #current.targets[1].tiles == 4) end
 	if key == "cap" then assert(current.targets[1].amount == 0) end
 	if key == "blocked" then assert(current.credits == 1 and current.targets[1].count == 0) end
 	if key == "unlock" then assert(last == 1, "ingredient replayed after unlock") end
-	if key == "release" or key == "C053" then
-		local charged = 0
-		for _, obj in ipairs(page:GetChildren()) do
-			if obj.Name == "C053Charged" then charged += 1 end
-		end
-		assert(charged == (if key == "C053" then 3 else 0))
-	end
 	local first, captured, count = true, false, 0
 	local remaining = 500
 	local fps = if reel then 20 else 60
@@ -149,7 +148,7 @@ local function checkCase(spec, index)
 				assert(shot.root == activation.show and shot.root.Parent == vfxLayer)
 				if job.reveal then
 					assert(job.mode == "unlock" and job.duration == modules.Reveal.duration)
-					assert(#shot.parts == 3 and shot.def == C.comboById[job.id])
+					assert(#shot.parts == #C.comboById[job.id].requiredIds and shot.def == C.comboById[job.id])
 				else
 					assert(job.duration == modules.Profiles.duration and job.profile == modules.Profiles.byId[job.id])
 				end
@@ -384,7 +383,8 @@ click(preview.panel, "7종 연속 재생")
 local fullScreen = {}
 for i = 1, 1400 do
 	preview:step(.05)
-	if preview.demo then fullScreen[preview.demo.id] = true end
+	if preview.demo then fullScreen[preview.demo.id] = true
+	elseif preview.runner.current and preview.runner.current.job.reveal then fullScreen[preview.runner.current.job.id] = true end
 end
 for _, id in ipairs({"C038", "C055", "C056", "C057", "C058", "C059", "C060"}) do
 	assert(fullScreen[id],id)
@@ -418,7 +418,7 @@ do
 		A160 = { "join", "attack", "acquire" }, A161 = { "reverse", "acquire" },
 		A162 = { "ward", "acquire" }, A163 = { "attack", "acquire" },
 		A166 = { "write", "verdict", "acquire" }, C051 = { "attack", "reverse", "unlock" },
-		C052 = { "attack", "unlock" }, C053 = { "charge", "attack", "unlock" },
+		C052 = { "attack", "unlock" }, C053 = { "unlock" },
 	}
 	local checked = 0
 	for id, modes in pairs(variants) do
@@ -463,7 +463,7 @@ do
 		end
 	end
 	runner.audio = oldAudio
-	assert(checked == 20)
+	assert(checked == 18)
 	print("PASS", "stage and sound cues", viewportName, checked)
 end
 key(Enum.KeyCode.F8)

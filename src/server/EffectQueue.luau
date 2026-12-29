@@ -10,7 +10,7 @@ local Midnight = require("./Midnight")
 local Awakened = require("./Awakened")
 local EffectQueue = {}
 
-local VAULT_PAYOUT = { 2, 5, 9, 14 }
+local VAULT_PAYOUT = { 2, 4, 6, 9 }
 
 local function markR1(m, p)
 	if m.round == 1 then
@@ -19,6 +19,8 @@ local function markR1(m, p)
 end
 
 local function jokerize(m, p, count, source)
+	count = MatchState.jokerRoom(m, p, count)
+	if count == 0 then return 0 end
 	local ids = m.TilePool.jokerizeRandom(m.tiles, MatchState.playableHand(p), count, m.rng)
 	if #ids > 0 then
 		MatchState.addEvent(m, "joker", { seat = p.seat, source = source, count = #ids, text = "조커화 +" .. #ids })
@@ -104,9 +106,10 @@ function EffectQueue.onRoundStart(m:MatchState.RoundState)
 
 		-- Pair and trio upgrades replace the opening count instead of stacking it.
 		Prism.deal(m, p)
+		if p.links.C035 and p.startedSoleLast then jokerize(m,p,1,"C035") end
 		if p.links.C037 or MatchState.hasAugment(p, "A013") then
 			local base = if MatchState.hasAugment(p, "A013") then 1 else 0
-			local count = if p.combos.C037 then 4 else base + (if p.links.C037 then 1 else 0)
+			local count = if p.combos.C037 then 3 else base + (if p.links.C037 then 1 else 0)
 			local source = if p.combos.C037 then "C037" elseif p.links.C037 then "link:C037" else "A013"
 			jokerize(m, p, count, source)
 			markR1(m, p)
@@ -151,6 +154,7 @@ function EffectQueue.onRoundStart(m:MatchState.RoundState)
 			end
 		end
 		Midnight.deal(m, p)
+		MatchState.trimJokers(m, p)
 	end
 
 	MatchState.logHistory(m, string.format("판 %d 시작 (선공 %d번)", m.round, m.first))
@@ -158,6 +162,7 @@ end
 
 function EffectQueue.onBaseTurnStart(m:MatchState.RoundState, seat, now)
 	local p = m.players[seat]
+	Prism.start(m,p)
 	-- Promote pending conversion rights.
 	if p.nextTurnFreeConvert > 0 then
 		p.pendingFreeConvert += p.nextTurnFreeConvert
@@ -440,6 +445,9 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		if not isNormalInHand(m, p, nid) then
 			return "복제 대상 일반 타일을 선택하세요."
 		end
+		if MatchState.jokerRoom(m, p, 1) == 0 then
+			return "광대의 신 · 일반 패 2장당 조커 1장까지 보유할 수 있어요. (최대 3장)"
+		end
 		m.TilePool.convertTile(m.tiles, nid, 0, 0, true)
 		MatchState.addEvent(m, "joker", { seat = seat, source = "A015", count = 1, text = "복제 거울 조커화" })
 	elseif id == "A019" then
@@ -465,6 +473,7 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		p.lastAttackAddedIds = {}
 	elseif id == "A063" then
 		local roll = MatchState.rand(m, 6)
+		if p.links.C027 then roll=math.max(roll,MatchState.rand(m,6)) end
 		if MatchState.hasCollab(p, "C027") then
 			roll = 6
 			p.pendingFreeConvert += 1
@@ -516,6 +525,7 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		end
 	elseif id == "A070" then
 		local roll = MatchState.rand(m, 6)
+		if p.links.C027 then roll=math.max(roll,MatchState.rand(m,6)) end
 		local gain = if roll <= 2 then 1 elseif roll <= 5 then 2 else 3
 		p.pendingFreeConvert += gain
 		MatchState.addEvent(m, "convert", { seat = seat, source = "A070", text = string.format("기적의 주사위 %d → 변환권 +%d", roll, gain) })
@@ -902,9 +912,11 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 	-- C036 핵전쟁 (Transcendent collab)
 	if fireC036 then
 		MatchState.recordUsed(p, "C036")
-		MatchState.addEvent(m, "combo", { seat = seat, source = "C036", text = "모든 상대 10장 관통 공격" })
+		MatchState.grantReturn(m,p,math.floor(#p.hand*.7),"C036",true)
+		MatchState.addEvent(m, "combo", { seat = seat, source = "C036", text = "모든 상대 15장 관통 공격" })
 		for _, os in ipairs(opps) do
-			AttackResolver.resolve(m, seat, os, 10, {
+			m.players[os].roundUses.silence=(m.players[os].roundUses.turns or 0)+1
+			AttackResolver.resolve(m, seat, os, 15, {
 				sourceId = "C036", fromCommit = true, isSingleTarget = false, isTranscendent = true, allowEcho = false,
 				unbound = true, pierce = true,
 			})
@@ -937,20 +949,22 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		jokerize(m, p, 1, "A017")
 	end
 	-- A020 조커의 신
-	if MatchState.hasAugment(p, "A020") and stats.hasPure4Color and (p.roundUses.A020 or 0) < 2 then
+	if MatchState.hasAugment(p, "A020") and stats.hasPure4Color and (p.roundUses.A020 or 0) < 2
+		and MatchState.jokerRoom(m, p, 2) > 0 then
 		MatchState.recordUsed(p, "A020")
 		markR1(m, p)
 		jokerize(m, p, 2, "A020")
 	end
 	-- A024 황금 손길
 	if MatchState.hasAugment(p, "A024") and stats.newNormalMelds > 0 then
-		local gain = math.min(3, stats.newNormalMelds)
-		gainGold(m, p, gain, "A024")
+		local paid = p.roundUses.meldGold or 0
+		local gain = math.min(2, stats.newNormalMelds, 4 - paid)
+		p.roundUses.meldGold = paid + gainGold(m, p, gain, "A024")
 		markR1(m, p)
 	end
 	-- A026 황금 타일
-	if MatchState.hasAugment(p, "A026") and stats.hasPure4Color then
-		gainGold(m, p, if p.roundUses.A026 then 4 else 6, "A026")
+	if MatchState.hasAugment(p, "A026") and stats.hasPure4Color and not p.roundUses.A026 then
+		gainGold(m, p, 6, "A026")
 		MatchState.recordUsed(p,"A026")
 		markR1(m, p)
 	end
@@ -1006,10 +1020,9 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		local odds = ({25,50,100})[p.jackpotRolls]
 		if stats.houseBreak or stats.maxPureRun>=5 or odds==100 or MatchState.rand(m,100)<=odds then
 			MatchState.recordUsed(p,"A067")
-			local gold = MatchState.addGold(m,p,7)
+			local gold = MatchState.addGold(m,p,5)
 			if stats.houseBreak then stats.houseGold = (stats.houseGold or 0) + gold end
-			p.bonusOrders = 1
-			local msg = "+"..gold.."G · 다음 상점 재료 주문 +1회"
+			local msg = "+"..gold.."G"
 			MatchState.emitAugment(m,"luck","A067",{seat=seat,jackpot=true,name="777  JACKPOT",text=msg})
 			MatchState.logHistory(m,seat.."번 잭팟 "..msg)
 		else
@@ -1043,6 +1056,15 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		MatchState.recordUsed(p, "A098")
 		markR1(m, p)
 		jokerize(m, p, 1, "A098")
+	end
+	if p.links.C046 and not p.roundUses.linkC046 then
+		for tile in pairs(stats.placedIds or stats.usedIds) do
+			if m.tiles[tile].n==7 and not m.tiles[tile].joker then
+				p.roundUses.linkC046=1
+				AttackResolver.resolve(m,seat,MatchState.getTarget(m,seat),3,{sourceId="A119",isSingleTarget=true})
+				break
+			end
+		end
 	end
 	Midnight.commit(m, p, stats)
 	Awakened.commit(m, p, stats)
@@ -1080,9 +1102,6 @@ function EffectQueue.onNonFinalRoundEnd(m:MatchState.RoundState, results)
 		r.allowance = MatchState.addGold(m, p, allowance)
 		local rowGold = r.allowance
 		if interest then rowGold += gainGold(m, p, 2, "A155") end
-		if MatchState.hasAugment(p, "A023") then
-			rowGold += gainGold(m, p, 2, "A023")
-		end
 		if MatchState.hasAugment(p, "A031") and rankIdx > 1 then
 			rowGold += gainGold(m, p, 2, "A031")
 		end
@@ -1097,7 +1116,7 @@ function EffectQueue.onNonFinalRoundEnd(m:MatchState.RoundState, results)
 			p.futureInvestRounds += 1
 			if p.futureInvestRounds >= 2 then
 				p.matchCounts.A036_paid = 1
-				rowGold += gainGold(m, p, 10, "A036")
+				rowGold += gainGold(m, p, 8, "A036")
 			end
 		end
 		if MatchState.hasAugment(p, "A038") and p.startedSoleLast and rankIdx == 1 and not p.matchCounts.A038_paid then

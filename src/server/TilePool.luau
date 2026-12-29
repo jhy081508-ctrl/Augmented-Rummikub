@@ -87,6 +87,7 @@ function TilePool.resetRound(tiles, rng)
 		t.joker = t.baseJoker
 		t.converted = false
 		t.placedBy = nil
+		t.jokerFromN, t.jokerFromC = nil, nil
 		pile[id] = id
 	end
 	return TilePool.shuffle(pile, rng)
@@ -147,10 +148,15 @@ function TilePool.convertTile(tiles, id, n, c, toJoker)
 		return false
 	end
 	if toJoker then
+		-- Preserve the last actual face, including a player's prior conversion.
+		if not t.joker and t.n > 0 then
+			t.jokerFromN, t.jokerFromC = t.n, t.c
+		end
 		t.n = 0
 		t.c = 0
 		t.joker = true
 	else
+		t.jokerFromN, t.jokerFromC = nil, nil
 		t.n = n
 		t.c = c
 		t.joker = false

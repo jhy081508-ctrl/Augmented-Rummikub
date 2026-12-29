@@ -21,7 +21,10 @@ local function reason(s, catalog)
 	local first, second = s.results[1], s.results[2]
 	if r.kind == "combo" and win then
 		local recipe = catalog.comboById[win.id]
-		return (if recipe then recipe.name else "콜라보") .. "  ·  " .. win.text
+		if recipe and recipe.winCondition then
+			return "판승 조건 달성   ·   " .. recipe.winCondition
+		end
+		return "판승 조건 달성   ·   " .. win.text
 	end
 	if r.kind == "hand" then
 		return "손패를 모두 내려놓았습니다"
@@ -51,6 +54,17 @@ function Review.matchReason(s, catalog)
 		return catalog.maxRounds .. "판 종료  ·  최다 승점 " .. leader .. "점"
 	end
 	return "목표 승점 " .. s.targetVP .. "점 달성"
+end
+
+function Review.finalReason(s, catalog)
+	local result = Review.matchReason(s, catalog)
+	if s.review and s.prismResult and s.prismResult.seat == s.winner then
+		local def = catalog.comboById[s.prismResult.id]
+		if def and def.winCondition then
+			return (result or "최종 우승") .. "  ·  " .. def.name .. "\n" .. def.winCondition
+		end
+	end
+	return result
 end
 
 local function summary(s, catalog)
@@ -151,28 +165,32 @@ function Review.draw(parent, x, y, w, h, s, catalog, tiles, style, pieces)
 	local win = s.results[1]
 	local r = s.review
 	local why, extra = summary(s, catalog)
-	local head = if compact then (if extra then 151 else 122) else (if extra then 108 else 92)
+	local recipe = s.prismResult and catalog.comboById[s.prismResult.id]
+	local twoLines = compact or (recipe and w < 1040)
+	local descH = if twoLines then 42 else 24
+	local head = 68 + descH + (if extra then (if compact then 38 else 21) else 0)
 	local rows = if compact and #s.results > 2 then 2 else 1
 	local columns = math.ceil(#s.results / rows)
 	local line = if compact then 63 else 59
 	local foot = rows * (line + 6)
 	local title = K.panel(root, 0, 0, w, head, nil, nil, 13, "seat")
-	local d = math.min(head - 26, if compact then 57 else 74)
-	local recipe = s.prismResult and catalog.comboById[s.prismResult.id]
+	local d = math.min(head - 26, if compact then 47 else 74)
+	local emblemY = if compact then 8 else (head - d) / 2
 	if recipe then
-		K.emblem(title, 16, (head-d)/2, d, recipe, c.gold)
-	elseif not K.part(title, "trophy", 16, (head-d)/2, d, d) then
-		K.sigil(title, 16+d/2, head/2, d, c.gold, 0, true)
+		K.emblem(title, 16, emblemY, d, recipe, c.gold)
+	elseif not K.part(title, "trophy", 16, emblemY, d, d) then
+		K.sigil(title, 16+d/2, emblemY+d/2, d, c.gold, 0, true)
 	end
 	local left, right = d + 31, if compact then 12 else 187
 	local subtitle = "판 " .. s.round .. "   /   " .. (if s.winner == win.seat then "최종 우승" else "판 승리")
+	if recipe then subtitle ..= "  ·  " .. recipe.name end
 	local nameWidth = w - left - right
 	local player = name(s, r.seat)
 	local reviewing = s.phase == "review"
 	local caption = if reviewing then "다음" else "지난 판"
 	local nextStep = if reviewing then nextName[r.nextPhase] else s.round .. "판"
 	local badge = player .. "    +" .. win.points .. "점"
-	label(title, left, 7, nameWidth, 20, subtitle, 15, c.gold)
+	label(title, left, 7, if compact then nameWidth - 112 else nameWidth, 20, subtitle, 15, c.gold)
 	label(title, left, 24, if compact then nameWidth-112 else nameWidth, if compact then 37 else 35, badge,
 		if compact then 27 else 29, c.white, nil, "display")
 	if compact then
@@ -183,8 +201,9 @@ function Review.draw(parent, x, y, w, h, s, catalog, tiles, style, pieces)
 		label(title, w-164, head/2-25, 147, 21, caption, 16, c.sub, "center")
 		label(title, w-164, head/2-4, 147, 30, nextStep, 24, c.gold, "center", "display")
 	end
-	local descH = if compact then 43 else 23
-	label(title, left, 58, nameWidth, descH, why, if compact then 19 else 17, c.white, nil, "bold", true)
+	local reasonLabel = label(title, if compact then 14 else left, 58, if compact then w - 28 else nameWidth,
+		descH, why, if compact then 18 else 17, if recipe then hex("FFE3A5") else c.white, nil, "bold", true)
+	reasonLabel.Name = "WinningCondition"
 	if extra then
 		label(title, left, 58 + descH, nameWidth, if compact then 38 else 21, extra, 16, c.gold, nil, "bold", true)
 	end

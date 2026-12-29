@@ -18,7 +18,7 @@ end
 
 function Cues.result(job)
 	if job.mode == "charge" then
-		return (if job.dodge then "회피 " .. job.dodge .. "장 · 완전 충전" else "기 완전 충전  ·  3 / 3")
+		return (if job.dodge then "회피 " .. job.dodge .. "장 · 완전 충전" else "제8문 · 사문 개방")
 			.. (if (job.jokers or 0) > 0 then "  ·  조커 +" .. job.jokers else "")
 	end
 	if job.mode ~= "attack" and job.mode ~= "reverse" then
