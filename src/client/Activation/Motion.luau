@@ -1,17 +1,21 @@
--- One optional, locally packaged shot. The board, voice channel and queue
+-- Optional, locally packaged shots. The board, voice channel and queue
 -- remain owned by their callers. This player never yields in a frame callback.
 local Voice = require(script.Parent:WaitForChild("Voice"))
-local Motion = { duration = 6, impact = 4.30, hold = 5.18, motion = true }
+local Motion = { motion = true }
 Motion.__index = Motion
 
-local size = Vector2.new(1024, 576)
-local small = Vector2.new(512, 288)
+-- The header is frame counts only. Dimensions, timing and selection
+-- are trusted client data, never derived from a player or remote event.
+local tracks = {
+	gojo = { name = "InfiniteVoid", width = 1024, ticks = 288, impact = 4.30 },
+	jinwoo = { name = "ShadowArise", width = 896, ticks = 216, impact = 2.80 },
+}
 local dictionarySize = 8192 * 128 + 24576 * 32 + 32767 * 16
-local function unpackPacket(bank, index, count)
+local function unpackPacket(self, index, count)
 	local parts = table.create(count)
 	for i = 1, count do
-		local key = "motiongojo_" .. index .. "_" .. i
-		parts[i] = assert(bank:FindFirstChild(key), "Film still streaming").Value
+		local key = self.prefix .. index .. "_" .. i
+		parts[i] = assert(self.bank:FindFirstChild(key), "Film still streaming").Value
 	end
 	local codec = game:GetService("EncodingService")
 	local data = codec:Base64Decode(buffer.fromstring(table.concat(parts)))
@@ -21,7 +25,7 @@ end
 -- Each index is a horizontal span of 32, 8 or 4 pixels, with a literal for
 -- exceptional details. No inter-frame dependency or full sequence in RAM.
 local function decode(self, frame)
-	local data = unpackPacket(self.bank, frame, self.chunks[frame])
+	local data = unpackPacket(self, frame, self.chunks[frame])
 	local rgba, palette = self.rgba, self.palette
 	local cursor, dst, stop = 0, 0, buffer.len(data)
 	while cursor < stop do
@@ -49,12 +53,16 @@ end
 
 local function init(self, header)
 	local words = string.split(header, " ")
-	assert(#words == 434 and words[1] == "M1")
+	local track = self.track
+	local total = track.ticks * 3 / 2
+	assert(#words == total + 2 and words[1] == "M1", "Unexpected film timeline")
+	local size = Vector2.new(track.width, track.width * 9 / 16)
+	local small = Vector2.new(size.X / 2, size.Y / 2)
 	self.chunks = {}
-	for frame = 0, 432 do
+	for frame = 0, total do
 		local n = tonumber(words[frame + 2])
 		assert(n and n % 1 == 0 and n >= 0 and n <= 40)
-		if frame == 0 or frame > 288 or frame % 2 == 1 then
+		if frame == 0 or frame > track.ticks or frame % 2 == 1 then
 			assert(n > 0)
 		end
 		self.chunks[frame] = n
@@ -73,15 +81,15 @@ local function init(self, header)
 		self.mobile = true
 	end
 	self.size = if self.mobile then small else size
-	self.palette = unpackPacket(self.bank, 0, self.chunks[0])
+	self.palette = unpackPacket(self, 0, self.chunks[0])
 	assert(buffer.len(self.palette) == dictionarySize)
 	self.rgba = buffer.create(self.size.X * self.size.Y * 4)
-	decode(self, if self.mobile then 289 else 1)
+	decode(self, if self.mobile then track.ticks + 1 else 1)
 	local poster = self.poster
 	local kit = poster.kit
 	local root = kit.box(poster.root.Parent, 0, 0, 1, 1, Color3.fromHex("030919"))
 	self.root = root
-	root.Name, root.Active, root.Visible, root.ClipsDescendants, root.ZIndex = "InfiniteVoid", false, false, true, 17
+	root.Name, root.Active, root.Visible, root.ClipsDescendants, root.ZIndex = track.name, false, false, true, 17
 	local picture = Instance.new("ImageLabel")
 	picture.BackgroundTransparency = 1
 	picture.Name, picture.Active, picture.ZIndex = "Shot", false, 2
@@ -137,22 +145,31 @@ local function release(self)
 	self.image, self.palette, self.rgba, self.bank, self.picture = nil, nil, nil, nil, nil
 end
 
-function Motion.available()
+function Motion.available(key)
+	if not tracks[key] then
+		return nil
+	end
 	local bank = game:GetService("ReplicatedStorage"):FindFirstChild("ChaosMotion")
-	return bank and bank:FindFirstChild("motiongojo"), bank
+	return bank and bank:FindFirstChild("motion" .. key), bank
 end
 
 -- Keep the existing card alive until a real first frame is available. The
 -- public place has no personal data or remote dependency and takes this exit.
 function Motion.wrap(poster, caption, mobile)
-	if not poster.profile or poster.profile.key ~= "gojo" or poster.missing or poster.compact or poster.kit.reduced then
+	if not poster.profile or poster.missing or poster.compact or poster.kit.reduced then
 		return poster
 	end
-	local header, bank = Motion.available()
+	local key = poster.profile.key
+	local header, bank = Motion.available(key)
 	if not header then
 		return poster
 	end
+	local track = tracks[key]
 	local self = setmetatable({
+		track = track,
+		prefix = "motion" .. key .. "_",
+		duration = track.ticks / 48,
+		impact = track.impact,
 		poster = poster,
 		bank = bank,
 		caption = caption,
@@ -279,9 +296,9 @@ function Motion:draw(view, seconds, low, reduced, scene)
 	end
 	self.low, self.reduced = low or reduced, reduced
 	if not reduced and self.image then
-		local tick = math.clamp(math.floor(seconds * 48), 0, 287)
+		local tick = math.clamp(math.floor(seconds * 48), 0, self.track.ticks - 1)
 		local frame = if self.mobile
-			then 289 + math.floor(tick / 2)
+			then self.track.ticks + 1 + math.floor(tick / 2)
 			elseif self.chunks[tick + 1] > 0 then tick + 1
 			else tick
 		if frame ~= self.frame then
@@ -307,7 +324,7 @@ function Motion:draw(view, seconds, low, reduced, scene)
 		return card:draw(view, card.hold or 0.98, low, true, scene)
 	end
 	layout(self, view, seconds)
-	local fade = math.clamp(math.max(1 - seconds / 0.12, (seconds - 5.74) / 0.26), 0, 1)
+	local fade = math.clamp(math.max(1 - seconds / 0.12, (seconds - self.duration + 0.26) / 0.26), 0, 1)
 	self.picture.ImageTransparency = fade
 	self.root.BackgroundTransparency = fade
 	if self.by then

@@ -63,7 +63,7 @@ end
 -- Timing in seconds from the start of the supplied voice takes. TimePosition
 -- owns the reveal while a take is live. Only the short lead and exit use dt.
 local stresses = {
-	C038 = 2.65, C051 = 4.04, C052 = 2.04, C053 = 3.90, C055 = 2.53,
+	C038 = 2.65, C051 = 4.04, C052 = 2.54, C053 = 3.90, C055 = 2.53,
 	C056 = 3.48, C057 = 2.55, C058 = 3.97, C059 = 3.64, C060 = 1.58,
 }
 Voice.lead = 0.26

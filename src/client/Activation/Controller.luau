@@ -23,7 +23,7 @@ function Controller.new(layer, kit, art, audio, catalog, view)
 	return setmetatable({
 		pool = Pool.new(layer, kit, art), queue = Queue.new(), audio = audio, voice = voice,
 		catalog = catalog, view = view, clock = 0, deferred = {}, elapsed = 0, played = 0,
-		pieces = {}, speed = 1, low = false, reduced = false, serial = false,
+		pieces = {}, speed = 1, low = false, reduced = false, serial = false, films = {},
 	}, Controller)
 end
 
@@ -63,6 +63,12 @@ function Controller:reset(keepVoice)
 	self.elapsed, self.clock = 0, 0
 	table.clear(self.deferred)
 	self.pieces = {}
+end
+
+function Controller:newMatch()
+	self:reset()
+	self.voice:newMatch()
+	table.clear(self.films)
 end
 
 -- A shop can end the instant the last buyer takes a third ingredient.
@@ -139,7 +145,7 @@ end
 function Controller:holdResult()
 	self.queue:clear()
 	table.clear(self.deferred)
-	if self.current and self.current.job.take then return end
+	if self.current and (self.current.job.take or (self.current.cutin and self.current.cutin.motion)) then return end
 	self:stop()
 end
 
@@ -230,8 +236,25 @@ local function progress(self, job)
 	return math.min(1, self.elapsed / job.duration)
 end
 
--- The public source ID picks one immutable profile. All of its moves share
--- the shot, voice slot, SFX and time curve. Descriptive text is the only input.
+-- Only player-facing shots spend a use. Limit the long scene even when
+-- sound is muted or an unapproved recording cannot be fetched.
+local function canShow(self, j, profile)
+	if not profile then return false end
+	if j.preview or self.sandbox then return true end
+	local clip = self.voice.clips[profile.recipe]
+	return (self.films[profile.key] or 0) < 2 and (not clip or (self.voice.uses[clip] or 0) < 2)
+end
+
+local function startFilm(self, j, shot)
+	local live = not j.preview and not self.sandbox
+	if live then
+		local key = shot.profile.key
+		self.films[key] = (self.films[key] or 0) + 1
+	end
+	local voice = if live and not self.silent then self.voice else nil
+	shot:start(voice, if not self.silent then self.audio else nil, false)
+	j.take = shot.take
+end
 function Controller:beginReveal(j)
 	local view = self.view()
 	local actor = view.players and view.players[j.actor]
@@ -242,7 +265,7 @@ function Controller:beginReveal(j)
 	-- keeps a readable card, but old items do not build a long film queue.
 	if self.reduced or (not self.serial and self.clock - j.enqueued > 2.5) then
 		shot:shorten(self.reduced)
-	else
+	elseif canShow(self, j, shot.profile) then
 		shot = Motion.wrap(shot, if j.preview then nil else { byline = shot.kicker.Text, detail = def.summary or def.name }, self.low)
 	end
 	self.current = Scene.new(self.pool, j, false)
@@ -250,9 +273,7 @@ function Controller:beginReveal(j)
 	self.show, j.duration = shot.root, shot.duration
 	self.elapsed, self.played, self.hit = 0, self.played + 1, false
 	if shot.motion then
-		local voice = if not self.silent and not self.sandbox then self.voice else nil
-		shot:start(voice, if not self.silent then self.audio else nil, j.preview)
-		j.take = shot.take
+		startFilm(self, j, shot)
 	elseif self.audio and not self.silent then
 		self.stopCue = shot:sound(self.audio, self.speed, self.reduced)
 	end
@@ -262,14 +283,21 @@ function Controller:beginCast(j)
 	local view = self.view()
 	local labels = Casts.describe(j, view, self.catalog, Profiles, Cues)
 	local shot = Cutin.new(self.pool.layer, self.pool.kit, self.pool.art, j.profile, labels)
-	-- The glass sequence is the domain. Fusion, wards and the other
-	-- ingredients keep their own short illustrations and effects.
-	local illustrated = j.profile.key == "gojo" and Motion.available()
-	local domain = j.id == "A164" or (j.id == "C051" and j.mode == "reverse")
-	local clip = self.voice.clips[j.profile.recipe]
-	if illustrated and domain and not self.reduced and not j.miss and not j.attempt
-		and (self.clock - j.enqueued < 2.25 or self.serial)
-		and (not clip or (self.voice.uses[clip] or 0) < 2) then
+	-- A recruitment or a fully blocked wave must not spend the monarch's
+	-- next command. A sweep has one public job even with several targets.
+	local audible = not j.miss and not j.attempt
+	if j.mode == "attack" or j.mode == "verdict" then
+		-- One defended seat can flag an attempt even when another took tiles.
+		audible = false
+		for _, target in ipairs(j.targets) do
+			if (target.amount or 0) > 0 then audible = true break end
+		end
+	end
+	local illustrated = Motion.available(j.profile.key)
+	local special = j.id == "A164" or (j.id == "C051" and j.mode == "reverse")
+		or (j.id == "C052" and j.mode == "attack")
+	local major = special and (self.serial or self.clock - j.enqueued < 2.25) and canShow(self, j, j.profile)
+	if illustrated and major and audible and not self.reduced then
 		shot = Motion.wrap(shot, if j.preview then nil else labels, self.low)
 	end
 	self.current = Scene.new(self.pool,j,false)
@@ -277,20 +305,11 @@ function Controller:beginCast(j)
 	self.show, j.duration = shot.root, shot.duration or Profiles.duration
 	self.elapsed, self.played, self.hit = 0, self.played + 1, false
 	if shot.motion then
-		local voice = if not self.silent and not self.sandbox and not j.preview then self.voice else nil
-		shot:start(voice, if not self.silent then self.audio else nil, false)
-		j.take = shot.take
+		startFilm(self, j, shot)
 		return
 	end
 	if self.silent then return end
-	local audible = not j.miss and not j.attempt
-	if j.mode == "attack" or j.mode == "verdict" then
-		audible = false
-		for _, target in ipairs(j.targets) do
-			if (target.amount or 0) > 0 then audible = true break end
-		end
-	end
-	if audible and not self.sandbox and not j.preview and (not illustrated or domain) then
+	if audible and not self.sandbox and not j.preview and (not illustrated or major) then
 		local _, take = self.voice:cast(j.profile.recipe)
 		j.take, shot.take = take, take
 	end
