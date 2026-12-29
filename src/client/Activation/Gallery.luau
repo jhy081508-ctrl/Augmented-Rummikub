@@ -4,6 +4,7 @@ local folder = script.Parent
 local Profiles = require(folder:WaitForChild("Profiles"))
 local Cutin = require(folder:WaitForChild("Cutin"))
 local Reveal = require(folder:WaitForChild("Reveal"))
+local Motion = require(script.Parent:WaitForChild("Motion"))
 local Gallery = {}
 
 function Gallery.clear(p, keepLine)
@@ -42,6 +43,14 @@ function Gallery.play(p, audition)
 			detail = if p.hideArt then "에셋 누락 테스트" else "연출 미리보기",
 		}, p.hideArt)
 	end
+	if not (p.still or p.kit.reduced) and (p.move == 1 or p.tourIndex or profile.ids[p.move] == "A164") then
+		p.shot = Motion.wrap(p.shot, nil, p.low)
+	end
+	if p.shot.motion then
+		p.shot:start(if audition then p.voice else nil, if p.sound then p.audio else nil, true)
+		p.take = p.shot.take
+		return
+	end
 	if audition and p.voice then
 		p.stopLine, p.take = p.voice:audition(profile.recipe)
 		p.shot.take = p.take
@@ -61,7 +70,9 @@ function Gallery.step(p, dt, rate)
 	end
 	local duration = p.shot.duration or Profiles.duration
 	if not p.held then
-		if p.take then
+		if p.shot.motion then
+			p.elapsed = p.shot:advance(dt, rate)
+		elseif p.take then
 			local position, strike = p.take:step(dt, duration, p.shot.impact or Profiles.impact)
 			p.elapsed = position
 			if strike and p.sound and p.audio and p.audio.cutin then
@@ -87,6 +98,9 @@ function Gallery.step(p, dt, rate)
 			-- Finishing never returns to a blank board. Keep the illustrated
 			-- pose until the user changes selection, presses Stop or exits.
 			p.held = true
+			if p.shot.motion then
+				p.shot, p.take = p.shot:finish(), nil
+			end
 			if p.stopCue then
 				p.stopCue()
 				p.stopCue = nil
@@ -99,7 +113,7 @@ function Gallery.step(p, dt, rate)
 	end
 	local t = if p.held then p.shot.hold or 0.98 else p.elapsed
 	p.shot:draw(p.view, t, p.low, p.held or p.still or p.kit.reduced)
-	local label = if quality == "full"
+	local label = if p.shot.motion and not p.held and p.shot.image then "모션 원화" elseif quality == "full"
 		then "원화"
 		elseif quality == "album" then "미리보기"
 		elseif quality == "loading" then "불러오는 중"
@@ -153,7 +167,7 @@ function Gallery.controls(p, key, nextRow)
 			end
 			p.loop, p.series, p.tourIndex = false, nil, nil
 			Gallery.play(p, true)
-			if not p.stopLine then
+			if not p.stopLine and not p.take then
 				p.status.Text = "경기 대사 재생 중"
 			end
 		end)

@@ -66,7 +66,7 @@ local stresses = {
 	C038 = 2.65, C051 = 4.04, C052 = 2.04, C053 = 3.90, C055 = 2.53,
 	C056 = 3.48, C057 = 2.55, C058 = 3.97, C059 = 3.64, C060 = 1.58,
 }
-local lead = 0.26
+Voice.lead = 0.26
 local Take = {}
 Take.__index = Take
 
@@ -125,7 +125,7 @@ function Take:step(dt, span, hit)
 			if accent then pose = hit end
 		end
 	else
-		pose = hit * 0.27 * smooth(self.age / lead)
+		pose = hit * 0.27 * smooth(self.age / Voice.lead)
 	end
 	self.pose = math.min(span, math.max(self.pose, pose))
 	return self.pose, accent
@@ -212,7 +212,7 @@ local function begin(self, clip, take)
 		sound:Play()
 		if sound.IsLoaded then ready() end
 	end
-	if take then task.delay(lead, play) else play() end
+	if take then task.delay(Voice.lead, play) else play() end
 end
 
 -- A manual Studio audition uses the same channel and mute switch. It must

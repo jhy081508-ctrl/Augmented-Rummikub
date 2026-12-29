@@ -1,12 +1,12 @@
-# RUMMY CHAOS 4.8 · 달빛 옥상
+# RUMMY CHAOS 4.9 · 달빛 옥상
 
 2~4명이 12장씩 들고 시작하는 Roblox 숫자 타일 게임입니다. 테이블에 직접 조합을 만들고, 판 사이에 모은 증강으로 다음 판의 전략을 바꿔 보세요.
 
-[**Roblox Studio용 게임 파일**](https://github.com/jhy081508-ctrl/Augmented-Rummikub/raw/refs/heads/main/play/RummyChaos.rbxl) · [증강 179종과 콜라보 26종](CATALOG.md) · [4.8 판 종료와 문양](docs/RELEASE.md#48-판-종료와-문양) · [4.7 원화와 완성 연출](docs/reveals-47.md) · [4.6 화면 비교](docs/ui-regression-report.md) · [4.5 캐릭터 컷인](docs/cutins-45.md) · [빌드 안내](docs/RELEASE.md)
+[**Roblox Studio용 게임 파일**](https://github.com/jhy081508-ctrl/Augmented-Rummikub/raw/refs/heads/main/play/RummyChaos.rbxl) · [증강 179종과 콜라보 26종](CATALOG.md) · [4.9 무량공처 모션](docs/motion-49.md) · [4.8 판 종료와 문양](docs/RELEASE.md#48-판-종료와-문양) · [4.7 원화와 완성 연출](docs/reveals-47.md) · [4.6 화면 비교](docs/ui-regression-report.md) · [4.5 캐릭터 컷인](docs/cutins-45.md) · [빌드 안내](docs/RELEASE.md)
 
 ![달빛 옥상 매칭 방 목록](docs/lobby.png)
 
-**도감 → 미리보기**에서 재료를 모으기 전에도 콜라보 26종의 완성 연출을 볼 수 있습니다. 공개본은 전용 문장을 사용하며 개인용 빌드에서는 준비된 원화를 확대할 수 있습니다.
+**도감 → 미리보기**에서 재료를 모으기 전에도 콜라보 26종의 완성 연출을 볼 수 있습니다. 공개본은 전용 문장을 사용하며 개인용 빌드에서는 준비된 원화를 확대할 수 있습니다. 모션이 포함된 개인용 4.9에서는 **최강 고죠 사토루 → 미리보기 → 연출 재생**으로 6초짜리 무량공처를 볼 수 있습니다.
 
 4.6에서는 상아 타일과 녹색 펠트, 등급별 증강 프레임을 적용했습니다. 조합 손잡이에 점 세 개가 보이면 작업 중이고, 느낌표는 확인이 필요한 조합, 체크는 완성된 조합입니다. [가로 화면](docs/landscape.png)과 [세로 화면](docs/mobile.png)을 비교할 수 있습니다.
 

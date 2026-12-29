@@ -23,6 +23,7 @@ for (const [, type, body] of model.matchAll(
 // Optional release gate for a shareable place built without personal media.
 if (args.includes("--public")) {
   assert(![...values.keys()].some(k => k.startsWith("portrait")), "bundled personal portrait in public file");
+  assert(![...values.keys()].some(k => k.startsWith("motion")), "private film in public file");
   const voice = scripts.get("Recordings") || "";
   const portrait = (scripts.get("Portraits") || "").replace(/^\s*--.*$/gm, "");
   const entries = [...voice.matchAll(/^\s*\w+\s*=\s*([^,]+),/gm)];
@@ -46,6 +47,7 @@ for (const folder of ["shared", "server", "client", "client/Activation"]) {
   }
 }
 assert.equal(scripts.size, 0, "unmapped scripts");
+if (values.has("motiongojo")) require("./motion.cjs").verify(values);
 const packed = fs.readdirSync("assets/packed").filter((f) => f.endsWith(".txt"));
 assert.equal(values.size, packed.length);
 for (const path of packed) {
