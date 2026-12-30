@@ -16,6 +16,19 @@ const head=`M0 -10 H1024 V-6 H778 Q797 8 813 3 Q812 63 855 91
   Q181 259 198 226 Q209 192 276 158
   Q284 137 316 120 Q308 75 332 34 L358 14 L345 -2Z`
 const chest='M-10 775 Q83 604 227 615 Q372 634 400 602 Q422 592 418 528 L584 528 L595 577 Q610 636 668 605 Q855 551 1000 790Z'
+// Split at the hinge just in front of the ear. Preserve the upper teeth
+// on a separate exposure as the lower jaw foreshortens in perspective.
+const teeth='M327 402 Q454 312 627 401 L619 432 Q597 469 581 444 C571 375 388 380 388 425 Q351 461 327 402Z'
+function laughingCel(im){
+  const top=crop(im,head),g=ctx(top),body=crop(im,chest),p=ctx(body)
+  // Carry the ear and the loose curls below it with the jaw. Overlap
+  // one row at the hinge so subpixel camera motion can't open a seam.
+  const jaw=crop(top,'M0 396 H1024 V600 H0Z')
+  g.clearRect(0,398,1024,210)
+  p.clip(path(chest))
+  p.drawImage(im,426,574,154,19,402,525,205,66)
+  return {head:top,chest:body,jaw,teeth:crop(im,teeth),tongue:tongue(im)}
+}
 // Only this small interior patch moves. Fade its edges to transparent before
 // lifting it, so the teeth and mouth outline never double up.
 function tongue(im){
@@ -75,19 +88,28 @@ function cloud(g,t,x,y,side,r,front,phase){
   g.restore();g.restore()
 }
 function smile(g,t,m,x,y,z,theta,beat,day){
-  const laugh=sin(t*9.6-.46)
+  // The pause before the second phrase is quieter than the downbeats.
+  const pause=bell(t,1.03,1.72,2.15)
+  const laugh=sin(t*9.6-.46)*(1-.7*pause)
+  const shout=bell(t,2,2.67,2.95)+bell(t,2.94,3.48,4.08)+bell(t,4.06,4.35,4.93)
+  const shoulder=bell(t,1.12,1.87,2.51)-.53*shout
   at(g,x,y,z,theta);g.translate(-483,-333)
-  g.drawImage(m.chest,0,0)
-  // Neck and shoulders stay planted as the head rocks back.
-  at(g,479,540-6*beat+2.7*laugh,1,.022*sin(t*6.05)-.024*beat)
+  g.drawImage(m.chest,0,-6*shoulder+2.7*sin(t*9.6-1.36))
+  at(g,479,540-8*beat+3.2*laugh-8*shout,1,.021*sin(t*6.05)-.018*beat+.025*pause)
   g.translate(-479,-540)
   g.drawImage(m.head,0,0)
+  // Closing the jaw moves the lower row of teeth toward the upper row.
+  const close=16+9*pause+5*doubleBeat(t)-8*beat-6*shout+2*laugh
+  at(g,0,397,1,0,1-close/177)
+  g.translate(0,-397)
+  g.drawImage(m.jaw,0,0)
   g.save()
   g.clip(path('M330 404 Q440 320 625 400 Q589 542 478 543 Q343 539 330 404Z'))
   // Move the painted tongue inside the existing silhouette of the smile.
   const lift=2+7.5*beat+4*(.5+.5*laugh)
   g.drawImage(m.tongue,366,413-lift)
-  g.restore()
+  g.restore();g.restore()
+  g.drawImage(m.teeth,0,0)
   const glowBeat=.35+.37*day+.21*beat
   glow(g,329,340,64,96,'#ff8a31',glowBeat*.34)
   glow(g,582,340,53,20,'#ff755c',beat*.19)
@@ -95,12 +117,15 @@ function smile(g,t,m,x,y,z,theta,beat,day){
   glow(g,407+118*(.5+.5*cos(t*2.2)),373,47,10,'#fffbe2',.33+.36*beat)
   g.restore();g.restore()
 }
-async function build(){
-  const im=await portrait('luffy')
-  const m={tongue:tongue(im),head:crop(im,head),chest:crop(im,chest)}
+function doubleBeat(t){
+  return bell(t,.9,1.13,1.4)+bell(t,2.7,2.92,3.1)+bell(t,3.83,4.06,4.21)
+}
+async function build(restored){
+  const im=restored?.portrait??await portrait('luffy')
+  const m=laughingCel(im)
   const clouds={map:nebula(121)}
   return function draw(g,t){
-    const beat=Math.max(...beats.map(b=>hit(t,b,8.3)))
+    const beat=Math.max(...beats.map(b=>bell(t,b-.105,b+.014,b+.236)))
     const lean=ease(t,.23,1.4),close=ease(t,1.76,3.15),day=ease(t,3.45,4.38)
     const sun=out(t,impact,impact+.53),flash=hit(t,impact,7.45),settle=ease(t,4.65,5.5)
     const focus=close-sun

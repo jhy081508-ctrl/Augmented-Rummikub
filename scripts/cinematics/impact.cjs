@@ -1,8 +1,8 @@
-// Saitama. The pause before the line carries the weight. The only impact
-// is a sweep of red ink and the return of colour to the original portrait.
+// Saitama. Hold on the eyes through the pause, then pull out to the
+// original red glove for a single stroke before the seal comes back.
 const {W,H,TAU,clamp,mix,ramp,ease,out,hit,bell,hash,frac,canvas,ctx,at,fade,fill,solid,
   grad,radial,path,shape,line,oval,glow,flare,edges,noise,legend}=require('./stage.cjs')
-const {portrait,strip}=require('./plates.cjs')
+const {portrait,crop,strip,rayField}=require('./plates.cjs')
 const {camera,titleShade,flecks,shade}=require('./portrait.cjs')
 const {sin,cos,PI}=Math
 const impact=187/48
@@ -57,8 +57,52 @@ function glare(g,x,y,side,a){
   g.restore()
 }
 
-async function build(){
-  const im=await portrait('saitama'),gray=inked(im),stamp=brush()
+const glovePath=`M142 472 Q130 446 151 426 L182 389 Q191 377 201 389
+  Q219 364 230 381 Q245 386 249 417 Q281 414 300 451 Q319 475 306 518
+  Q291 550 231 537 L185 512 Q150 508 152 479Z`
+
+function followThrough(g,im,glove,t){
+  const enter=ease(t,impact-.431,impact-.26)
+  const clear=1-ease(t,impact+.013,impact+.078)
+  if(!enter||!clear)return
+  const u=Math.pow(ramp(t,impact-.265,impact+.052),2.38)
+  const recoil=bell(t,impact-.344,impact-.235,impact-.032)
+  fade(g,ease(enter,0,.13))
+  // Truck back to reveal the bent arm. Only the front plane receives
+  // the rapid change of perspective, so the head doesn't grow with it.
+  at(g,517-5*enter,274+15*enter,mix(2.76,1.065+.06*recoil+.23*u,enter),-.031+.058*u)
+  g.translate(-655+143*enter,-424+81*enter)
+  if(t<=impact+.013){
+    g.drawImage(im,0,0)
+    fill(g,grad(g,10,17,768,622,'#2105107b','#24132624','#09041591'),0,0,im.width,im.height)
+    glow(g,637,421,281,101,'#fe7433',.23+.17*recoil)
+  }
+  const z=1+.15*recoil+6.8*u
+  const x=222+39*(z-1),y=457-27*(z-1)
+  const angle=-.128*u
+  // Short, tapering exposure behind the knuckles. Keep the leading edge
+  // sharp and leave the original ink strokes visible on the fingers.
+  if(u>.01&&t<impact)for(let i=3;i>=1;i--){
+    const trail=z*(1-.091*i)
+    at(g,x+18*i,y+6*i,trail,angle)
+    fade(g,.14*enter)
+    g.drawImage(glove,-222,-457)
+    g.restore();g.restore()
+  }
+  at(g,x,y,z,angle)
+  g.globalAlpha*=clear
+  g.drawImage(glove,-222,-457)
+  glow(g,-41,-19,71,59,'#ff311a',.32+u*.68)
+  g.restore()
+  g.restore()
+  rayField(g,t*.57,360,310,(.23+u*.69)*clear,'#fff3d9',729,86,121)
+  edges(g,433,274,.84*clear)
+  g.restore()
+}
+
+async function build(restored){
+  const im=restored?.portrait??await portrait('saitama'),gray=inked(im),stamp=brush()
+  const glove=crop(im,glovePath)
   return function draw(g,t){
     const lift=ease(t,.1,1.8),push=ease(t,1.89,2.85),still=ease(t,2.98,3.81)
     const beat=hit(t,impact,9),release=out(t,impact,impact+.46),fall=ease(t,4.34,5.25)
@@ -94,6 +138,7 @@ async function build(){
       g.restore();g.restore()
     }
     flecks(g,t+.13*release,711,46,'#ff4721',.65,221)
+    followThrough(g,im,glove,t)
     solid(g,'#f15321',beat*.38,'lighter')
     flare(g,477,261,808,'#ff2b15',beat,-.048)
     titleShade(g,251,315,253,147,'#130207',release*.87)

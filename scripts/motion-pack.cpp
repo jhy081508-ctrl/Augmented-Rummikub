@@ -37,7 +37,7 @@ template <int N> struct Book {
     std::vector<Strip> palette;
     const int base;
 
-    int train(It begin, It end, int start, int count) {
+    int train(It begin, It end, int start, int count, bool indexed = false) {
         int node = (int)tree.size();
         tree.emplace_back();
         int size = int(end - begin);
@@ -74,12 +74,20 @@ template <int N> struct Book {
                     int half = std::clamp(int(std::round(count * std::sqrt(double(a)) /
                                                          (std::sqrt(double(a)) + std::sqrt(double(b))))),
                                           1, count - 1);
-                    int left = train(begin, middle, start, half);
-                    int right = train(middle, end, start + half, count - half);
+                    if (indexed)
+                        half = a;
+                    int left = train(begin, middle, start, half, indexed);
+                    int right = train(middle, end, start + half, count - half, indexed);
                     tree[node] = {left, right, dim, pivot, start};
                     return node;
                 }
             }
+        }
+        if (indexed) {
+            // Only the search tree is new. All old frames must continue to
+            // address the very same strips when we replace a shot.
+            tree[node].index = int((*begin - reinterpret_cast<Pixels>(palette.data())) / sizeof(Strip));
+            return node;
         }
         std::int64_t sum[N * 4]{};
         for (It i = begin; i != end; ++i)
@@ -89,8 +97,19 @@ template <int N> struct Book {
             palette[start][j] = Byte((sum[j] + size / 2) / size);
         return node;
     }
-    Book(Samples &samples, int offset, int capacity) : palette(capacity), base(offset) {
+    Book(Samples &samples, int offset, int capacity, std::istream *source) : palette(capacity), base(offset) {
         tree.reserve(2 * capacity);
+        if (source) {
+            check(source->read((char *)palette.data(), palette.size() * sizeof(Strip)).good(),
+                  "invalid source dictionary");
+            Samples used;
+            for (const auto &strip : palette)
+                if (strip[3] != 0)
+                    used.push_back(strip.data());
+            check(!used.empty(), "empty source dictionary");
+            train(used.begin(), used.end(), 0, int(used.size()), true);
+            return;
+        }
         train(samples.begin(), samples.end(), 0, capacity);
     }
     int lookup(Pixels p) const {
@@ -150,9 +169,13 @@ static void emit(std::vector<Byte> &data, unsigned id) {
 int main(int argc, char **argv) {
     // In shared mode the caller already selected the timeline. Do not
     // generate a second set of frames for small screens.
-    const bool shared = argc == 8;
+    const bool shared = argc == 8 || argc == 9;
     check(argc == 4 || argc == 5 || shared,
-          "usage: motion-pack input.rgba output.bin frames [width [wideMSE midMSE fineMSE]]");
+          "usage: motion-pack input.rgba output.bin frames [width [wideMSE midMSE fineMSE [dictionary]]]");
+    std::ifstream original;
+    if (argc == 9)
+        original.open(argv[8], std::ios::binary);
+    std::istream *source = argc == 9 ? &original : nullptr;
     const int width = argc >= 5 ? std::atoi(argv[4]) : 1024;
     const int frames = std::atoi(argv[3]);
     check(width >= 64 && width <= 1024 && width % 64 == 0, "use a multiple of 64 up to 1024");
@@ -173,12 +196,12 @@ int main(int argc, char **argv) {
         return e <= 4 * threshold * width;
     };
     Samples wide, medium, fine, samples;
-    for (size_t i = 0; i < raw.size(); i += 32 * 4 * 5)
+    for (size_t i = 0; !source && i < raw.size(); i += 32 * 4 * 5)
         samples.push_back(raw.data() + i);
     for (auto p : samples)
         if (smooth(p, 32, 7))
             wide.push_back(p);
-    Book<32> field(wide, 0, 8192);
+    Book<32> field(wide, 0, 8192, source);
     const int wideLimit = 32 * 3 * (shared ? std::atoi(argv[5]) : 4);
     const int midLimit = 8 * 3 * (shared ? std::atoi(argv[6]) : 9);
     const int fineLimit = 4 * 3 * (shared ? std::atoi(argv[7]) : 88);
@@ -190,7 +213,7 @@ int main(int argc, char **argv) {
             if (smooth(p + 32 * i, 8, 117))
                 medium.push_back(p + 32 * i);
     }
-    Book<8> shape(medium, 8192, 24576);
+    Book<8> shape(medium, 8192, 24576, source);
     for (auto base : samples) {
         if (field.error(base, field.lookup(base)) <= wideLimit)
             continue;
@@ -202,11 +225,15 @@ int main(int argc, char **argv) {
             fine.push_back(p + 16);
         }
     }
-    Book<4> edge(fine, 32768, 32767);
+    Book<4> edge(fine, 32768, 32767, source);
+    check(!source || source->peek() == EOF, "source dictionary has trailing bytes");
     field.save(out);
     shape.save(out);
     edge.save(out);
-    std::cerr << "Training strips " << wide.size() << " " << medium.size() << " " << fine.size() << "\n";
+    if (source)
+        std::cerr << "Preserving source dictionary\n";
+    else
+        std::cerr << "Training strips " << wide.size() << " " << medium.size() << " " << fine.size() << "\n";
     double total = 0;
     int counts[4]{};
     auto encode = [&](Pixels frame, int length) {

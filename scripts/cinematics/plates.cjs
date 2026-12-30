@@ -1,12 +1,12 @@
 // Compositing primitives shared by the personal cut-ins. The recovered panel
 // stays in source-pixel coordinates. Animated details get their own mattes.
-const {loadImage,Path2D}=require('@napi-rs/canvas')
+const {readPanel}=require('../source-panel.cjs')
 const {
   canvas,ctx,at,fade,fill,grad,radial,shape,path,line,oval,glow,hash,frac,TAU,
   mix,clamp,bell,hit,ease,noise
 }=require('./stage.cjs')
 const {sin,cos,sqrt,abs,PI}=Math
-const portrait=key=>loadImage('assets/collab/source/'+key+'.png')
+const portrait=key=>readPanel(key).original
 function crop(img,mask){
   const layer=canvas(img.width,img.height),p=ctx(layer)
   p.clip(path(mask));p.drawImage(img,0,0)

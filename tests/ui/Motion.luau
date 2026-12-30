@@ -382,6 +382,39 @@ for _, small in ipairs({ false, true }) do
 	assert(movie.motion and movie.shared and movie.size.X == 576 and movie.size.Y == 324)
 	assert(movie:draw(book.size, 1.25 / 48, small, false) and movie.frame == 1)
 	assert(movie:draw(book.size, 3.25 / 48, small, false) and movie.frame == (if small then 3 else 4))
+	if small then
+		for _ = 1, 12 do movie:advance(1 / 60) end
+		assert(movie:draw(book.size, 11.25 / 48, true, false) and movie.frame == 12)
+		movie:advance(0.09)
+		assert(movie:draw(book.size, 15.25 / 48, true, false) and movie.frame == 16)
+		for _ = 1, 5 do movie:advance(1 / 30) end
+		assert(movie:draw(book.size, 23.25 / 48, true, false) and movie.frame == 23)
+		for _ = 1, 14 do movie:advance(1 / 60) end
+		assert(movie:draw(book.size, 35.25 / 48, true, false) and movie.frame == 36)
+		assert(movie:draw(book.size, 37.25 / 48, true, false) and movie.frame == 37)
+	end
+	-- Simulate a 60 Hz screen whose sound clock updates at 12 Hz.
+	local active = movie.take
+	local take = { started = true, position = 0, sound = { TimePosition = 0 } }
+	movie.take, movie.elapsed = take, 0.26
+	for i = 1, 120 do
+		take.sound.TimePosition = (i - i % 5) / 60
+		local before = movie.elapsed
+		local t = movie:advance(1 / 60)
+		assert(t > before and math.abs(t - (0.26 + i / 60)) < 1 / 48)
+	end
+	take.sound.TimePosition = 2.8
+	assert(math.abs(movie:advance(1 / 60) - 3.06) < 0.001)
+	take.sound.TimePosition = 0
+	assert(movie:advance(1 / 60) > 3.06)
+	-- A stalled or reset playhead cannot make the impact run away.
+	for _ = 1, 60 do movie:advance(1 / 60) end
+	assert(math.abs(movie.elapsed - 3.16) < 0.001)
+	take.sound.TimePosition = 3.65
+	assert(math.abs(movie:advance(1 / 60) - 3.91) < 0.001)
+	take.closed = true
+	assert(movie:advance(1 / 60) > 3.91)
+	movie.take = active
 	book:close()
 	assert(freed == created)
 end

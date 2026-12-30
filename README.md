@@ -1,10 +1,12 @@
-# RUMMY CHAOS 5.2 · 달빛 옥상
+# RUMMY CHAOS 5.3 · 달빛 옥상
 
 2~4명이 12장씩 들고 시작하는 Roblox 숫자 타일 게임입니다. 테이블에 직접 조합을 만들고, 판 사이에 모은 증강으로 다음 판의 전략을 바꿔 보세요.
 
 [**Roblox Studio용 게임 파일**](https://github.com/jhy081508-ctrl/Augmented-Rummikub/raw/refs/heads/main/play/RummyChaos.rbxl) · [증강 179종과 콜라보 26종](CATALOG.md) · [5.2 로비와 대기실](docs/RELEASE.md#52-로비와-대기실) · [5.0 성진우 일어나라](docs/motion-50.md) · [4.9 무량공처 모션](docs/motion-49.md) · [4.8 판 종료와 문양](docs/RELEASE.md#48-판-종료와-문양) · [4.7 원화와 완성 연출](docs/reveals-47.md) · [4.6 화면 비교](docs/ui-regression-report.md) · [캐릭터 컷인](docs/cutins-45.md) · [빌드 안내](docs/RELEASE.md)
 
 ![공개판의 방 목록과 판화 로고](docs/lobby.png)
+
+**5.3**에서는 원화 연출 8종을 다듬고, 모바일에서 화면 갱신 속도에 따라 빠른 동작을 최대 48fps로 재생합니다. 개인판의 이전 연출을 이어 쓰려면 [개인용 컷인 빌드 안내](docs/cutins-45.md#53-원화-모션)를 확인하세요. GitHub의 게임 파일에는 공용 연출과 재생 코드가 들어 있습니다.
 
 **5.2**에서는 버튼과 타일판 조작을 그대로 두고 로비와 대기실의 색과 글자를 바꿨습니다. 공개판은 달빛 옥상 배경을 씁니다. 개인용 그림과 녹음은 [별도 빌드](docs/cutins-45.md#로컬-studio용-사본)에서만 연결합니다.
 

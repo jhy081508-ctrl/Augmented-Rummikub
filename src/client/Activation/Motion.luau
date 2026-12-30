@@ -199,6 +199,7 @@ function Motion.wrap(poster, caption, mobile)
 		elapsed = 0,
 		profile = poster.profile,
 		mobile = mobile,
+		cadence = 0,
 		data = poster.data,
 		title = poster.title,
 	}, Motion)
@@ -226,17 +227,47 @@ function Motion:start(voice, audio, audition)
 	end
 end
 
+-- Shared films already contain the extra exposures. Prove that a phone
+-- can present them before opting in, and back off faster than we opt in.
+-- A long pause or tab switch must not count as a series of slow frames.
+local function sampleCadence(self, dt)
+	if not self.shared or not self.mobile or dt <= 0 then return end
+	local step = if dt <= 1 / 46 then 1 elseif dt >= 1 / 38 then -3 else 0
+	self.cadence = math.clamp(self.cadence + step, 0, 12)
+	if self.cadence >= 10 then
+		self.burst = true
+	elseif self.cadence <= 3 then
+		self.burst = false
+	end
+end
+
+-- Sound can publish the same playhead across several Heartbeats. Let the
+-- film coast between readings, then gently correct small timing errors.
+-- Seek forward on a real jump and never rewind on stale/ended readings.
+local function spokenTime(self, take, dt)
+	local head = take.sound.TimePosition
+	local t, predicted = self.elapsed, self.elapsed + dt
+	-- Allow one sparse audio update (10 Hz) without letting the hit land
+	-- seconds before a buffering voice. Voice closes a failed take.
+	if type(head) ~= "number" or not (head > take.position and head < math.huge) then
+		return math.max(t, math.min(predicted, Voice.lead + take.position + 0.10))
+	end
+	take.position = head
+	local target = Voice.lead + head
+	local drift = target - predicted
+	if drift > 0.10 then return target end
+	-- A callback that includes time spent loading isn't all playback time.
+	if dt > 0.10 then return math.max(t, target) end
+	return math.max(t, math.min(target + 0.10, predicted + math.clamp(drift * 0.36, -dt * 0.16, dt * 0.16)))
+end
+
 function Motion:advance(dt, rate)
+	sampleCadence(self, dt)
 	local take = self.take
 	local t = self.elapsed
 	if take and not take.closed then
 		if take.started then
-			local head = take.sound.TimePosition
-			take.position = math.max(take.position, head)
-			-- TimePosition may update less often than Heartbeat. Interpolate
-			-- within one frame only; never accumulate drift over the speech.
-			local spoken = Voice.lead + take.position
-			t = math.max(t, spoken, math.min(t + dt, spoken + 1 / 48))
+			t = spokenTime(self, take, dt)
 		else
 			t = math.min(t + dt, Voice.lead)
 		end
@@ -319,8 +350,8 @@ function Motion:draw(view, seconds, low, reduced, scene)
 	self.low, self.reduced = low or reduced, reduced
 	if not reduced and self.image then
 		local tick = math.clamp(math.floor(seconds * 48), 0, self.track.ticks - 1)
-		-- Mobile can skip the extra in-between frames without a duplicate film.
-		if self.shared and self.mobile then
+		-- Even exposures are always present. Drop only optional in-betweens.
+		if self.shared and self.mobile and not self.burst then
 			tick -= tick % 2
 		end
 		local frame = if self.secondary
