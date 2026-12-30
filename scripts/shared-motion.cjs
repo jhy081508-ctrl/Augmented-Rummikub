@@ -42,9 +42,12 @@ function reader(track, key) {
 
 function expand(track, key, ticks) {
   const packet = reader(track, key);
-  const book = packet(0);
+  return decode(track.width, packet(0), ticks, packet);
+}
+
+function decode(width, book, ticks, packet) {
   assert.equal(book.length, dictionary);
-  const bytes = track.width * track.width * 9 / 4;
+  const bytes = width * width * 9 / 4;
   const raw = Buffer.allocUnsafe(bytes * ticks.length);
   let cursor = 0;
   for (const [i, tick] of ticks.entries()) {
@@ -74,6 +77,30 @@ function run(exe, args, input) {
   if (result.error) throw result.error;
   if (result.stderr.length) console.error(result.stderr.toString().trim());
   assert.equal(result.status, 0, exe + " failed");
+}
+
+// With a donor, retain every unedited packet (including the palette) byte
+// for byte. A partial take cannot safely introduce new palette indices.
+function assemble(key, width, ticks, encoded, donor) {
+  const packets = donor ? donor.packets.slice() : Array(tracks[key].ticks + 1).fill(null);
+  if (donor) {
+    assert.equal(width, donor.width);
+    assert(encoded.subarray(0, dictionary).equals(donor.book), "palette changed under restored frames");
+  } else {
+    packets[0] = pack(encoded.subarray(0, dictionary));
+  }
+  let offset = dictionary;
+  for (const tick of ticks) {
+    const len = encoded.readUInt32LE(offset);
+    offset += 4;
+    assert(len && offset + len <= encoded.length);
+    packets[tick + 1] = pack(encoded.subarray(offset, offset + len));
+    offset += len;
+  }
+  assert.equal(offset, encoded.length);
+  const sizes = packets.map(packet => packet?.length ?? 0);
+  const header = Buffer.from(JSON.stringify({key, width, sizes}) + "\n");
+  return Buffer.concat([header, ...packets.filter(Boolean)]);
 }
 
 // These profiles are drawn from local source art at build time. Keep the
@@ -113,25 +140,7 @@ function create(key, width, wide, mid, fine, mode) {
     assert.equal(fs.statSync(raw).size, width * width * 9 / 4 * ticks.length);
     run(process.env.MOTION_PACK || (process.platform === "win32" ? "tools/compact-pack.exe" : "tools/compact-pack"),
         [raw, bin, ticks.length, width, wide, mid, fine].map(String));
-    const encoded = fs.readFileSync(bin);
-    const sizes = Array(track.ticks + 1).fill(0);
-    const chunks = [];
-    function save(index, bytes) {
-      const compressed = pack(bytes);
-      sizes[index] = compressed.length;
-      chunks.push(compressed);
-    }
-    save(0, encoded.subarray(0, dictionary));
-    let offset = dictionary;
-    for (const tick of ticks) {
-      const len = encoded.readUInt32LE(offset);
-      offset += 4;
-      save(tick + 1, encoded.subarray(offset, offset + len));
-      offset += len;
-    }
-    assert.equal(offset, encoded.length);
-    const header = Buffer.from(JSON.stringify({key, width, sizes}) + "\n");
-    const output = Buffer.concat([header, ...chunks]);
+    const output = assemble(key, width, ticks, fs.readFileSync(bin));
     console.error(name, ticks.length, "frames", output.length, "bytes");
     return output;
   } finally {
@@ -145,8 +154,9 @@ if (require.main === module) {
   fs.writeFileSync(path.join("tools", "release", name), data);
 }
 
-// Keep all desktop impact frames and let mobile sample the even ticks.
+// Shared frames can be sampled at the device's available playback rate.
 function widthFor(key) {
   return portraits.has(key) ? 640 : 576;
 }
-module.exports = { compact: key => create(key, widthFor(key), 18, 42, 198, "bursts"), widthFor };
+module.exports = { compact: key => create(key, widthFor(key), 18, 42, 198, "bursts"),
+  widthFor, decode, assemble, run };

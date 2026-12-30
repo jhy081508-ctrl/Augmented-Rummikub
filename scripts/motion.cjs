@@ -6,8 +6,8 @@ const z = require("node:zlib");
 const assert = require("node:assert/strict");
 
 const dictionary = 8192 * 128 + 24576 * 32 + 32767 * 16;
-// Each track uses a 48 Hz clock. Only high-motion windows keep both
-// pictures in each pair on desktop. The phone track always runs at 24 Hz.
+// Each track uses a 48 Hz clock. M2 keeps extra pictures in high-motion
+// windows for desktop and fast phones. M1 has a separate 24 Hz mobile copy.
 const tracks = {
   luffy: { width: 1024, ticks: 264, bursts: [[96, 143], [176, 217]] },
   naruto: { width: 1024, ticks: 216, bursts: [[63, 103], [124, 161]] },

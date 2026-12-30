@@ -70,131 +70,7 @@ function grin(g,pic,t){
     legend(g,t-.13,229,324,'영역전개','',48,'#ff1d3a','#ffb6a7',true);g.restore()
   }
 }
-const handL='M378 675 L448 613 L462 590 L482 572 Q512 543 530 490 L534 442 L552 420 L570 353 L576 340 L584 310 Q591 298 601 312 L611 328 L616 369 L615 442 L627 675Z'
-const handR='M611 369 L610 318 L619 303 Q632 283 650 303 L657 334 L668 342 L687 422 Q703 465 725 482 L732 529 L755 574 L775 600 L826 623 L857 675 L608 675 L612 470Z'
-const coat='M43 708 L56 637 Q81 600 120 583 L140 518 L177 492 L228 455 Q251 441 311 433 L335 423 L358 377 Q336 369 354 335 Q367 288 475 301 L785 300 Q894 282 922 306 Q940 308 940 356 L954 402 L946 417 L964 448 Q1021 456 1046 503 L1049 528 Q1142 539 1159 598 L1164 711Z'
-const headShape=`M404 -2 H848 Q839 33 834 55 L845 47 L834 85 L859 73 L842 106
-  L856 102 Q839 139 806 130 L796 164 Q813 145 827 155 Q833 162 815 207
-  Q815 239 796 296 Q791 312 767 304 Q758 342 743 365 L692 411
-  Q622 466 604 445 L555 411 Q500 369 486 356 L472 306 Q440 307 437 300
-  Q421 258 417 194 Q409 137 424 146 L443 173 L437 115 L416 112 L400 120
-  L414 97 L392 82 L416 69 L404 57 L426 47 L400 27Z`
-// The source portrait already has both temple markings and cheek contours.
-// Only the small patch behind the moving fingers has to be reconstructed.
-function skinPlate(pic,width,height,ox,oy,d,soft){
-  const layer=canvas(width,height),p=ctx(layer),mask=canvas(width,height),m=ctx(mask)
-  // Sample an unobscured part of this same cheek, including its paper grain.
-  p.drawImage(pic,525,294,45,42,0,0,width,height)
-  m.translate(ox,oy)
-  m.filter='blur('+soft+'px)'
-  for(let i=0;i<3;i++)shape(m,d,'#ffffff')
-  p.globalCompositeOperation='destination-in'
-  p.drawImage(mask,0,0)
-  return layer
-}
-function separate(pic){
-  return {
-    art:pic,
-    skin:skinPlate(pic,184,170,-524,-278,
-      'M536 421 Q560 359 574 312 Q579 297 602 300 Q638 273 658 298 Q667 322 693 410 L614 462 Z',4),
-    lids:skinPlate(pic,126,104,62,54,
-      'M-43 -30 Q-20 -16 37 -7 Q41 1 46 16 Q32 33 -7 34 Q-46 32 -43 -30Z',2.9),
-  }
-}
-function sealFace(g,plate,t,open,energy){
-  const pic=plate.art
-  g.save()
-  g.clip(path(headShape))
-  g.drawImage(pic,0,0)
-  g.drawImage(plate.skin,524,278)
-  shape(g,'M611 284 Q612 289 614 295 Q611 291 611 284Z M538 354 Q611 380 690 364 Q618 384 538 354Z','#69181b')
-  fill(g,grad(g,580,78,610,435,'#29061835','#ff4c140c','#46021942'),390,0,483,460)
-  for(let side of [-1,1]){
-    const x=side<0?531:701
-    at(g,x,238,-side,0,1)
-    if(open<.99){
-      const o=ease(open,.18,.95)
-      const lid='M-40 '+(5-o*32)+' Q-11 '+(38-53*o)+' 39 '+(16-8*o)
-      fade(g,1-ease(open,.69,.97))
-      g.drawImage(plate.lids,-62,-54)
-      glow(g,-4,7,54,25,'#952922',.24*(1-o),.21,'source-over')
-      if(o>.03){
-        g.save();g.clip(path(lid+' Q-10 49 -40 '+(5-32*o)+'Z'))
-        g.scale(-side,1);g.drawImage(pic,-x,-238);g.restore()
-      }
-      shape(g,lid+' Q-9 '+(45-53*o)+' -42 '+(1-32*o)+'Z','#490c18')
-      shape(g,'M-29 '+(-9-18*o)+' Q-9 '+(10-16*o)+' 23 6 Q-11 '+(13-16*o)+' -29 '+(-9-18*o)+'Z','#9b442ecf')
-      g.restore()
-    }
-    const light=energy*ease(open,.53,.98)
-    glow(g,0,1,36,27,'#ff1424',light*.73)
-    glow(g,0,2,12,11,'#ef082f',light*.86)
-    flare(g,4,-3,95,'#ff2042',light*1.11)
-    g.restore()
-  }
-  g.restore()
-}
-function fingers(g,i){
-  const d=i?handR:handL
-  const tone=i?grad(g,622,377,752,582,'#ffbe7f','#fa864c','#cc432a'):grad(g,591,332,471,565,'#ffd287','#fa9755','#eb4929')
-  g.save();g.clip(shape(g,d,tone,'#650f19',2.8))
-  if(i){
-    shape(g,'M613 381 Q628 351 647 365 L655 403 L686 476 L722 508 L780 614 L655 608 L610 565Z','#e27545')
-    shape(g,'M610 401 L632 492 Q637 555 657 576 L705 647 L625 635 L601 649Z','#aa221c')
-    shape(g,'M611 381 Q618 359 641 366 L651 411 L675 492 L701 523 L732 559 L797 610 L826 619 L845 657 Q721 656 692 634 L656 582 L635 506 L627 431Z',grad(g,654,384,717,584,'#ffbd75','#ff9551','#ed4c2b'),'#781a18',1.65)
-    shape(g,'M650 306 L657 340 L650 336 L645 318 L646 305Z M644 365 L649 399 L640 393 L637 376 L639 364Z','#761325')
-    shape(g,'M718 602 L758 621 L804 629 L765 627Z M703 485 L721 497 L716 497Z M709 494 L719 500 L722 504Z','#82211c')
-    shape(g,'M613 380 Q619 364 634 365 L644 375 L641 367 Q621 357 613 380Z','#ffe7ac')
-  }else{
-    shape(g,'M571 387 Q582 351 605 366 L614 381 L610 450 L596 549 L554 640 L465 614Z',grad(g,580,365,516,548,'#ffbf76','#fb9e56','#f76733'),'#792318',1.7)
-    shape(g,'M613 376 Q608 444 579 544 L541 631 L617 655 L633 396Z','#b6221e')
-    shape(g,'M579 346 L582 312 L590 306 L591 331 L586 340Z M578 401 L578 373 L586 366 L586 399Z','#801327')
-    shape(g,'M478 594 Q528 522 533 484 Q526 557 507 564Z M548 475 L558 452 L549 491Z M455 619 L479 606 L502 615 L478 609Z','#8a1b1b')
-    shape(g,'M579 363 L567 407 L541 463 L525 512 L540 440 L560 411 L570 363Z','#ffda89')
-  }
-  shape(g,'M535 628 Q594 643 606 635 L615 675 L608 634 Q626 619 695 638 L762 653 L689 646 L625 638 L612 682 L603 642Z','#790e17')
-  g.restore()
-}
-
-function seal(g,plate,t,x,y,s,join,energy,open,angle){
-  const pic=plate.art
-  at(g,x,y,s,angle);g.translate(-615,-238)
-  const breath=sin(5*t)*3
-  at(g,616,426+breath,1+.012*cos(5*t),angle*-.28);g.translate(-616,-426)
-  clipArt(g,pic,coat)
-  shape(g,'M329 446 L358 377 Q336 369 354 335 Q377 298 474 301 L775 299 Q903 278 928 311 L955 402 L945 417 L961 448 Q970 478 905 516 L842 555 L590 554 L372 486Z',grad(g,372,307,829,541,'#ee211e','#be0c1b','#980415','#5d0613'),'#330317',2)
-  shape(g,'M353 338 Q396 310 481 321 L513 336 L745 318 Q944 289 912 349 Q883 379 759 399 L498 397Z','#750416')
-  shape(g,'M354 339 Q447 462 719 403 L867 377 Q692 436 579 461 Q407 418 354 339Z','#ce0e19')
-  shape(g,'M435 410 L567 502 L431 457 L472 479 L405 450 L503 510Z M858 515 L946 417 L943 441Z','#5f031b')
-  shape(g,'M754 402 Q903 384 922 329 L929 346 Q919 378 844 390Z M372 316 L404 308 L481 307 L424 313Z','#ff593aa8')
-  shape(g,'M447 685 L455 595 Q496 542 509 506 L538 411 L561 363 L647 359 L689 424 L744 535 L769 611 L852 685Z','#190612')
-  shape(g,'M494 367 L662 354 L791 336 L740 480 L670 540 L525 507Z',grad(g,615,381,618,533,'#7a0211','#dd0c17','#530417'))
-  shape(g,'M398 392 Q452 467 572 486 L592 527 Q437 482 398 392Z M638 469 L774 439 L838 389 L775 446 L692 493Z','#810211')
-  g.restore()
-  at(g,617,243-12*join+10*(1-open)+breath,1.01,angle*.2+.012*cos(t*4));g.translate(-616,-238)
-  sealFace(g,plate,t,open,energy)
-  // Locks sweep in opposite directions with the wind from the first cut.
-  for(let i=0;i<10;i++){
-    let q=i/9,side=i<5?-1:1,root=431+q*365,base=48+34*abs(q*2-1),dx=side*(24+39*hash(i+5))+8*sin(t*6+i),dy=64+88*hash(i+75)
-    shape(g,'M'+(root-25)+' '+(base-36)+' Q'+(root+dx*.61-22)+' '+(base-65)+' '+(root+dx)+' '+(base-dy)+' Q'+(root+dx*.53+14)+' '+(base-42)+' '+(root+15)+' '+base+'Z',grad(g,root,base,root+dx,base-dy,'#be151c00','#a91220','#ef4843'))
-    shape(g,[root,base-17,root+dx*.61+8*side,base-.67*dy,root+dx*.54,base-.61*dy],'#ff997251')
-  }
-  g.restore()
-  // The left and right hands pivot independently at the wrist. They meet
-  // at the index pads and continue together on a single plane.
-  let settle=14*hit(t,1.96,12)
-  for(let i=0;i<2;i++){
-    let side=i?1:-1
-    at(g,614+side*((1-join)*42-1.1*join),674+(1-join)*84+settle+breath*.5,1,side*(1-join)*.185)
-    g.translate(-614,-674)
-    fingers(g,i)
-    shape(g,i?'M613 318 Q635 271 653 315 L660 340 L686 421 Q702 461 725 482 L731 518':'M454 607 Q512 546 530 490 L534 442 L553 412 L572 348 L584 310 Q599 292 610 327',null,'#6e1720',1.6)
-    g.restore()
-  }
-  flare(g,614,343+settle,184,'#ff3351',hit(t,1.96,7)*.9)
-  g.restore()
-}
-
+const {sealShot}=require('./seal.cjs')
 
 // Settle on the supplied smile. The final shot is the untraced portrait.
 // Edge feathering happens outside the eye and cheek, in the dark margin.
@@ -296,37 +172,43 @@ function slashWake(g,q){
     g.restore()
   }
 }
-async function build(){
-  const [grinning,praying]=await Promise.all([art('sukuna-grin'),art('sukuna')])
-  const final=finalPortrait(grinning),sealPlate=separate(praying)
+// When repairing a private place, only the middle exposure needs new art.
+// The original smile, text and last shot stay in the owner's existing film.
+async function build(restored){
+  const [grinning,praying]=restored?[null,restored.portrait]:await Promise.all([art('sukuna-grin'),art('sukuna')])
+  const final=grinning&&finalPortrait(grinning),closeup=sealShot(praying)
+  const outgoing=restored&&restored.picture(56/48)
   const clouds={map:nebula(144)},domain=makeDomain(clouds)
   const layer=canvas(),a=ctx(layer),single=canvas(),b=ctx(single)
-  function closeup(g,t){
-    fill(g,radial(g,510,216,633,'#ff3432','#b80c33','#2a0218','#040111'))
-    atmosphere(g,clouds,t,'#c32342',.79,-.2)
-    for(let i=0;i<17;i++){
-      const x=frac(hash(i+245)+t*.024)*1440-200
-      const size=8+38*hash(i+71)
-      shape(g,[x,600,x+325,-50,x+325+size,-50,x+size,600],i%2?'#25031b9c':'#100412dd')
+  function opening(t){
+    a.save()
+    fill(a,'#110211')
+    if(outgoing){
+      // Continue the original camera push across the first two cuts.
+      const pose=v=>{
+        const move=ease(v,1.06,1.47)
+        return [713-187*move,178+104*move,.779+.77*move,-.060+.058*move]
+      }
+      const [cx,cy,cs,angle]=pose(56/48),[x,y,s,r]=pose(t)
+      at(a,x,y,s/cs,r-angle)
+      a.drawImage(outgoing,-cx,-cy,W,H)
+      glow(a,236-cx,330-cy,226,71,'#190517',ease(t,1.16,1.26),0,'source-over')
+      glow(a,214-cx,330-cy,190,42,'#180416',ease(t,1.16,1.24),0,'source-over')
+      a.restore()
+    }else{
+      grin(a,grinning,t)
+      petals(a,t,.5,0,true,22)
     }
-    petals(g,t,.88,0,false,12)
-    const meet=out(t,1.52,1.96),power=hit(t,1.96,8)+out(t,1.85,2.18)*.68
-    const z=1.51+.57*ease(t,1.48,2.16)-.44*out(t,2.16,2.72)
-    seal(g,sealPlate,t,508+7*sin(5*t),232+58*meet-53*ease(t,2,2.4),z,meet,power,1-bell(t,1.46,1.79,1.98)*.93,-.065+.079*meet)
-    fill(g,grad(g,0,0,0,H,'#1600196e','#27021917','#41072042','#100113aa'))
-    solid(g,'#150314',.42-.36*meet+.38*bell(t,1.52,1.81,2))
-    glow(g,512,434,427,76,'#ec1029',.83*hit(t,1.96,7))
-    petals(g,t,.78,0,true,6)
-    edges(g,515,252,.87)
+    a.restore()
   }
   return function draw(g,t){
     const impact=hit(t,2.792,6.8),q=t-2.792
+    if(restored&&(t<1.281||q>=.15)){
+      g.drawImage(restored.picture(t),0,0,W,H)
+      return
+    }
     if(t<1.56){
-      a.save()
-      fill(a,'#110211')
-      grin(a,grinning,t)
-      petals(a,t,.5,0,true,22)
-      a.restore()
+      opening(t)
       if(t<1.17)g.drawImage(layer,0,0)
       else{closeup(g,t);cleave(g,layer,t,first,1.281,.276)}
     }else if(t<2.27){
@@ -364,6 +246,11 @@ async function build(){
       }
       solid(g,'#ffc7a6',.63*impact,'lighter')
       flare(g,503,289,700,'#ff1937',impact,.04)
+      if(restored&&q>.08){
+        fade(g,ease(q,.08,.15))
+        g.drawImage(restored.picture(t),0,0,W,H)
+        g.restore()
+      }
     }
   }
 }

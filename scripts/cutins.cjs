@@ -1,5 +1,5 @@
 // Personal Studio build only. Never writes to play/, src/ or assets/packed/.
-// node scripts/cutins.cjs [private-recordings.luau] [--place | --compact] [--from-place=previous.rbxl]
+// node scripts/cutins.cjs [private-recordings.luau] [--place | --compact] [--from-place=previous.rbxl] [--retakes=dir]
 // --place packages available clips. --compact re-encodes the complete set.
 // Both write and size-check a local place without uploading it.
 // Original PNGs stay byte-for-byte in assets/collab/source and outside Git.
@@ -12,9 +12,11 @@ assert(configFiles.length <= 1, "provide one recording table and use --from-plac
 assert(!(compact && args.includes("--place")), "choose --compact or --place");
 const previous = "assets/collab/private/previous.rbxl";
 const explicit = args.filter(arg => arg.startsWith("--from-place="));
-assert(explicit.length <= 1 && args.every(arg => !arg.startsWith("--") ||
-  ["--compact", "--place", ...explicit].includes(arg)), "expected --place, --compact or --from-place=path.rbxl");
-assert(!compact || !explicit.length, "--compact re-renders the films; use --place to restore them");
+const retakes = args.filter(arg => arg.startsWith("--retakes="));
+assert(explicit.length <= 1 && retakes.length <= 1 && args.every(arg => !arg.startsWith("--") ||
+  ["--compact", "--place", ...explicit, ...retakes].includes(arg)),
+  "expected --place, --compact, --from-place=path.rbxl or --retakes=dir");
+assert(!compact || !(explicit.length || retakes.length), "--compact re-renders the films; use --place to restore them");
 const donor = explicit.length ? explicit[0].slice("--from-place=".length) :
   (!compact && fs.existsSync(previous) ? previous : null);
 assert(donor !== "", "missing --from-place path");
@@ -22,6 +24,8 @@ const names = [...fs.readFileSync("src/client/Activation/Profiles.luau", "utf8")
   .matchAll(/^add\(\s*"([a-z_]+)",/gm)].map(m => m[1]);
 assert.equal(names.length, 10);
 const saved = donor ? require("./place-media.cjs").recover(donor, names) : null;
+if (retakes.length)
+  require("./retake-motion.cjs").applyRetakes(saved, donor, retakes[0].slice("--retakes=".length));
 const print = "assets/collab/private/ink-table.png";
 const localPrint = fs.existsSync(print);
 // A complete private place can travel alone, without the original PNGs or encoder.
@@ -55,23 +59,7 @@ if (recordingFile || saved?.recordings) {
 }
 const manifest = saved?.manifest || {};
 
-function sourceRect(im) {
-  // The nine supplied phone captures are letterboxed. Use their contiguous
-  // centre panel as a texture viewport. Ordinary transparent exports use the full PNG.
-  const { width: w, height: h, data } = im;
-  if (w !== 1170 || h !== 2532) return [0, 0, w, h];
-  function dense(y) {
-    let pixels = 0;
-    for (let i = y * w * 4; i < (y + 1) * w * 4; i += 4)
-      if (data[i + 3] && (data[i] || data[i + 1] || data[i + 2])) pixels++;
-    return pixels > w * .38;
-  }
-  let top = h / 2, end = top;
-  while (top > 0 && dense(top - 1)) top--;
-  while (end < h && dense(end)) end++;
-  if (top > 0 && top === h - end && end - top >= 600) return [0, top, w, end - top];
-  return [0, 0, w, h];
-}
+const { readPanel } = require("./source-panel.cjs");
 
 // One shared contact sheet is available before any of the full-resolution
 // originals. Keep the rect in the generated copy, never in the public catalogue.
@@ -127,16 +115,8 @@ if (printRatio) {
 }
 
 for (const [i,name] of entries.entries()) {
-  const src = "assets/collab/source/" + name + ".png";
-  const im = PNG.sync.read(fs.readFileSync(src));
-  const rect = sourceRect(im), scale = Math.min(1, 1024 / Math.max(rect[2], rect[3]));
-  const w = Math.max(1, Math.round(rect[2] * scale)), h = Math.max(1, Math.round(rect[3] * scale));
-  const tex = createCanvas(im.width, im.height);
-  tex.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0);
-  const original = createCanvas(w, h);
-  const ctx = original.getContext("2d");
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(tex, ...rect, 0, 0, w, h);
+  const { rect, original } = readPanel(name);
+  const { width: w, height: h } = original;
   const key = "portrait" + name.replaceAll("_", "");
   writeTexture(key, original);
   const k = (cell - 6) / Math.max(w,h);

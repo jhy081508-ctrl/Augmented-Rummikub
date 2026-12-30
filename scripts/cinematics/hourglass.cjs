@@ -142,7 +142,7 @@ function dialGlass(g,t,x,y,r,force){
 function caster(g,t,m,x,y,k,roll,call,light,close=false){
   at(g,x,y,k,roll)
   g.translate(-587,-143)
-  const lift=sin(4*t)
+  const lift=sin(4*t),wind=sin(4*t-.46)
   if(close)g.drawImage(m.soft,-204,-115,1352,762)
   at(g,555,304,1,.05*lift)
   g.drawImage(m.left,-555,-304)
@@ -153,13 +153,13 @@ function caster(g,t,m,x,y,k,roll,call,light,close=false){
   g.translate(-599,-192)
   shape(g,'M587 19 Q613 -13 668 30 Q643 32 677 36 Q702 35 720 15 Q711 46 765 36 Q793 59 793 82 L727 172 L637 143 L575 57Z',grad(g,556,52,768,125,'#092c4e','#103e62','#0b7c91'))
   g.drawImage(m.head,0,0)
-  at(g,588,167,1,.063*lift+.087*call)
+  at(g,588,167,1,.063*wind+.087*call)
   g.drawImage(m.beard,-588,-167)
   g.restore()
   glow(g,590,137,38,18,'#67fbff',.16+.19*light,-.41)
   flare(g,597,134,103,aqua,.19+.34*light,-.41)
   g.restore()
-  at(g,446,419,1,-.056*sin(t*5.1))
+  at(g,446,419,1,-.058*sin(4*t-1.08)-.021*call)
   g.drawImage(m.sash,-446,-419)
   g.restore()
   at(g,657,227,1+call*.22,-.085*lift+.147*call)
@@ -169,11 +169,16 @@ function caster(g,t,m,x,y,k,roll,call,light,close=false){
   orbit(g,t*2,906,121,136,.88+.13*lift,.25,-.32,true,true)
   charge(g,t,904,99,145,light*.86,'#10faff',81)
   glow(g,908,106,130,118,'#20dbff',.62+.28*light)
-  if(light>.33)for(let i=0;i<4;i++){
-    const a=t*.8+i*TAU/4,v=.4+.47*sin(t*16+i)**2
-    fade(g,light*v)
-    bolt(g,912,101,a,137+47*v,Math.floor(12*t)+i*161,1.6,'#fafddf','#1896f1')
-    g.restore()
+  // Hand-driven arcs overlap as the discharge travels. Stagger them
+  // around the dial instead of flicking the entire aura at once.
+  if(light>.19)for(let i=0;i<4;i++){
+    const a=t*.8+i*TAU/4,v=.49+.4*sin(t*8+i)**2
+    const cycle=t*6.5+.27*i,seed=Math.floor(cycle),u=ease(cycle-seed,0,1)
+    for(let j=0;j<2;j++){
+      fade(g,ease(light,.19,.56)*light*v*(j?u:1-u))
+      bolt(g,912,101,a,137+47*v,seed+j+i*161,1.6,'#fafddf','#1896f1')
+      g.restore()
+    }
   }
   g.restore();g.restore()
 }
@@ -188,8 +193,8 @@ function spindle(g,t,x,y,r,phase,angle,rev,lean=1,quiet=false){
     }
   }
 }
-async function build(){
-  const src=await portrait('zilean'),m={src,mist:{map:nebula(33)}}
+async function build(restored){
+  const src=restored?.portrait??await portrait('zilean'),m={src,mist:{map:nebula(33)}}
   m.soft=canvas();const p=ctx(m.soft)
   p.drawImage(src,0,0);p.globalCompositeOperation='destination-in'
   fill(p,radial(p,502,288,515,'#ffffff',[.42,'#ffffffa9'],'#ffffff00'))
@@ -217,11 +222,14 @@ async function build(){
       glow(g,704,214,332,316,'#25bfff',.37*light)
       solid(g,'#dffff9',ease(t,2.22,2.37)*.93,'lighter')
     }else if(t<3.56){
-      const s=out(t,2.304,2.97)
+      // Ease through the rewind, then let the second hand pass and
+      // spring back to its detent. Keep the fastest turn legible.
+      const s=ease(t,2.304,2.96)
       const v=bell(t,2.304,2.56,140/48)
       const f=out(t,2.97,3.66)
-      const angle=3*TAU*(1-s),sec=angle*1.5+PI/6
-      const x=504+4*sin(t*75)*impact,y=288+5*cos(t*80)*impact
+      const after=t-140/48
+      const angle=3*TAU*(1-s),sec=angle*1.5+PI/6-.27*impact*sin(34*after)
+      const x=504+3*sin(31*after)*impact,y=288+5*sin(37*after)*impact
       spindle(g,t,x,y,1.3-.58*s+.36*f,5.57*(1-s)+f*.32,angle,sec,1-v*.33)
       dialGlass(g,2.4+v*.28,x,y,1.65,v)
       rayField(g,-t*2,x,y,.51*v,'#6bfffc',275,137)
@@ -248,4 +256,4 @@ async function build(){
     solid(g,'#02091a',ease(t,4.72,5))
   }
 }
-module.exports={build,ticks:240,impact:140,study:[.15,.43,.77,1.07,1.29,1.72,2.05,2.28,2.4,2.55,2.81,2.98,3.31,3.78,4.28,4.73]}
+module.exports={build,ticks:240,impact:140/48,study:[.15,.43,.77,1.07,1.29,1.72,2.05,2.28,2.4,2.55,2.81,2.98,3.31,3.78,4.28,4.73]}

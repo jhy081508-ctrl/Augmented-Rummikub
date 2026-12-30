@@ -1,10 +1,43 @@
-# 5.2 캐릭터별 공통 컷인
+# 5.3 캐릭터별 공통 컷인
 
 [플레이 방법](../README.md) · [Studio 파일](../play/RummyChaos.rbxl) · [음성 연결표](collab-sound.md)
 
 **Studio에서 Play를 시작하고 F8을 누르면 10명 중 한 명을 골라 볼 수 있습니다.** 공개본에는 색과 효과를 구분할 수 있는 공통 실루엣이 들어 있습니다. 개인 그림과 녹음 ID는 포함하지 않습니다.
 
 [![공개본의 10종 미리보기 모의 렌더링](cutins-45.png)](cutins-45.png)
+
+## 5.3 원화 모션
+
+개인판에서 **도감 → 미리보기 → 연출 재생**을 선택하면 실제 매치와 같은 그림과 대사를 확인할 수 있습니다. 스쿠나의 미소와 마지막 참격, 밤가이의 용과 발차기, 고죠와 성진우의 전체 장면은 기존 프레임을 유지합니다.
+
+| 장면 | 바뀐 동작 |
+| --- | --- |
+| 스쿠나 | 원화의 양손이 모이고 고개가 숙여집니다. 눈이 다시 뜨일 때 붉은 빛이 지나가고 참격으로 이어집니다. |
+| 밤가이 | 숨을 들이쉴 때 어깨가 뒤따라 올라가고 충격 뒤에 서서히 가라앉습니다. |
+| 루피 | 웃음의 강약에 맞춰 턱과 입 안쪽이 움직입니다. |
+| 나루토 | 주인공의 눈이 열리면 양옆에 분신이 시차를 두고 등장합니다. |
+| 라이토 | 고개와 머리카락에 시차를 주고 펜촉이 획을 따라 움직입니다. |
+| 질리언 | 시계의 움직임에 관성을 주고 손끝에 전류가 흐릅니다. |
+| 탄지로 | 눈에 비친 불꽃에서 칼을 쥔 손까지 시야가 넓어지고 불길이 검을 따라 흐릅니다. |
+| 사이타마 | 눈에 시선이 머문 뒤 붉은 장갑이 화면 앞으로 뻗습니다. |
+
+**다른 PC에서 이어가기**에는 가장 최근의 개인용 `.rbxl` 한 개가 필요합니다. 이 파일을 `assets/collab/private/previous.rbxl`로 복사한 뒤 아래 명령을 실행하면 기존 10종을 그대로 가져옵니다. 개인용 그림과 녹음 ID는 GitHub 공개판에 포함되지 않습니다.
+
+```powershell
+node scripts/cutins.cjs --place --from-place=assets/collab/private/previous.rbxl
+```
+
+**5.2.1 개인판의 원화로 8종을 다시 렌더링**할 때만 아래 명령을 사용합니다. Node.js 24 이상과 Rojo, `@napi-rs/canvas`, `pngjs` 및 새로 컴파일한 [모션 인코더](motion-49.md#게시용-게임-파일-만들기)가 필요합니다. 원화 위치는 해당 개인판의 구도에 맞춰져 있습니다.
+
+```powershell
+$env:NODE_PATH = (Resolve-Path tools/node_modules).Path
+$source = 'assets/collab/private/previous-5.2.1.rbxl'
+node scripts/retake-motion.cjs $source tools/retakes
+if ($LASTEXITCODE -ne 0) { throw '렌더링 실패' }
+node scripts/cutins.cjs --place "--from-place=$source" --retakes=tools/retakes
+```
+
+같은 원본에서 한 장면만 수정했다면 `node scripts/retake-motion.cjs $source tools/retakes sukuna`처럼 마지막에 이름을 붙여 해당 장면만 갱신합니다. 조립할 때 8개 파일의 무결성과 원본 일치 여부를 함께 검사합니다. 결과물은 별도 폴더에 만들어지고 원래 장소는 유지됩니다.
 
 ## 미리보기 조작
 

@@ -2,7 +2,7 @@
 // on the voice cue and the light of the mantle catches the pupils.
 const {canvas,ctx,W,H,TAU,clamp,mix,ease,out,hit,bell,hash,frac,at,fade,fill,solid,grad,radial,
   path,shape,line,oval,glow,flare,edges,noise,nebula,atmosphere,legend}=require('./stage.cjs')
-const {portrait,curve,strip}=require('./plates.cjs')
+const {portrait,crop,curve,strip}=require('./plates.cjs')
 const {camera,reflection,titleShade,flecks,shade}=require('./portrait.cjs')
 const {sin,cos,PI}=Math
 const impact=88/48
@@ -68,8 +68,55 @@ function mantle(g,t,side,a){
   }
   g.restore()
 }
-async function build(){
-  const image=await portrait('naruto')
+// Cut the two afterimages from the same cel, without the painted sky.
+// A soft foreground matte keeps the main face and the lettering readable
+// while the second and third figures peel away in opposite directions.
+function clonePlate(image){
+  const plate=crop(image,`M347 0 L399 71 448 102 410 0 516 0 508 57 555 0
+    673 0 637 52 762 14 Q705 44 671 120 L742 73 653 147 Q699 155 748 130
+    Q704 172 666 183 L660 236 Q691 268 653 324 L673 370 646 352 640 410
+    L618 388 626 436 649 452 780 566 857 658 182 658 261 527 391 457
+    422 429 410 393 393 419 390 358 375 383 385 328 Q355 304 363 236
+    L371 229 365 163 316 116 382 136 Q324 66 347 0Z`)
+  const p=ctx(plate)
+  p.globalCompositeOperation='source-atop'
+  fill(p,grad(p,0,90,0,536,'#ff92094f','#d1400834','#630f27a7'),0,0,plate.width,plate.height)
+  p.globalCompositeOperation='destination-in'
+  fill(p,grad(p,0,322,0,557,'#fff','#ffffff00'),0,0,plate.width,plate.height)
+  return plate
+}
+function shadowClones(image){
+  const plate=clonePlate(image),layer=canvas(),p=ctx(layer)
+  const mask=grad(p,0,0,W,0,'#fff',[.218,'#fff'],[.31,'#ffffff00'],[.69,'#ffffff00'],[.782,'#fff'],'#fff')
+  return (g,t)=>{
+    if(t<impact+.085||t>impact+1.61)return
+    p.clearRect(0,0,W,H)
+    for(const side of [-1,1]){
+      const q=t-impact-(side<0?.086:.186),launch=out(q,0,.58),exit=ease(q,.76,1.42)
+      const strength=ease(q,0,.25)*(1-exit)
+      if(!strength)continue
+      const x=512+side*(128+258*launch+89*exit+14*sin(q*4.8))
+      const y=173+57*launch-39*exit+7*sin(5*q+side)
+      const scale=1.26-.32*launch+.084*exit
+      const angle=side*(.037+.11*launch+.079*exit)
+      glow(p,x,y,221,285,'#ff6505',strength*.7)
+      fade(p,strength*.85)
+      at(p,x,y,scale,angle)
+      p.translate(-523,-278)
+      p.drawImage(plate,0,0)
+      for(const ox of [456,590])reflection(p,ox,278,14,q,'#ff7514',.73,-.045)
+      p.restore();p.restore()
+      flare(p,x,y,196,'#ffac14',.56*bell(q,.05,.32,.62),angle)
+    }
+    fade(p,1,'destination-in')
+    fill(p,mask)
+    p.restore()
+    g.drawImage(layer,0,0)
+  }
+}
+async function build(restored){
+  const image=restored?.portrait??await portrait('naruto')
+  const clones=shadowClones(image)
   return function draw(g,t){
     const gather=ease(t,.31,1.42),open=1-ease(t,.86,1.17)+ease(t,1.61,1.823)
     const shock=hit(t,impact,7.6),back=out(t,impact+.045,impact+.85),hold=ease(t,2.42,4.5)
@@ -91,6 +138,7 @@ async function build(){
     solid(g,'#20071e',.23*(1-back)+.22*dark)
     mantle(g,t,-1,.18*(1-gather)+back*.43)
     mantle(g,t,1,.22*(1-gather)+back*.48)
+    clones(g,t)
     const charge=ease(t,1.65,1.99)
     glow(g,518,449,422,159,'#ff7800',.16*charge)
     shade(g,'#420b247c','#14091ac2')

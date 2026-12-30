@@ -111,12 +111,12 @@ function eyes(g,t,px,side,v,heat){
   g.restore()
 }
 function master(g,t,m,x,y,scale,angle,light,smile){
-  const breath=sin(3.52*t+.8)
+  const breath=sin(3.52*t+.8),nod=bell(t,1.08,1.54,2.43)
   at(g,x,y,scale,angle)
   g.translate(-512,-290)
   at(g,513,562+3*breath,1,.017*breath);g.translate(-513,-562)
   g.drawImage(m.shoulders,0,0);g.restore()
-  at(g,511,477-3*breath,1,.025*breath+.041*(1-smile));g.translate(-511,-477)
+  at(g,511,477-3*breath+8*nod,1,.024*breath+.041*(1-smile)-.023*nod);g.translate(-511,-477)
   g.drawImage(m.head,0,0)
   const v=ease(t,1.09,1.36)*(1-.98*bell(t,3.91,4.02,4.14))
   // The jaw line stays fixed while the corners of the smile lift.
@@ -124,11 +124,13 @@ function master(g,t,m,x,y,scale,angle,light,smile){
   let mid=471+5*smile,s=456-8*smile
   let lip='M448 '+s+' Q471 454 508 465 Q524 467 545 462 Q585 '+(s+4)+' 592 '+s+' Q558 '+mid+' 516 '+(mid+3)+' Q477 '+(mid-4)+' 448 '+s+'Z'
   shape(g,lip,'#37232a','#1c111b',1.8)
-  if(smile>.45)shape(g,'M466 '+(s+9)+' Q517 479 570 '+(s+9)+' Q520 '+(479+3*smile)+' 466 '+(s+9)+'Z','#fff1e8')
+  fade(g,ease(smile,.39,.72))
+  shape(g,'M466 '+(s+9)+' Q517 479 570 '+(s+9)+' Q520 '+(479+3*smile)+' 466 '+(s+9)+'Z','#fff1e8')
+  g.restore()
   eyes(g,t,420,-1,v,light)
   eyes(g,t,611,1,v,light)
-  at(g,392,103,1,.014*sin(6*t));g.drawImage(m.locks,-392,-103);g.restore()
-  at(g,650,18,1,-.019*sin(7*t));g.drawImage(m.tip,-650,-18);g.restore()
+  at(g,392,103,1,.017*sin(5*t-.41)+.02*bell(t,1.18,1.66,2.51));g.drawImage(m.locks,-392,-103);g.restore()
+  at(g,650,18,1,-.019*sin(5*t-1.04));g.drawImage(m.tip,-650,-18);g.restore()
   g.save();g.clip(path(mask))
   fill(g,grad(g,515,160,520,523,'#04041573','#16021823','#260b1959'),174,0,680,590)
   g.restore()
@@ -183,7 +185,7 @@ function journal(g,t,open,pan,roll,dist,phase=0){
     if(v>0&&v<1)leaf(1,PI*v,4+i,null,abs(v-.5)>.12)
   }
   if(!phase)return
-  const u1=ramp(phase,.1,.47),u2=ramp(phase,.53,.95)
+  const u1=ease(phase,.07,.441),u2=ease(phase,.571,.95)
   // Tapered strokes trace a non-numeric emblem and a diagonal seal.
   let nib
   for(let i=0;i<2;i++){
@@ -205,16 +207,21 @@ function journal(g,t,open,pan,roll,dist,phase=0){
     }
   }
   if(nib){
-    let x=nib[0],y=nib[1]-56*(bell(phase,.46,.5,.54)+ease(phase,.95,1.06))
-    const f=.44+.29*phase+.05*sin(phase*18)
-    glow(g,x+23,y+21,95,16,'#5f2027',.51,.46,'source-over')
+    // Track the nib between strokes in page space. No ink is deposited
+    // while the wrist carries it back to the start of the red stroke.
+    const travel=ease(phase,.441,.571)
+    const lift=sin(PI*travel)+ease(phase,.95,1.06)
+    if(travel>0&&travel<1)nib=proj(280-190*travel,50+28*travel,0,2)
+    const x=nib[0],y=nib[1]-67*lift
+    const f=.44+.29*phase+.05*sin(phase*18)+.16*lift
+    glow(g,x+23+34*lift,nib[1]+21,95+25*lift,16+11*lift,'#5f2027',.51-.27*lift,.46,'source-over')
     at(g,x,y,1.14,f)
     feather(g,0,-97,456,.04,true)
     shape(g,'M0 0 L-18 -50 L-12 -82 L13 -82 L18 -50 Z',grad(g,-16,0,19,0,'#852f29','#ffcca3','#fdf5be','#6b311e','#26091c'),'#160718',2)
     line(g,0,0,0,-46,1.6,ink);oval(g,0,-46,3.5,5,ink)
     for(let i=0;i<4;i++)fill(g,i%2?'#fbc487':'#742537',-14,-89-5*i,28,4)
     g.restore()
-    flare(g,x,y,138,'#fa1c33',.69+.28*sin(phase*36),-.1)
+    flare(g,x,y,138,'#fa1c33',(.64+.23*sin(phase*24))*(1-.84*lift),-.1)
   }
 }
 function seal(g,t){
@@ -239,8 +246,8 @@ function seal(g,t){
     g.restore();g.restore()
   }
 }
-async function build(){
-  const img=await portrait('light'),clouds={map:nebula(39)}
+async function build(restored){
+  const img=restored?.portrait??await portrait('light'),clouds={map:nebula(39)}
   const m={head:crop(img,mask),shoulders:crop(img,shoulders),tip:crop(img,hairTip),locks:crop(img,fringe),book:crop(img,book)}
   return (g,t)=>{
     const impact=hit(t,3.75,9)
@@ -292,4 +299,4 @@ async function build(){
     solid(g,'#10030b',ease(t,5.17,5.5))
   }
 }
-module.exports={build,ticks:264,impact:180,study:[.19,.56,.86,1.16,1.48,2.06,2.43,2.67,2.96,3.34,3.6,3.75,3.91,4.25,4.77,5.16]}
+module.exports={build,ticks:264,impact:180/48,study:[.19,.56,.86,1.16,1.48,2.06,2.43,2.67,2.96,3.34,3.6,3.75,3.91,4.25,4.77,5.16]}

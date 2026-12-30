@@ -71,6 +71,7 @@ function eye(g,open,power,t){
 function mouth(g,roar){
   const d=roar
   if(d<.012)return
+  fade(g,ease(d,.01,.22))
   const bottom=576+48*d
   shape(g,'M377 578 Q476 '+(587+84*d)+' 586 577 L569 '+bottom+' Q488 '+(bottom+33)+' 393 '+bottom+'Z','#6d1b23')
   let outline='M377 565 Q374 537 391 519 C427 517 490 537 561 518 Q585 512 584 557 L575 '+bottom+' Q482 '+(bottom+10)+' 387 '+bottom+'Z'
@@ -78,7 +79,7 @@ function mouth(g,roar){
   oval(g,482,bottom-5,74,32,'#73202b');oval(g,485,bottom-10,51,22,'#bf3d40')
   shape(g,'M376 517 L591 509 L580 544 L561 543 L551 555 L541 545 L531 550 L504 548 L489 552 L471 549 L456 552 L430 547 L416 554 L409 543 L383 540Z','#ffe0c5','#5c2226',1.5)
   at(g,0,bottom-575);shape(g,'M376 551 L402 542 L411 555 L425 547 L448 551 L460 548 L481 551 L500 547 L536 551 L550 546 L558 554 L567 542 L587 549 L597 599 L361 598Z','#efb1a4','#501221',1.6);g.restore()
-  g.restore()
+  g.restore();g.restore()
 }
 function mane(g,t,heat){
   // Each flame is anchored to the skull. Successive points trail the root.
@@ -115,10 +116,12 @@ function head(g,face,t,open,power,roar){
   // Lower extension under the original cropped chin.
   g.save();g.clip(path(mask))
   fill(g,grad(g,0,552,0,675,'#df644e','#bb3b34','#641421'),90,-30,810,720)
-  g.drawImage(face,6,6,1908,1178,3,3,954,589)
+  const scale=face.width/1920
+  const original=()=>g.drawImage(face,6*scale,6*scale,1908*scale,1178*scale,3,3,954,589)
+  original()
   // Clear the embedded foreground rock on the left. Only the animated
   // particles cross the face, never a stationary copy of that fragment.
-  g.save();g.clip(path('M125 35 H316 L309 220 L302 278 L332 337 L315 401 L255 427 L156 483Z'));mirror(g);g.drawImage(face,6,6,1908,1178,3,3,954,589);g.restore()
+  g.save();g.clip(path('M125 35 H316 L309 220 L302 278 L332 337 L315 401 L255 427 L156 483Z'));mirror(g);original();g.restore()
   shape(g,'M334 562 L366 592 L428 635 L469 640 L548 622 L628 558 L579 652 L472 719 L372 664Z',grad(g,435,572,459,651,'#8a212900','#761c2a'))
   fill(g,grad(g,0,582,0,601,'#b0383000','#bf4838'),332,582,295,23)
   fill(g,grad(g,250,0,715,0,'#8b14213b','#d6272300','#3d001443'),100,82,780,614)
@@ -226,16 +229,22 @@ function heatwave(g,x,y,t){
 function hero(g,face,t,x,y,s,angle,open,power,roar){
   at(g,x,y,s,angle);g.translate(-480,-350)
   const breath=sin(t*4.1)
-  at(g,480,374+6*breath,1+.02*breath,-angle*.48);g.translate(-480,-350)
+  const inhale=bell(t,.69,1.55,1.98),exhale=bell(t,1.82,2.23,2.55)
+  at(g,480,374+6*breath-16*inhale+13*exhale,1+.02*breath+.034*inhale,-angle*.48);g.translate(-480,-350)
   shoulders(g,t,power);g.restore()
-  at(g,480,352+4*breath,1,.012*breath);g.translate(-480,-350)
+  const dip=bell(t,1.03,1.64,1.97)
+  at(g,480,352+4*breath+9*dip-7*exhale,1,.012*breath-.017*dip);g.translate(-480,-350)
   head(g,face,t,open,power,roar);g.restore()
   g.restore()
 }
-async function build(){
-  let [face,beast]=await Promise.all([art('guy'),art('guy-dragon')])
+async function build(restored){
+  const [face,beast]=restored?[restored.portrait,null]:await Promise.all([art('guy'),art('guy-dragon')])
   const clouds={map:nebula(33)},smoke=vapor()
   return function draw(g,t){
+    if(restored&&t>=2.48){
+      g.drawImage(restored.picture(t),0,0,W,H)
+      return
+    }
     const focus=ease(t,1.01,1.68),coil=ease(t,1.64,2.41),rise=ease(t,0,1.18)
     const blink=ease(t,1.12,1.42)-out(t,1.72,1.92)
     const ignite=out(t,1.73,2.19),impact=hit(t,3.125,7),rumble=hit(t,1.75,9)
@@ -243,10 +252,13 @@ async function build(){
     fill(g,radial(g,536,220,646,'#921227','#380619','#0b0310','#040108'))
     atmosphere(g,clouds,t,'#ed290f',.69,.02*sin(t))
     if(t<2.48){
-      let punch=ease(t,2.33,2.5),shake=rumble*7+ignite*2+roar*2
-      let x=505+12*rise+sin(t*126)*shake,y=219+33*(1-rise)+46*focus-138*roar+cos(108*t)*shake
-      let s=.754+.035*rise+1.04*focus-.44*coil+.76*punch,angle=-.024*rise+.05*focus-.105*coil
-      let power=.18+.29*rise+.52*ignite
+      // A single damped recoil has the same phase at 24 and 48 Hz.
+      const punch=ease(t,2.33,2.5),recoil=t-1.75
+      const shake=rumble*11+roar*2
+      const x=505+12*rise+sin(recoil*34)*shake
+      const y=219+33*(1-rise)+46*focus-138*roar-sin(recoil*41)*shake
+      const s=.754+.035*rise+1.04*focus-.44*coil+.76*punch,angle=-.024*rise+.05*focus-.105*coil
+      const power=.18+.29*rise+.52*ignite-.14*blink
       glow(g,x,y,496,395,'#fa3a17',.62)
       smoke(g,t,.91,x,y,s*279,false)
       debris(g,t,false,punch,3,power)
