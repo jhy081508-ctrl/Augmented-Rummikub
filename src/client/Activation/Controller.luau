@@ -208,10 +208,10 @@ local function frame(self, j, scene)
 			elseif j.dodge then "밤가이 · 회피"
 			elseif j.skill then self.catalog.byId[j.skill].name else nil,
 		text = if j.finish then j.finish.text elseif unlock then recipe.summary else Cues.result(j) or scene:caption(),
-	}, recipe, if actor then actor.name else "연습실", self.reduced, self.catalog, self.sandbox)
+	}, recipe, if actor then actor.name else "연습실", self.reduced, self.catalog, self.sandbox, view)
 	if not host then return end
 	self.show = host
-	j.framed = { top = top, middle = middle }
+	j.framed = { top = top, middle = middle, w = stage.Size.X.Offset, h = stage.Size.Y.Offset }
 	local duration, impact = vfx.timing(j.id, unlock, if j.finish then "finish" else j.mode)
 	j.duration = if self.reduced then vfx.finaleStill else duration
 	j.impact = impact
@@ -314,7 +314,7 @@ function Controller:beginCast(j)
 	end
 	local illustrated = Motion.available(j.profile.key)
 	local scoring = j.finish ~= nil and scoreFilms[j.id] == true
-	local special = scoring or j.id == "A164" or (j.id == "C051" and j.mode == "reverse")
+	local special = scoring or j.id == "A165" or j.id == "A164" or (j.id == "C051" and j.mode == "reverse")
 		or (j.id == "C052" and j.mode == "attack")
 		or (j.id == "C055" and j.summary and not j.miss)
 	local major = special and (scoring or self.serial or self.clock - j.enqueued < 2.25) and canShow(self, j, j.profile)

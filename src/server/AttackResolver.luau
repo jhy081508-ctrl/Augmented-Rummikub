@@ -46,6 +46,11 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		return 0
 	end
 	local isDerived = opts.isDerived == true
+	local bomb=attacker.levels[1]
+	if not isDerived and not opts.pierce and not opts.isTranscendent and bomb>=2 and (attacker.roundUses.bombs or 0)<(bomb==2 and 1 or 2) then
+		rawAmount+=if bomb>=4 then 2 else 1
+		attacker.roundUses.bombs=(attacker.roundUses.bombs or 0)+1
+	end
 	local amount = rawAmount
 	local wardEvent
 
@@ -92,16 +97,10 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		return 0
 	end
 
-	if target.combos.C053 then return 0 end
-	if target.combos.C059 and not isDerived then
-		target.roundUses.power=math.min(3,(target.roundUses.power or 1)+1)
-		amount=math.ceil(amount/2)
-	end
-	if target.combos.C058 and not isDerived and not pierce and not target.roundUses.nika then
-		target.roundUses.nika=1
-		MatchState.emitAugment(m,"reflect","C058",{seat=targetSeat,to=attackerSeat,amount=amount*2,text="니카 · 두 배 반송"})
-		AttackResolver.resolve(m,targetSeat,attackerSeat,amount*2,{sourceId="C058",isDerived=true,unbound=true})
-		return 0
+	if target.combos.C053 and not pierce then amount=math.floor(amount/2) end
+	if target.combos.C059 and not isDerived and not pierce and (target.roundUses.halfHits or 0)<3 then
+		target.roundUses.halfHits=(target.roundUses.halfHits or 0)+1
+		amount=math.floor(amount/2)
 	end
 	-- 2) Focus-fire limit per round cycle: 1st normal, 2nd ceil(n/2), 3rd+ immune.
 	-- Blocked attempts STILL increment the attempt counter!
@@ -120,6 +119,14 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 
 	if not pierce then
 		-- 3) A041 보호막 before A047 절대 방패.
+		if not isDerived and (target.roundUses.guard or 0)>0 then
+			target.roundUses.guard-=1
+			if target.levels[4]==5 and (target.roundUses.guardGift or 0)<2 then
+				target.pendingFreeConvert+=1
+				target.roundUses.guardGift=(target.roundUses.guardGift or 0)+1
+			end
+			return 0
+		end
 		-- Pair shields do not require either underlying active augment.
 		if not isDerived and (target.roundUses.linkShield or 0) < (target.linkShields or 0) then
 			MatchState.recordUsed(target, "linkShield")
@@ -184,6 +191,10 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 		end
 
 		-- One stamped tile travels back as a derived attack. It cannot bounce indefinitely.
+		if not isDerived and target.levels[4]==2 and not target.roundUses.guardCut and amount>0 then
+			target.roundUses.guardCut=1
+			amount-=1
+		end
 		if target.returnStamp and not isDerived and amount > 0 then
 			target.returnStamp = false
 			amount -= 1
@@ -363,16 +374,6 @@ function AttackResolver.resolve(m:MatchState.RoundState, attackerSeat, targetSea
 			sourceId = "A046",
 			isDerived = true,
 		})
-	end
-
-	-- Attacker A107 소매치기: attack hit >= 1 -> steal up to 2G, 1/turn.
-	if not isDerived and actual >= 1 and MatchState.hasAugment(attacker, "A107") and attacker.lastStealTurn ~= m.turnId and target.gold > 0 then
-		local stolen = math.min(2, target.gold)
-		target.gold -= stolen
-		MatchState.addGold(m, attacker, stolen)
-		attacker.lastStealTurn = m.turnId
-		if m.round == 1 then attacker.stats.round1Triggers += 1 end
-		MatchState.emitAugment(m, "gold", "A107", { seat = attackerSeat, from = targetSeat, amount = stolen, text = "소매치기 +" .. stolen .. "G" })
 	end
 
 	-- Attacker A008 전염성 폭탄: first successful single-target attack in round -> same actual to another opponent.

@@ -1,6 +1,7 @@
 -- A bot is a room seat, never a Player. Every decision goes through the same
 -- command/validation path as a human. No access to opponents' tiles or the pile.
 local Bots = {}
+local Special=require("./SpecialTiles")
 local names = { "루나", "단추", "호두" }
 
 function Bots.count(room)
@@ -452,66 +453,65 @@ end
 -- Plan only from the bot's own playable rack. Use one normal server
 -- command per tick and recompute after each conversion.
 local function finisherPlan(m,p)
-	local c,u=p.combos,p.roundUses
-	local double=c.C051
-	local run=c.C058 and (u.turns or 0)>=2
-	local four=c.C053 or (c.C059 and (u.power or 0)>=3)
-	local three=(c.C055 and u.cutThrough) or (c.C060 and (u.turns or 0)>=3 and (u.A172 or 0)>=2)
-	if not (double or run or four or three) or p.eclipsed then return end
+	local u,c=p.roundUses,p.combos
+	if p.retryActive or p.prison>0 or (u.silence or -1)>=(u.turns or 0) then return end
+	local function play(i,ids) return {op="special",index=i,ids=ids} end
+	if c.C053 and not u.used15 and #p.hand<=8 and not next(p.seals) then return play(15,{}) end
 	local rack={}
 	for _,id in ipairs(p.hand) do
-		local t=m.tiles[id]
-		if not t.joker and t.n>0 and not p.seals[id] then table.insert(rack,id) end
+		if not m.tiles[id].joker and not p.seals[id] then table.insert(rack,id) end
 	end
-	local count=if double then 6 elseif three then 3 else 4
-	if #rack<count then return end
-	local best,needed=nil,math.min(count,p.pendingFreeConvert)+1
-	local function consider(faces)
-		local used,ids,miss={},{},{}
-		for i,face in ipairs(faces) do
-			for _,id in ipairs(rack) do
-				local t=m.tiles[id]
-				if not used[id] and t.n==face[1] and t.c==face[2] then
-					used[id],ids[i]=true,id
-					break
+	if c.C056 and not p.noteNumber and (not u.noteSeat or u.noteSeat==p.selectedTarget) and rack[1] and not p.extraTurn and (u.verdict or 0)<2 then
+		return play(11,{rack[1]})
+	end
+	if c.C058 and not u.used4 and not p.taunt and not p.eclipsed and #m.board>=4 and #rack>=4 then
+		local count=0
+		for _,g in ipairs(m.board) do
+			if Special.extension(m,g,rack[count+1]) then count+=1 end
+			if count==4 then return play(4,{unpack(rack,1,4)}) end
+		end
+	end
+	if c.C060 and not u.body and rack[1] then return play(10,{rack[1]}) end
+	if c.C057 and not p.eclipsed and not p.taunt and u.breath~=0 then
+		if not u.breath and not p.extraTurn then
+			local byFace={}
+			for _,id in ipairs(rack) do local t=m.tiles[id] byFace[t.c*20+t.n]=id end
+			for key,id in pairs(byFace) do
+				if byFace[key+1] and byFace[key+2] then return play(7,{id,byFace[key+1],byFace[key+2]}) end
+			end
+		elseif p.extraTurn and (u.breath==8 or u.breath==9) then
+			for _,g in ipairs(m.board) do
+				if not table.find(g.ids,u.anchor) then continue end
+				for a,id in ipairs(rack) do
+					local trial=table.clone(g.ids)
+					table.insert(trial,id)
+					if u.breath==8 and m.Rules.checkNormal(trial,nil,m.tiles) then return play(8,{id}) end
+					if u.breath==9 then
+						for b=a+1,#rack do
+							trial[#g.ids+2]=rack[b]
+							if m.Rules.checkNormal(trial,nil,m.tiles) then return play(9,{id,rack[b]}) end
+						end
+					end
 				end
 			end
-			if not ids[i] then table.insert(miss,face) end
-			if #miss>=needed then return end
-		end
-		needed=#miss
-		if needed>0 then
-			for _,id in ipairs(rack) do
-				if not used[id] then
-					best={op="convert",mode="free",tile=id,number=miss[1][1],color=miss[1][2]}
-					return
-				end
-			end
-		else
-			local board=table.clone(m.board)
-			if double then table.insert(board,{ids={ids[4],ids[5],ids[6]}}) end
-			table.insert(board,{ids=if double then {ids[1],ids[2],ids[3]} else ids})
-			best={op="play",board=board}
 		end
 	end
-	if double then
-		for a=1,12 do
-			for b=a+1,13 do
-				consider({{a,1},{a,2},{a,3},{b,1},{b,2},{b,4}})
+	for _,i in ipairs({1,2,12,13,14,10}) do
+		if u["used"..i] or not ((i<=2 and c.C051) or (i==12 and u.igris) or (i==13 and u.iron) or (i==14 and u.beru) or (i==10 and c.C060 and u.body)) then continue end
+		local fixed=({[1]=1,[2]=2,[12]=3,[10]=u.bodyC})[i]
+		for a,id in ipairs(rack) do
+			local x=m.tiles[id]
+			for b=a+1,#rack do
+				local y=m.tiles[rack[b]]
+				if i==10 and (id==u.body or rack[b]==u.body) then continue end
+				local set=x.n==y.n and x.c~=y.c and fixed~=x.c and fixed~=y.c and (i~=10 or u.bodyN==x.n)
+				local gap=math.abs(x.n-y.n)
+				local run=i~=13 and x.c==y.c and (not fixed or fixed==x.c) and gap>=1 and gap<=2
+				if i==10 and run then run=u.bodyN~=x.n and u.bodyN~=y.n and math.max(x.n,y.n,u.bodyN)-math.min(x.n,y.n,u.bodyN)==2 end
+				if set or run then return play(i,{id,rack[b]}) end
 			end
 		end
-	elseif run then
-		for color=1,4 do
-			for n=1,10 do consider({{n,color},{n+1,color},{n+2,color},{n+3,color}}) end
-		end
-	else
-		for n=1,13 do
-			local faces={{n,1},{n,2},{n,3}}
-			if count==4 then table.insert(faces,{n,4}) end
-			consider(faces)
-		end
 	end
-	return best
 end
 
 local function playTurn(m, p, state, engine, suggest, now)
@@ -523,6 +523,15 @@ local function playTurn(m, p, state, engine, suggest, now)
 	local function send(action)
 		return m:command(seat, action, now) == nil
 	end
+	if p.bet then
+		local b=p.bet
+		local lower=b.id=="A064" or b.id=="A067" or b.id=="A069"
+		return send({op="bet",choice=if (b.a<b.b)==lower then 1 else 2})
+	end
+	if p.finish then
+		if p.prison>0 or (p.roundUses.silence or -1)>=(p.roundUses.turns or 0) then return send({op="skipFinish"}) end
+		return send({op="special",index=p.finish,ids={}})
+	end
 	if p.pendingDrawPick then
 		local best, high = 1, -math.huge
 		for i, id in ipairs(p.pendingDrawPick) do
@@ -533,6 +542,16 @@ local function playTurn(m, p, state, engine, suggest, now)
 		end
 		return send({ op = "pickDraw", pick = best })
 	end
+	if p.combos.C055 and p.roundUses.slash then
+		local seen={}
+		for _,id in ipairs(p.hand) do
+			local tile=m.tiles[id]
+			if tile.joker or p.seals[id] then continue end
+			local prior=seen[tile.n]
+			if prior and m.tiles[prior].c~=tile.c and send({op="special",index=3,ids={prior,id}}) then return true end
+			seen[tile.n]=id
+		end
+	end
 	if p.prison == 0 and not p.retryActive and (m.turnDuration or 60) > 3 then
 		local worst = chooseTile(m, p)
 		if p.pendingReturn > 0 and #p.hand > 1 and worst and send({ op = "returnChosen", tiles = { worst } }) then
@@ -541,6 +560,11 @@ local function playTurn(m, p, state, engine, suggest, now)
 		if state.usedTurn ~= m.turnId then
 			state.usedTurn = m.turnId
 			for _, id in ipairs(p.build) do
+				if id=="A165" and p.combos.C055 then
+					local n=0
+					for _,g in ipairs(m.board) do for _,tid in ipairs(g.ids) do if not m.tiles[tid].special then n+=1 end end end
+					if n<6 then continue end
+				end
 				if (p.roundUses[id] or 0) >= engine.MatchState.maxUses(m, p, id) then
 					continue
 				end

@@ -10,7 +10,7 @@ local Midnight = require("./Midnight")
 local Awakened = require("./Awakened")
 local EffectQueue = {}
 
-local VAULT_PAYOUT = { 2, 4, 6, 9 }
+local VAULT_PAYOUT = { 2, 4, 6, 8 }
 
 local function markR1(m, p)
 	if m.round == 1 then
@@ -93,7 +93,7 @@ function EffectQueue.onRoundStart(m:MatchState.RoundState)
 		if p.owned.A068 then
 			local pool = {}
 			for _, tid in ipairs(C.tempBoxPool) do
-				if not p.owned[tid] then
+				if tid~="A159" and tid~="A167" and not (#m.players==2 and tid=="A091") and not p.owned[tid] then
 					table.insert(pool, tid)
 				end
 			end
@@ -419,7 +419,11 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		targetSeat = MatchState.getTarget(m, seat)
 	end
 
-	if Awakened.isManual(id) then
+	local wager=({A063=6,A064=100,A069=100,A070=6,A140=4})[id]
+	if wager and p.levels[6]>=3 and (p.roundUses.rerolls or 0)<(p.levels[6]==5 and 2 or 1) then
+		p.bet={id=id,a=MatchState.rand(m,wager),b=MatchState.rand(m,wager),target=targetSeat}
+		p.roundUses.rerolls=(p.roundUses.rerolls or 0)+1
+	elseif Awakened.isManual(id) then
 		local err = Awakened.cast(m, p, action, targetSeat)
 		if err then return err end
 	elseif def.trigger == "manual" then
@@ -497,6 +501,7 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 		local chance = math.min(100, 50 + bonus)
 		local casino = MatchState.hasCollab(p, "C027")
 		local win = casino or MatchState.rand(m, 100) <= chance
+		EffectQueue.wagerBonus(m,p,win)
 		if win then
 			jokerize(m, p, 2, "A064")
 			MatchState.addEvent(m, "luck", { seat = seat, source = "A064", text = "더블 성공!" })
@@ -517,16 +522,18 @@ function EffectQueue.executeManualAbility(m:MatchState.RoundState, seat, action,
 	elseif id == "A069" then
 		local bonus = if MatchState.hasAugment(p, "A066") then 15 else 0
 		local chance = math.min(100, 50 + bonus)
-		if MatchState.rand(m, 100) <= chance then
+		local win=MatchState.rand(m,100)<=chance
+		EffectQueue.wagerBonus(m,p,win)
+		if win then
 			p.pendingFreeConvert += 3
 			MatchState.addEvent(m, "convert", { seat = seat, source = "A069", text = "올인 성공! 변환권 +3" })
 		else
-			penaltySelfDraw(m, p, 2, "A069")
+			penaltySelfDraw(m, p, 1, "A069")
 		end
 	elseif id == "A070" then
 		local roll = MatchState.rand(m, 6)
 		if p.links.C027 then roll=math.max(roll,MatchState.rand(m,6)) end
-		local gain = if roll <= 2 then 1 elseif roll <= 5 then 2 else 3
+		local gain = if roll <= 2 then 2 elseif roll <= 5 then 3 else 4
 		p.pendingFreeConvert += gain
 		MatchState.addEvent(m, "convert", { seat = seat, source = "A070", text = string.format("기적의 주사위 %d → 변환권 +%d", roll, gain) })
 	elseif id == "A071" then
@@ -980,7 +987,7 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		end
 	end
 	-- A033 지하 금고 (open on base turn with >= 4 H0 tiles placed)
-	if MatchState.hasAugment(p, "A033") and stats.usedCount >= 4 and p.vaultStage > 0 then
+	if not p.extraTurn and MatchState.hasAugment(p, "A033") and stats.usedCount >= 4 and p.vaultStage > 0 then
 		local stage = p.vaultStage
 		p.vaultStage = 0
 		local pay = VAULT_PAYOUT[stage]
@@ -1015,17 +1022,24 @@ function EffectQueue.onCommit(m:MatchState.RoundState, seat:number, stats:Commit
 		markR1(m,p)
 	end
 	Midnight.scoreTwentyOne(m,p,stats)
-	if MatchState.hasAugment(p,"A067") and (stats.usedCount>=3 or stats.houseBreak) and not p.roundUses.A067 then
+	if not p.extraTurn and MatchState.hasAugment(p,"A067") and (stats.usedCount>=3 or stats.houseBreak) and not p.roundUses.A067 then
 		p.jackpotRolls += 1
 		local odds = ({25,50,100})[p.jackpotRolls]
-		if stats.houseBreak or stats.maxPureRun>=5 or odds==100 or MatchState.rand(m,100)<=odds then
+		local fixed=stats.houseBreak or stats.maxPureRun>=5 or odds==100
+		if not fixed and MatchState.hasAugment(p,"A066") then odds+=15 end
+		if not fixed and not p.bet and p.levels[6]>=3 and (p.roundUses.rerolls or 0)<(p.levels[6]==5 and 2 or 1) then
+			p.bet={id="A067",a=MatchState.rand(m,100),b=MatchState.rand(m,100),odds=odds}
+			p.roundUses.rerolls=(p.roundUses.rerolls or 0)+1
+		elseif fixed or MatchState.rand(m,100)<=odds then
+			EffectQueue.wagerBonus(m,p,true)
 			MatchState.recordUsed(p,"A067")
-			local gold = MatchState.addGold(m,p,5)
+			local gold = MatchState.addGold(m,p,6)
 			if stats.houseBreak then stats.houseGold = (stats.houseGold or 0) + gold end
 			local msg = "+"..gold.."G"
 			MatchState.emitAugment(m,"luck","A067",{seat=seat,jackpot=true,name="777  JACKPOT",text=msg})
 			MatchState.logHistory(m,seat.."번 잭팟 "..msg)
 		else
+			EffectQueue.wagerBonus(m,p,false)
 			local gold = MatchState.addGold(m,p,1)
 			MatchState.emitAugment(m,"luck","A067",{seat=seat,text="+"..gold.."G · 다음 당첨 "..(odds*2).."%"})
 		end
@@ -1077,7 +1091,7 @@ function EffectQueue.onBaseTurnZeroPlace(m:MatchState.RoundState, seat)
 	Midnight.pass(m, p)
 	Awakened.pass(m, p)
 	-- A033 지하 금고: stage +1 (max 4), persists across rounds!
-	if MatchState.hasAugment(p, "A033") then
+	if not p.extraTurn and MatchState.hasAugment(p, "A033") then
 		p.vaultStage = math.min(4, p.vaultStage + 1)
 		markR1(m, p)
 		MatchState.addEvent(m, "effect", { seat = seat, source = "A033", text = "금고 단계 " .. p.vaultStage })
@@ -1143,4 +1157,32 @@ function EffectQueue.onNonFinalRoundEnd(m:MatchState.RoundState, results)
 	end
 end
 
+function EffectQueue.wagerBonus(m,p,won)
+	local level,u=p.levels[6],p.roundUses
+	if not won and level>=2 and not u.loss then u.loss=true MatchState.addGold(m,p,1) end
+	if won and level>=4 and not u.win then
+		u.win=true MatchState.addGold(m,p,level==5 and 5 or 3)
+		if level==5 then p.pendingFreeConvert+=2 end
+	end
+end
+function EffectQueue.resolveBet(m,p,choice)
+	local b=p.bet
+	p.bet=nil
+	local roll=choice==2 and b.b or b.a
+	local id=b.id
+	if id=="A063" then
+		if roll==1 then p.pendingHalfConvert+=1 elseif roll==4 or roll==5 then p.pendingFreeConvert+=1 else jokerize(m,p,roll==6 and 2 or 1,id) end
+	elseif id=="A070" then p.pendingFreeConvert+=if roll<=2 then 2 elseif roll<=5 then 3 else 4
+	elseif id=="A140" then AttackResolver.resolve(m,p.seat,b.target,roll,{sourceId=id,isSingleTarget=true})
+	else
+		local won=roll<=(b.odds or (MatchState.hasAugment(p,"A066") and 65 or 50))
+		EffectQueue.wagerBonus(m,p,won)
+		if id=="A067" then
+			if won then MatchState.recordUsed(p,id) end
+			MatchState.addGold(m,p,won and 6 or 1)
+		elseif not won then penaltySelfDraw(m,p,1,id)
+		elseif id=="A064" then jokerize(m,p,2,id)
+		else p.pendingFreeConvert+=3 end
+	end
+end
 return EffectQueue

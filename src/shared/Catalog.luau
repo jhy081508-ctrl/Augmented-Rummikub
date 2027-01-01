@@ -10,6 +10,8 @@ end
 
 Catalog.AugmentRegistry = AugmentRegistry
 Catalog.CollabRegistry = CollabRegistry
+Catalog.anime=CollabRegistry.anime
+Catalog.stage=CollabRegistry.stage
 Catalog.combos = CollabRegistry.combos
 Catalog.comboById = CollabRegistry.byId
 Catalog.comboTierNames = CollabRegistry.tierNames

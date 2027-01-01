@@ -58,7 +58,7 @@ function sharedValues(key, input) {
   return values;
 }
 
-function bundle(root, portraits, compact, restored) {
+function bundle(root, portraits, compact, restored, paged = false, lean = false) {
   const project = path.join(root, "default.project.json");
   const dir = path.join(root, "assets/motion");
   let used = false;
@@ -74,7 +74,10 @@ function bundle(root, portraits, compact, restored) {
     if (restored || compact || fs.existsSync(saved)) {
       // A complete donor takes precedence over all local, possibly older, tracks.
       const segments = restored ? restored.get(key) : sharedValues(key, compact ? compact(key) : saved);
-      for (const [name, text] of segments)
+      const pages = require("./motion-pages.cjs");
+      const output = lean ? pages.leanTrack(segments, "motion" + key)
+        : paged ? pages.group(segments, "motion" + key) : segments;
+      for (const [name, text] of output)
         fs.writeFileSync(path.join(dir, name + ".txt"), text);
     } else if (fs.existsSync(src)) encode(dir, "motion" + key, track, fs.readFileSync(src));
     else copyTrack(dir, archived, track);
@@ -140,8 +143,36 @@ function verify(values, log = console.log) {
   }
 }
 
+function verifyExposure(data, pixels) {
+  let length = 0, i = 0;
+  while (i < data.length) {
+    const id = data.readUInt16LE(i);
+    i += id === 65535 ? 18 : 2;
+    length += id < 8192 ? 128 : id < 32768 ? 32 : 16;
+  }
+  assert.equal(i, data.length);
+  assert.equal(length, pixels);
+}
+
 function verifyTrack(values, stem, track, log) {
   const { ticks } = track;
+  if (/^M[34] /.test(values.get(stem))) {
+    // Validate directly against page slices. Don't recompress an entire
+    // production film just to verify it or restore it on another machine.
+    const { width, frames, sizes } = require("./motion-pages.cjs").timeline(values, stem);
+    assert(width <= track.width && sizes.length === ticks + 1, "wrong film dimensions or duration");
+    let count = 0;
+    for (const [frame, n] of sizes.entries()) {
+      if (frame && n) {
+        verifyExposure(frames[frame], width * width * 9 / 4);
+        count++;
+      }
+      for (let i = 1; i <= n; i++) assert(values.delete(segment(stem, frame, i)));
+    }
+    values.delete(stem);
+    log("PASS motion", stem, width, "px,", count, "paged frames");
+    return;
+  }
   const sizes = values.get(stem).split(" ");
   values.delete(stem);
   const format = sizes.shift();
@@ -174,14 +205,7 @@ function verifyTrack(values, stem, track, log) {
       assert.equal(data.length, dictionary);
       continue;
     }
-    let length = 0, i = 0;
-    while (i < data.length) {
-      const id = data.readUInt16LE(i);
-      i += id === 65535 ? 18 : 2;
-      length += id < 8192 ? 128 : id < 32768 ? 32 : 16;
-    }
-    assert.equal(i, data.length);
-    assert.equal(length, index > ticks ? pixels / 4 : pixels);
+    verifyExposure(data, index > ticks ? pixels / 4 : pixels);
     frames++;
   }
   if (shared) log("PASS motion", stem, width, "px,", frames, "shared frames");

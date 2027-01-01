@@ -1,4 +1,5 @@
--- Lobby-only print palette. The table and the collection still use Kit's default enamel.
+-- Paper, ink and vermilion shared by the lobby and tabletop controls.
+-- The actual tiles, felt and character illustrations keep their original colors.
 local K = require(script.Parent:WaitForChild("Kit"))
 local box, hex = K.box, Color3.fromHex
 local Ink = {}
@@ -16,7 +17,14 @@ local function line(v, w, h, r, inset, color, fade)
 	return inner
 end
 
-function Ink.panel(p, x, y, w, h)
+-- The small controls don't need the four corner ornaments of a full sheet.
+function Ink.plate(p, x, y, w, h, fill, edge, fade)
+	local face = box(p, x, y, w, h, fill or c.panel, 6)
+	line(face, w, h, 6, 1, edge or c.gold, fade or 0.64)
+	return face
+end
+
+function Ink.panel(p, x, y, w, h, compact)
 	local v = box(p, x, y, w, h, c.panel, 7)
 	v.BackgroundTransparency = 0.06
 	line(v, w, h, 7, 1, c.gold, 0.52)
@@ -30,7 +38,7 @@ function Ink.panel(p, x, y, w, h)
 			box(v, u - 1.5, t - 1.5, 4, 4, c.gold).Rotation = 45
 		end
 	end
-	box(v, 13, 21, 4, 21, c.vermilion)
+	if not compact then box(v, 13, 21, 4, 21, c.vermilion) end
 	return v
 end
 
@@ -67,13 +75,15 @@ function Ink.cap(p, x, y, w, h, style, fn, name)
 	v.Name = name
 	local primary = style == "primary"
 	local selected = style == "selected"
-	local quick = style == "play"
+	local quick = style == "play" or style == "go"
+	local hot = style == "ability" or style == "rune"
 	local paper = primary or selected
 	local fill = if not fn then hex("2B2626") elseif paper then c.paper
-		elseif quick then hex("842F25") elseif style == "on" then hex("513723") else c.deep
-	local color = if not fn then c.sub elseif paper then c.deep elseif style == "on" then c.gold else c.white
+		elseif quick then hex("842F25") elseif style == "on" then hex("513723")
+		elseif style == "red" then hex("622724") elseif hot then hex("362821") else c.deep
+	local color = if not fn then c.sub elseif paper then c.deep elseif style == "on" or hot then c.gold else c.white
 	local face = box(v, 0, 0, w, h, fill, r)
-	local edge = if paper then c.deep elseif quick then hex("FFAD82") else c.paper
+	local edge = if paper then c.deep elseif quick or style == "red" then hex("FFAD82") elseif hot then c.gold else c.paper
 	line(face, w, h, r, 1, edge, if not fn then 0.86 elseif paper then 0.89 else 0.55)
 	if fn then
 		local depth
@@ -116,6 +126,26 @@ end
 
 function Ink.button(p, x, y, w, h, caption, style, fn, size)
 	return K.button(p, x, y, w, h, caption, style, fn, size, nil, Ink.cap)
+end
+
+function Ink.iconButton(p, x, y, w, h, art, caption, style, fn, size, row)
+	return K.iconButton(p, x, y, w, h, art, caption, style, fn, size, row, Ink.cap)
+end
+
+-- A switch is one target, including its caption. Color, text and thumb position
+-- all indicate its state. Disabled voice playback cannot receive focus.
+function Ink.switch(p, x, y, w, h, title, state, toggle)
+	local caption = if not toggle then "미등록" elseif state then "켜짐" else "꺼짐"
+	local key, face = Ink.cap(p, x, y, w, h, "quiet", toggle, "Action · " .. caption)
+	local tint = if state and toggle then c.gold else c.sub
+	local mark = box(face, 15, (h-6)/2, 6, 6, tint)
+	mark.Rotation = 45
+	K.fit(K.text(face, 33, 0, w-182, h, title, 19, c.white, "left", "bold"), 13)
+	K.text(face, w-147, 0, 66, h, caption, 16, tint, "right", "bold")
+	local track = box(face, w-67, (h-26)/2, 51, 26, if state and toggle then hex("843327") else hex("352F2C"), 13)
+	line(track, 51, 26, 13, 1, tint, 0.38)
+	box(track, if state and toggle then 28 else 4, 4, 18, 18, if state and toggle then c.paper else c.sub, 9)
+	return key
 end
 
 return Ink

@@ -1,11 +1,10 @@
 -- The boutique, reactions and practice room share the real in-game widgets.
 local K = require(script.Parent:WaitForChild("Kit"))
 local Art = require(script.Parent:WaitForChild("Art"))
+local SeasonView = require(script.Parent:WaitForChild("SeasonView"))
 local shared = game:GetService("ReplicatedStorage"):WaitForChild("Chaos")
 local C = require(shared:WaitForChild("Catalog"))
 local W = require(shared:WaitForChild("Wardrobe"))
-local Marketplace = game:GetService("MarketplaceService")
-local Players = game:GetService("Players")
 local c = K.c
 local box, text, btn = K.box, K.text, K.button
 local hex = Color3.fromHex
@@ -44,46 +43,6 @@ local function matchesLab(item, query)
 	return labels:gsub("%s+", ""):find(query, 1, true) ~= nil
 end
 
-local prices = {}
-local function price(pass, button, label)
-	if not pass then
-		return
-	end
-	local info = prices[pass]
-	if not info then
-		local ok, value = pcall(Marketplace.GetProductInfoAsync, Marketplace, pass, Enum.InfoType.GamePass)
-		if not (ok and value.IsForSale and type(value.PriceInRobux) == "number") then
-			if label.Parent then
-				label.Text = "판매 정보 없음"
-			end
-			return
-		end
-		info = value
-		prices[pass] = value
-	end
-	if not label.Parent then
-		return
-	end
-	label.Text = "패스 구매  ·  " .. info.PriceInRobux .. " Robux"
-	button.Active = true
-	button.Selectable = true
-	button.Activated:Connect(function()
-		if not button.Active then
-			return
-		end
-		button.Active = false
-		local ok = pcall(Marketplace.PromptGamePassPurchase, Marketplace, Players.LocalPlayer, pass)
-		if not ok then
-			label.Text = "구매창을 열 수 없어요"
-		end
-		task.delay(3, function()
-			if button.Parent then
-				button.Active = true
-			end
-		end)
-	end)
-end
-
 local function packItems(pack)
 	local labels = {}
 	for i, emote in ipairs(W.emotes) do
@@ -95,25 +54,108 @@ local function packItems(pack)
 end
 
 function Lounge.new(send, show, preview)
-	local api = {}
+	local api = { season = SeasonView.new(send, show) }
 	local slot = "tile"
-	local chosen = 1
-	local styleIndex = 1
+	local chosen = W.shelf("emote")[1].index
+	local styleId = "ivory"
+	local reactionPage
 	local labIds = {}
 	local tab, page = 0, 1
 	local query = ""
 	local scroll = {}
 	local muted = false
 
-	function api.open(s)
-		if s.profile and s.profile.wear then
-			for i, style in ipairs(W.styles) do
-				if style.id == s.profile.wear[slot] then
-					styleIndex = i
+	local trial = false
+	local confirming, pending, purchased, activePanel
+	local function inventory(profile)
+		if trial and profile.admin and profile.trialOwned then
+			local owned = table.clone(profile.trialOwned)
+			owned.house = true
+			return owned
+		end
+		return profile.owned
+	end
+
+	local function selectShelf(profile, key, family)
+		confirming, purchased = nil, nil
+		slot = key
+		if slot == "emote" then
+			local first = family and family.entries and family.entries[1]
+			if not first and family then
+				for _, item in ipairs(W.emotes) do
+					if item.pack == family.key then first = item break end
 				end
+			end
+			if first then chosen = first.index end
+		else
+			local worn = W.style(profile.wear[slot])
+			local options = family and (if key == "aura" then family.profiles elseif key == "tile" then family.tiles else nil)
+			if key == "felt" and family and family.board then
+				styleId = family.board.id
+			elseif options and family.key ~= worn.pack then
+				styleId = options[1].id
+			elseif not family and worn.id == "ivory" and W.shelf(slot)[1].pack ~= "house" then
+				styleId = W.shelf(slot)[1].id
+			else
+				styleId = worn.id
 			end
 		end
 		show("closet")
+	end
+
+	function api.open(s, requested)
+		if not s.profile then return end
+		selectShelf(s.profile, requested or slot)
+	end
+
+	-- Keep a purchase pending across lobby refreshes. An old button can't
+	-- confirm a different product. The server computes the actual price.
+	local function requestBuy(key)
+		if pending or confirming ~= key then return end
+		local order = { key = key }
+		confirming, pending = nil, order
+		send("coinBuy", { key = key })
+		show("closet")
+		task.delay(12, function()
+			if pending ~= order then return end
+			pending = nil
+			-- A dropped response must not leave a disabled button or reopen a
+			-- dismissed sheet. Repeating the order remains safe on the server.
+			if activePanel and activePanel.Parent then show("closet") end
+		end)
+	end
+
+	local function coinHeader(v, w, profile, s)
+		if s.phase ~= "lobby" then return end
+		local width = math.clamp(w * 0.24, 118, 164)
+		local left = w - 84 - width
+		local function openPass()
+			confirming, purchased = nil, nil
+			api.season.open(s)
+		end
+		K.wallet(v, left, 13, width, 39, profile, function() api.season.topUp(s) end)
+		local passWidth = math.min(125, w*0.19)
+		left -= passWidth + 8
+		btn(v, left, 13, passWidth, 41, "패스 · 쿠폰", "split", openPass, 14)
+		if profile.admin and profile.trialOwned then
+			local size = math.min(117, left - 128)
+			btn(v, left - size - 7, 13, size, 41, if trial then "전체 체험" else "코인 체험", "secondary", if not pending then function()
+				trial = not trial
+				reactionPage = nil
+				confirming, purchased = nil, nil
+				show("closet")
+			end else nil, 14)
+		end
+	end
+
+	local function flipBook(v, x, y, width, list, index, navigate)
+		local page = list[index]
+		local group = W.byPack[page[1].pack]
+		local name = if not page[1].art then "기본" elseif group.order then group.name else "캐릭터"
+		local bw = math.min(52, math.floor(width * 0.24))
+		btn(v, x, y, bw, 42, "‹", "secondary", function() navigate((index - 2) % #list + 1) end, 22)
+		K.fit(text(v, x + bw, y, width - 2 * bw, 38, name .. "  " .. index .. "/" .. #list, 16, c.white, "center", "bold"), 9)
+		btn(v, x + width - bw, y, bw, 42, "›", "secondary", function() navigate(index % #list + 1) end, 22)
 	end
 
 	function api.closet(v, w, h, s)
@@ -121,6 +163,13 @@ function Lounge.new(send, show, preview)
 		if not profile then
 			return
 		end
+		activePanel = v
+		local owned = inventory(profile)
+		if pending and (W.owns(owned, pending.key) or s.error) then
+			purchased = if W.owns(owned, pending.key) then pending.key else nil
+			pending = nil
+		end
+		coinHeader(v, w, profile, s)
 		local gap = 7
 		local bw = (w - 44 - gap * 3) / 4
 		for i, key in ipairs({ "tile", "felt", "aura", "emote" }) do
@@ -133,25 +182,21 @@ function Lounge.new(send, show, preview)
 				W.labels[key],
 				if key == slot then "primary" else "secondary",
 				function()
-					slot = key
-					api.open(s)
+					local family = if slot == "emote" then W.emotes[chosen].pack else W.style(styleId).pack
+					selectShelf(profile, key, W.byPack[family])
 				end,
 				16
 			)
 		end
 		local stickers = slot == "emote"
-		local style = W.styles[styleIndex]
 		local emote = W.emotes[chosen]
+		local style = W.style(if stickers then nil else styleId)
 		local pack = if stickers then emote.pack else style.pack
-		local available = profile.owned[pack]
+		local set = W.byPack[pack]
+		if stickers and set.illustrated then style = W.style(set.tiles[1].id) end
+		local available = W.canWear(owned, slot, if stickers then chosen else style.id)
 		local selected = not stickers and profile.wear[slot] == style.id
 		local name = if stickers then emote.name else style.name
-		local packName = ""
-		for _, set in ipairs(W.packs) do
-			if set.key == pack then
-				packName = set.name
-			end
-		end
 		local wide = w > 760
 		-- Phones in portrait stack the big preview above the shelf.
 		local tall = w < 640 and h > w
@@ -168,49 +213,99 @@ function Lounge.new(send, show, preview)
 		K.grad(display, hex(style.felt), hex(style.shadow), 60)
 		K.rim(box(v, 22, top, lw, height, nil), lw, height, tint)
 		local band = if tall then 136 else math.min(height * 0.56, 240)
-		if slot == "felt" then
+		if style.stage then
+			local paper = box(display, 0, 0, lw, band+5, nil)
+			K.arena(paper, style, lw, band+5, "preview")
+		elseif slot == "felt" then
 			Art.corners(display, style, lw, height)
 		end
 		local d = math.min(band * 0.76, lw * 0.59)
 		local center = band / 2 + 10
-		K.sigil(display, lw / 2, center, d * 1.36, tint, 0.70, true)
+		local room, focusX = lw, lw / 2
+		if set.hero and not style.stage and slot ~= "aura" and style.finish ~= "portrait" and not (stickers and set.order) then
+			local aspect = set.hero.w / set.hero.h
+			local ph = math.min(band * 0.96, lw * 0.39 / aspect)
+			local pw = ph * aspect
+			if Art.print(display, set.hero, 10, center - ph / 2, pw, ph) then
+				room = lw - pw - 26
+				focusX = lw - room / 2 - 6
+			end
+		end
+		if not style.stage then K.sigil(display, focusX, center, math.min(room, d * 1.36), tint, 0.70, true) end
 		if stickers then
-			local sticker = K.sticker(display, chosen, (lw - d) / 2, center - d / 2, d)
+			local width = if emote.art then math.min(room * 0.94, d * emote.art.w / emote.art.h) else d
+			local sticker = K.sticker(display, chosen, focusX - width / 2, center - d / 2, width, d)
 			if not K.reduced then
 				K.arrive(sticker, 12)
 			end
+		elseif style.stage then
+			local sw = math.min(33, band*0.225)
+			for i=1,3 do
+				K.tile(display,lw*0.42+(i-2)*sw*1.08-sw/2,band-sw*1.34-6,sw,sw*1.31,
+					{n=5+i,c=2,skin=profile.wear.tile}).Interactable=false
+			end
 		elseif slot == "aura" then
-			K.badge(display, (lw - d * 0.76) / 2, center - d * 0.38, d * 0.76, style)
+			K.badge(display, (lw - d) / 2, center - d / 2, d, style)
 		else
-			local tw = math.min(lw * 0.235, d * 0.54)
+			local tw = math.min(room * (if set.illustrated then 0.313 else 0.235), d * (if style.finish == "portrait" then 0.79 else 0.54))
 			local th = tw * 1.31
+			local values = if set.illustrated then { 1, 7, 13 } else { 6, 7, 8 }
+			-- Only these local samples change. No equip, match or RNG requests.
 			for i = 1, 3 do
-				local tile = K.tile(
-					display,
-					lw / 2 + (i - 2) * tw * 0.86 - tw / 2,
-					center - th / 2 + math.abs(i - 2) * 9,
-					tw,
-					th,
-					{ n = 5 + i, c = i, skin = if slot == "tile" then style.id else profile.wear.tile }
-				)
-				tile.Rotation = (i - 2) * 10
+				local tx = focusX + (i - 2) * tw * (if set.illustrated then 1.015 else 0.86) - tw / 2
+				local ty = center - th / 2 + math.abs(i - 2) * (if set.illustrated then 5 else 9)
+				local specimen = { n = values[i], c = i, skin = if slot == "tile" then style.id else profile.wear.tile }
+				local tile
+				local function drawSample()
+					if tile then
+						tile:Destroy()
+						specimen.n = specimen.n % 13 + 1
+						specimen.c = specimen.c % 4 + 1
+					end
+					tile = K.tile(display, tx, ty, tw, th, specimen, if set.illustrated then drawSample else nil)
+					tile.Rotation = (i - 2) * (if set.illustrated then 4 else 10)
+					if set.illustrated then tile.Name = "Sample " .. i .. " · " .. specimen.n end
+				end
+				drawSample()
 			end
 		end
-		text(display, 8, band + 6, lw - 16, 32, name, 23, c.white, "center", "display")
-		text(display, 6, band + 38, lw - 12, 24, packName .. "  /  " .. W.labels[slot], 14, tint, "center")
+		K.fit(text(display, 8, band + 6, lw - 16, 32, name, 23, c.white, "center", "display"), 14)
+		local subtitle = if set.name == name then "일러스트  /  " .. W.labels[slot] else set.name .. "  /  " .. W.labels[slot]
+		K.fit(text(display, 6, band + 38, lw - 12, 24, subtitle, 14, tint, "center"), 10)
 		local description = if pack == "house"
 			then "모두에게 열려 있는 기본 컬렉션"
-			else "타일 · 테이블 · 프로필 각 3종\n이모티콘 2종  " .. packItems(pack)
-		text(display, 8, band + 66, lw - 16, 50, description, 14, c.sub, "center", "regular", true)
-		local entries = if stickers then W.emotes else W.styles
-		local cols = if wide or tall then 4 else 3
+			elseif set.illustrated then "타일 " .. #set.tiles .. (if set.board then " · 보드 1" else "")
+				.. (if set.profiles then " · 프로필 " .. #set.profiles else "") .. " · 이모티콘 " .. #set.reactions
+				.. "\n" .. (if stickers then "게임 중 3초에 한 번" elseif slot == "aura" then "타일과 따로 장착할 수 있어요" elseif style.stage then "내 화면과 최종 보드에 적용" else "타일을 눌러 숫자와 색상 변경")
+			else "타일 · 보드 · 프로필 각 3종\n이모티콘 2종  " .. packItems(pack)
+		if height >= band + 106 then
+			K.fit(text(display, 8, band + 65, lw - 16, math.min(50, height-band-69), description, 14, c.sub, "center", "regular", true), 11)
+		end
+		local entries = W.shelf(slot)
+		local scrollKey = "boutique" .. slot
+		if stickers and #W.reactionPages > 2 then
+			local index = W.pageByPack[pack] or #W.reactionPages
+			entries = W.reactionPages[index]
+			scrollKey ..= index
+			flipBook(v, x, shelfY, rw, W.reactionPages, index, function(nextIndex)
+				confirming, purchased = nil, nil
+				chosen = W.reactionPages[nextIndex][1].index
+				show("closet")
+			end)
+			shelfY += 47
+			shelfH -= 47
+		end
+		local cols = if slot == "felt" then (if rw >= 490 then 3 else 2) else math.clamp(math.floor((rw - 9) / 86), 1, if wide or tall then 4 else 3)
 		local step = math.floor((rw - 9) / cols)
-		local rowH = math.min(129, step + 10)
-		local area = K.scroll(v, x, shelfY, rw, shelfH, math.ceil(#entries / cols) * rowH + 10, scroll, "boutique" .. slot)
+		local rowH = if slot=="felt" then math.min(164, math.floor(step*0.61)+37) else math.min(129, step+10)
+		local area = K.scroll(v, x, shelfY, rw, shelfH, math.ceil(#entries / cols) * rowH + 10, scroll, scrollKey)
 		for i, item in ipairs(entries) do
-			local focus = if stickers then chosen == i else styleIndex == i
-			local isOwned = profile.owned[item.pack]
-			local equipped = not stickers and item.id == profile.wear[slot]
+			local focus = if stickers then chosen == item.index else styleId == item.id
+			local series = W.byPack[item.pack]
+			local isOwned = W.canWear(owned, slot, item.index or item.id)
+			local itemCost = W.quote(owned, W.itemKey(slot,item.index or item.id))
+			local equipped = isOwned and not stickers and item.id == profile.wear[slot]
+			local showTag = equipped or not isOwned or (isOwned and item.pack ~= "house" and not owned[item.pack])
 			local card = K.hit(
 				area,
 				4 + ((i - 1) % cols) * step,
@@ -218,118 +313,142 @@ function Lounge.new(send, show, preview)
 				step - 8,
 				rowH - 9,
 				function()
+					confirming, purchased = nil, nil
 					if stickers then
-						chosen = i
+						chosen = item.index
 					else
-						styleIndex = i
+						styleId = item.id
 					end
 					show("closet")
 				end,
 				7
 			)
-			card.Name = "Preview " .. (if stickers then tostring(i) else item.id)
+			card.Name = "Preview " .. (if stickers then tostring(item.index) else item.id)
 			card.BackgroundColor3 = if stickers then c.tile else hex(item.shadow)
 			card.BackgroundTransparency = 0
-			if not stickers then
+			if stickers and series.illustrated then
+				K.grad(card, hex(series.felt), hex(series.shadow), 75)
+			elseif not stickers then
 				K.grad(card, hex(item.felt), hex(item.shadow), 75)
 			end
-			K.rim(card, step - 8, rowH - 9, if focus then c.accent else hex(item.foil or "B7A98A"):Lerp(c.edge, 0.4), if focus then 0 else 0.15)
+			K.rim(card, step - 8, rowH - 9, if focus then c.accent else hex(item.foil or series.foil or "B7A98A"):Lerp(c.edge, 0.4), if focus then 0 else 0.15)
 			if focus then K.halo(card, step - 8, rowH - 9, c.accent) end
-			local size = math.min(step - 42, rowH - 49)
+			local size = math.max(16, math.min(step - 32, rowH - 49))
 			local cx = (step - 8) / 2
+			if showTag and (slot == "tile" or slot == "aura") then
+				local half = if slot == "tile" then 0.36 else 0.50
+				size = math.min(size, (step - 42) / (2 * half))
+				cx = math.max(4 + size * half, math.min(cx, step - 39 - size * half))
+			end
 			if stickers then
-				K.sticker(card, i, cx - size / 2, 7, size)
+				local width = if item.art then math.min(step - 16, size * item.art.w / item.art.h) else size
+				K.sticker(card, item.index, cx - width / 2, if showTag then 14 else 7, width, if showTag then size-6 else size)
 			elseif slot == "tile" then
 				local tile = K.tile(card, cx - size * 0.36, 7, size * 0.72, size, { n = 7, c = 1, skin = item.id })
 				tile.Interactable = false
 			elseif slot == "aura" then
 				K.badge(card, cx - size / 2, 7, size, item)
+			elseif item.stage then
+				local preview = box(card,3,3,step-14,rowH-41,nil)
+				K.arena(preview,item,step-14,rowH-41,"card")
 			else
 				Art.inlay(card, item, 0, 0, step - 8, rowH - 9, 0.60)
 				K.motif(card, item, cx, 7 + size / 2, size * 0.7, hex(item.foil), 0.12)
 			end
 			K.fit(text(card, 3, rowH - 36, step - 14, 25, item.name, 15, if focus then c.accent else c.white, "center"), 9)
-			if equipped or not isOwned then
+			if showTag then
 				K.pill(
 					card,
-					step - 45,
+					step - 40,
 					5,
-					32,
+					28,
 					17,
-					if equipped then "착용" else "패스",
+					if equipped then "착용" elseif isOwned then "보유" else tostring(itemCost or "—"),
 					if equipped then c.emerald else c.accent,
 					10
 				)
 			end
 		end
 
-		local message = if profile.admin
-			then "관리자 체험 · 모든 외형 자유 사용"
-			elseif available then (if profile.sessionOnly
-				then "현재 서버에서 사용"
-				else "보유 중 · 외형만 변경")
-			else "패스 사전 체험 · 게임 능력 변화 없음"
-		if tall then
-			-- The status sits beside the action, not across the full width.
-			x, rw, lw = 190, w - 212, 154
+		local key = W.itemKey(slot, if stickers then chosen else style.id)
+		local singleCost, singleGrant = W.quote(owned, key)
+		local fullCost = W.quote(owned, pack)
+		local balance = profile.coins
+		local shop = s.phase == "lobby" and balance ~= nil and not profile.walletError
+		local canBundle = shop and fullCost ~= nil
+		local offer = if confirming == key or confirming == pack then confirming else nil
+		local cost = if offer then W.quote(owned, offer) else nil
+		local setLabel = if fullCost and fullCost < W.bundlePrice then "세트 완성" else "세트"
+		local message = if profile.walletError then "코인 정보를 다시 불러와 주세요."
+			elseif pending then "구매 확인 중"
+			elseif offer and cost and balance then
+				(if offer == pack then set.name .. " 세트" else name .. " 단품") .. (if tall then "\n" else "  ·  ")
+				.. (if balance >= cost then "구매 후 " .. K.money(balance-cost) .. "코인" else K.money(cost-balance) .. "코인 부족")
+			elseif purchased == pack then set.name .. " 세트 해금 완료"
+			elseif purchased == key then name .. " 영구 해금 완료"
+			elseif profile.admin and not trial then "전체 체험 중  ·  저장 안 됨"
+			elseif trial and profile.admin then "코인 체험  ·  저장 안 됨"
+			elseif pack == "house" then "기본 컬렉션"
+			elseif not shop then (if available then "영구 보유" else "대기실에서 해금 가능")
+			elseif fullCost and fullCost < W.bundlePrice then "세트 가격에서 " .. K.money(W.bundlePrice-fullCost) .. "코인 차감"
+			elseif not fullCost then "세트 영구 보유"
+			else "단품 구매액만큼 세트 가격이 내려가요."
+		if s.error and not pending then message = s.error end
+		if tall then x, rw, lw = 172, w - 194, 138 end
+		K.fit(text(v, 22, h-79, lw, 60, message, 15, if s.error then c.danger else c.sub, "left", "regular", true), 10)
+		local function action(label, kind, callback)
+			btn(v, x, h-74, rw, 52, label, kind, callback, if rw<215 then 14 else 17)
 		end
-		text(v, 22, h - 79, lw + 6, 60, message, 14, c.sub, "left", "regular", true)
-		local pass = profile.passes[pack]
-		if profile.busy then
-			btn(v, x, h - 74, rw, 52, "보유 목록 확인 중", "quiet", nil, 16)
-		elseif available then
-			if stickers then
-				btn(
-					v,
-					x,
-					h - 74,
-					rw,
-					52,
-					"감정 표현 보내기",
-					"primary",
-					if s.seat > 0
-						then function()
-							show(nil)
-							send("emote", { id = chosen })
-						end
-						else nil,
-					16
-				)
+		local function chooseOrder(target)
+			if not pending then confirming,purchased=target,nil show("closet") end
+		end
+		if profile.busy or pending then
+			action(if pending then "구매 확인 중" else "보유 목록 확인 중", "quiet", nil)
+		elseif profile.walletError and s.phase == "lobby" then
+			action("다시 불러오기", "secondary", function() send("closetRetry") end)
+		elseif offer and cost and shop then
+			local back = math.min(108, math.floor(rw*0.31))
+			btn(v,x,h-74,back,52,"취소","quiet",function() chooseOrder(nil) end,15)
+			if balance >= cost then
+				btn(v,x+back+6,h-74,rw-back-6,52,K.money(cost) .. "코인 사용","primary",function() requestBuy(offer) end,17)
 			else
-				btn(
-					v,
-					x,
-					h - 74,
-					rw,
-					52,
-					if selected then "착용 중" else name .. " 착용",
-					"primary",
-					if not selected
-						then function()
-							send("equip", { slot = slot, id = style.id })
-						end
-						else nil,
-					16
-				)
+				btn(v,x+back+6,h-74,rw-back-6,52,if profile.coinOffers then "코인 충전" else "패스 · 쿠폰","primary",function()
+					-- Keep the original item selected. Returning from checkout
+					-- always requires an explicit second click to spend coins.
+					api.season.topUp(s,cost)
+				end,16)
 			end
-		elseif pass and s.phase == "lobby" then
-			local action = K.hit(v, x, h - 74, rw, 52, nil, 10)
-			action.BackgroundColor3 = c.gold
-			action.BackgroundTransparency = 0
-			local label = text(action, 6, 0, rw - 12, 52, "가격 확인 중", 16, c.deep, "center")
-			task.spawn(price, pass, action, label)
 		else
-			btn(
-				v,
-				x,
-				h - 74,
-				rw,
-				52,
-				if pass then "대기실에서 구매 가능" else "미리보기 전용 · 판매 준비 중",
-				"quiet",
-				nil,
-				15
-			)
+			local function equip()
+				if stickers then
+					show(nil)
+					send("emote", { id = chosen })
+				else
+					reactionPage = nil
+					send("equip", { slot=slot, id=style.id })
+				end
+			end
+			local sendable = if stickers then s.seat > 0 else not selected
+			local equippedLabel = if stickers then (if sendable then "감정 표현 보내기" else "영구 보유")
+				elseif selected then "착용 중" else name .. " 착용"
+			if canBundle then
+				local two = available or (singleCost and singleGrant~=pack)
+				local bx, size = x, rw
+				if two then
+					local first = math.floor((rw-7)*0.49)
+					if available then
+						btn(v,x,h-74,first,52,equippedLabel,"primary",if sendable then equip else nil,16)
+					else
+						btn(v,x,h-74,first,52,"단품 " .. K.money(singleCost) .. "코인","primary",function() chooseOrder(key) end,16)
+					end
+					bx, size = x+first+7, rw-first-7
+				end
+				btn(v,bx,h-74,size,52,setLabel .. " " .. K.money(fullCost) .. "코인",if two then "split" else "primary",function() chooseOrder(pack) end,16)
+			elseif available then
+				action(equippedLabel, "primary", if sendable then equip else nil)
+			else
+				action("대기실에서 구매 가능", "quiet", nil)
+			end
 		end
 	end
 
@@ -455,6 +574,14 @@ function Lounge.new(send, show, preview)
 					then function()
 						if combos then
 							labIds = table.clone(item.requiredIds)
+							if item.stageIndex then
+								table.sort(labIds,function(a,b)
+									local left,right=C.byId[a],C.byId[b]
+									if left.tier==right.tier then return a<b end
+									return left.tier>right.tier
+								end)
+								while #labIds>5 do table.remove(labIds) end
+							end
 						elseif active then
 							table.remove(labIds, active)
 						else
@@ -549,16 +676,30 @@ function Lounge.new(send, show, preview)
 
 	local lastSent = -math.huge
 	function api.emotes(v, w, h, s)
-		local cols = if w > h * 1.3 then 8 else 4
-		local step = math.min(math.floor((h - 158) / (16 / cols)), math.floor((w - 40) / cols))
+		local owned = inventory(s.profile)
+		local active = W.firstReactionPage(owned, s.profile.wear)
+		local books, preferred = {}, 1
+		for index, group in ipairs(W.reactionPages) do
+			if not group[1].art or W.hasReactions(owned,group) or not W.byPack[group[1].pack].order then
+				table.insert(books, group)
+				if index == active then preferred = #books end
+			end
+		end
+		reactionPage = if reactionPage and books[reactionPage] then reactionPage else preferred
+		local pages = #books
+		local entries = books[reactionPage]
+		local cols = if w > h * 1.3 then math.ceil(#entries / 2) else 4
+		local rows = math.ceil(#entries / cols)
+		local step = math.min(math.floor((h - 158) / rows), math.floor((w - 40) / cols))
 		local ox = (w - step * cols) / 2
-		local oy = 80 + math.max(0, h - 158 - step * 16 / cols) / 2
-		for i, item in ipairs(W.emotes) do
-			local allowed = s.profile.owned[item.pack]
+		local oy = 80 + math.max(0, h - 158 - step * rows) / 2
+		for cell, item in ipairs(entries) do
+			local i = item.index -- Network IDs stay stable across pages.
+			local allowed = W.canWear(owned,"emote",i)
 			local card = K.hit(
 				v,
-				ox + ((i - 1) % cols) * step + 4,
-				oy + math.floor((i - 1) / cols) * step,
+				ox + ((cell - 1) % cols) * step + 4,
+				oy + math.floor((cell - 1) / cols) * step,
 				step - 8,
 				step - 8,
 				function()
@@ -570,6 +711,7 @@ function Lounge.new(send, show, preview)
 						show(nil)
 						send("emote", { id = i })
 					else
+						confirming, purchased = nil, nil
 						slot = "emote"
 						chosen = i
 						show("closet")
@@ -577,31 +719,43 @@ function Lounge.new(send, show, preview)
 				end,
 				12
 			)
+			card.Name = "Reaction " .. i
 			if not K.dress(card, "chip", step - 8, step - 8, 1, if allowed then hex("B4BAC4") else hex("6C7079")) then
 				card.BackgroundTransparency = 0
 				card.BackgroundColor3 = if allowed then c.tile else c.deep
 			end
-			local d = step - 40
-			K.sticker(card, i, (step - 8 - d) / 2, 3, d)
-			text(
+			local d = math.max(12, step - 40)
+			local width = if item.art then math.min(step - 14, d * item.art.w / item.art.h) else d
+			K.sticker(card, i, (step - 8 - width) / 2, 3, width, d)
+			K.fit(text(
 				card,
 				1,
 				step - 35,
 				step - 10,
 				24,
-				(if allowed then "" else "패스 · ") .. item.name,
+				(if allowed then "" else "미보유 · ") .. item.name,
 				12,
 				if allowed then c.white else c.dim,
 				"center"
-			)
+			), 8)
 		end
-		btn(v, 22, h - 68, 161, 50, if muted then "표현 다시 보기" else "표현 숨기기", "quiet", function()
+		local side = math.min(158, math.max(88, math.floor((w - 246) / 2)))
+		btn(v, 22, h - 68, side, 50, if muted then "표현 다시 보기" else "표현 숨기기", "quiet", function()
 			muted = not muted
 			show("emotes")
 		end, 14)
-		text(v, 185, h - 65, w - 371, 43, "3초에 한 번", 15, c.sub, "center")
-		btn(v, w - 180, h - 68, 158, 50, "꾸미기", "primary", function()
+		if pages > 1 then
+			flipBook(v, 30 + side, h - 65, w - 60 - 2 * side, books, reactionPage, function(index)
+				reactionPage = index
+				show("emotes")
+			end)
+		else
+			text(v, 30 + side, h - 65, w - 60 - 2 * side, 43, "3초에 한 번", 15, c.sub, "center")
+		end
+		btn(v, w - side - 22, h - 68, side, 50, "꾸미기", "primary", function()
+			confirming, purchased = nil, nil
 			slot = "emote"
+			chosen = entries[1].index
 			show("closet")
 		end, 15)
 	end
@@ -614,17 +768,25 @@ function Lounge.new(send, show, preview)
 			bubbles[seat]:Destroy()
 		end
 		local d = if reduced then 60 else 88
-		local badge = box(layer, rect.x + rect.w - d - 6, rect.y + 15, d, d, c.deep, d / 2)
-		if not K.dress(badge, "medal", d, d, 5) then
-			badge.BackgroundTransparency = 0.1
-			K.stroke(badge, c.accent, 1.5, 0.12)
+		local art = W.emotes[id].art
+		local badge
+		if art then
+			local width = math.min(math.max(24, rect.w - 12), d * art.w / art.h)
+			local height = width * art.h / art.w
+			badge = K.sticker(layer, id, rect.x + rect.w - width - 6, rect.y + 15, width, height)
+		else
+			badge = box(layer, rect.x + rect.w - d - 6, rect.y + 15, d, d, c.deep, d / 2)
+			if not K.dress(badge, "medal", d, d, 5) then
+				badge.BackgroundTransparency = 0.1
+				K.stroke(badge, c.accent, 1.5, 0.12)
+			end
+			K.sticker(badge, id, 1, 1, d - 2)
 		end
-		K.sticker(badge, id, 1, 1, d - 2)
 		bubbles[seat] = badge
 		if not reduced then
-			badge.Rotation = -14
+			badge.Rotation = if art then -5 else -14
 			K.arrive(badge, 24)
-			K.tween(badge, { Rotation = 7 }, 0.27)
+			K.tween(badge, { Rotation = if art then 2 else 7 }, 0.27)
 		end
 		task.delay(2.1, function()
 			if bubbles[seat] == badge then

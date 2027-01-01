@@ -116,9 +116,13 @@ local function surface(p, s, tiles, style, w, h, pieces)
 	local base = if style.id == "ivory" then c.felt else hex(style.felt)
 	local dark = if style.id == "ivory" then c.feltDark else base:Lerp(hex(style.shadow), 0.6)
 	K.grad(p, base:Lerp(hex(style.foil), 0.05), dark, 86)
-	K.part(p, "cloth", 4, 4, w - 8, h - 8, nil, if style.id == "ivory" then 0.12 else 0.58)
-	if not K.part(p, "table", -4, -4, w+8, h+8) then K.stroke(p, hex(style.foil), 2, 0.3) end
-	Art.corners(p, style, w, h)
+	if style.stage then
+		K.arena(p, style, w, h, "review")
+	else
+		K.part(p, "cloth", 4, 4, w - 8, h - 8, nil, if style.id == "ivory" then 0.12 else 0.58)
+		if not K.part(p, "table", -4, -4, w+8, h+8) then K.stroke(p, hex(style.foil), 2, 0.3) end
+		Art.corners(p, style, w, h)
+	end
 	local newTiles, last = {}, s.lastPlay
 	local total = 0
 	for _, group in ipairs(s.board) do total += #group.ids end

@@ -8,7 +8,7 @@ const motion = require("./motion.cjs");
 
 // Read only plain strings from a binary Rojo/Studio place. Rojo normally
 // writes LZ4, while a saved Studio place or compact build can use Zstd.
-function readStrings(file) {
+function readStrings(file, all = false) {
   assert(fs.statSync(file).size <= 256 * 1024 * 1024, "oversized donor place");
   const data = fs.readFileSync(file);
   assert(data.length >= 32 && data.toString("latin1", 0, 8) === "<roblox!", "expected a binary .rbxl");
@@ -42,11 +42,11 @@ function readStrings(file) {
     }
     const id = number(), key = string();
     if (kind === "INST") {
-      if (key !== "ModuleScript" && key !== "StringValue") continue;
+      if (key !== "ModuleScript" && key !== "StringValue" && !(all && (key === "LocalScript" || key === "Script"))) continue;
       i++; // serialization flags
       const count = number();
       assert(!classes.has(id) && count <= 100000 && count * 4 <= size - i, "invalid instance group");
-      classes.set(id, { count, field: key === "ModuleScript" ? "Source" : "Value" });
+      classes.set(id, { count, field: key === "StringValue" ? "Value" : "Source" });
     } else {
       const group = classes.get(id);
       if (!group || (key !== "Name" && key !== group.field)) continue;
@@ -59,8 +59,8 @@ function readStrings(file) {
   for (const { Name, Source, Value } of classes.values()) {
     if (!Name || !(Source || Value)) continue;
     Name.forEach((name, i) => {
-      if (Source ? !["Art", "Portraits", "Recordings"].includes(name)
-        : !/^(?:portrait[a-z]+|motion[a-z]+|rooftop)(?:_\d+){0,2}$/.test(name)) return;
+      if (!all && (Source ? !["Art", "Portraits", "Recordings"].includes(name)
+        : !/^(?:portrait[a-z]+|motion[a-z]+|rooftop|charfaces|charcovers|charemotes|charportraits|charprofiles|charexpressions|charsleep|charboards)(?:_\d+){0,2}$/.test(name))) return;
       const target = Source ? modules : values;
       assert(!target.has(name), "ambiguous media property " + name);
       target.set(name, (Source || Value)[i]);
@@ -90,7 +90,7 @@ function recover(file, names) {
   const textures = new Map();
   function sheet(key) {
     const header = values.get(key);
-    assert(header && /^\d+ \d+ \d+$/.test(header), "missing texture " + key);
+    assert(header && /^\d+ \d+ \d+(?: D[12])?$/.test(header), "missing texture " + key);
     const [width, height, n] = header.split(" ").map(Number);
     assert(width >= 1 && height >= 1 && width <= 1024 && height <= 1024 && n >= 1 && n <= 64);
     const parts = [];
@@ -99,13 +99,19 @@ function recover(file, names) {
       assert(part && part.length <= 120000 && /^[A-Za-z0-9+/]+={0,2}$/.test(part), "invalid texture segment " + key);
       parts.push(part);
     }
-    const bytes = width * height * 4;
-    assert.equal(z.zstdDecompressSync(Buffer.from(parts.join(""), "base64"), { maxOutputLength: bytes }).length, bytes);
-    textures.set(key, [header, ...parts]);
+    const rgba = require("./pixel-codec.cjs").unpackSheet(Buffer.from(parts.join(""), "base64"), header);
+    // Donor consumers, including the offline shot tools, expect raw RGBA.
+    if (header.includes(" D")) {
+      const plain = z.zstdCompressSync(rgba).toString("base64").match(/.{1,120000}/g);
+      textures.set(key, [[width, height, plain.length].join(" "), ...plain]);
+    } else textures.set(key, [header, ...parts]);
     return { key, width, height };
   }
   const folio = sheet("portraitfolio"), manifest = {};
   const coordinates = modules.get("Portraits") || "";
+  // Retain only a known registration flag. No donor Luau is copied.
+  const illustrated = new Set([...coordinates.matchAll(/^\s*(light|luffy)\s*=\s*\{\s*thumb\s*=\s*\{[^}\n]+\},\s*illustrated\s*=\s*true\s*,/gm)]
+    .map(m => m[1]));
   const thumbs = new Map([...coordinates.matchAll(/^\s*(\w+)\s*=\s*\{\s*thumb\s*=\s*\{\s*(\d+,\s*\d+,\s*\d+,\s*\d+)\s*\}/gm)]
     .map(m => [m[1], m[2].split(",").map(Number)]));
   for (const name of names) {
@@ -113,6 +119,7 @@ function recover(file, names) {
     assert(thumb && thumb[2] && thumb[3] && thumb[0] + thumb[2] <= folio.width && thumb[1] + thumb[3] <= folio.height,
       "bad thumbnail for " + name);
     manifest[name] = { ...sheet("portrait" + name), thumb };
+    if (illustrated.has(name)) manifest[name].illustrated = true;
   }
   // Older places used the shared rooftop. Carry only a personal lobby print.
   let printRatio;
@@ -120,7 +127,13 @@ function recover(file, names) {
     const print = sheet("rooftop");
     printRatio = print.width / print.height;
   }
+  if ([...values.keys()].some(k => k.startsWith("char"))) {
+    for (const name of ["charfaces", "charcovers", "charemotes"]) sheet(name);
+    if (values.has("charboards")) sheet("charboards");
+    const extra = require("./portrait-series.cjs").keys;
+    if (extra.some(k => values.has(k))) for (const key of extra) sheet(key);
+  }
   return { manifest, films, textures, printRatio, recordings: modules.get("Recordings") || "" };
 }
 
-module.exports = { recover };
+module.exports = { recover, readStrings };

@@ -411,7 +411,7 @@ end
 function Midnight.deal(m: State.RoundState, p: State.RoundPlayer)
 	if claim(m, p, "A131") then
 		local roll = State.rand(m, 10)
-		gold(m, p, "A131", if roll <= 5 then 3 elseif roll <= 9 then 5 else 7)
+		gold(m, p, "A131", if roll <= 5 then 3 elseif roll <= 9 then 4 else 6)
 	end
 	if p.owned.A121 then
 		local hand = candidates(m, p)
@@ -462,7 +462,7 @@ function Midnight.pass(m: State.RoundState, p: State.RoundPlayer)
 		State.recordUsed(p,"A066")
 		half(m,p,"A066")
 	end
-	if claim(m, p, "A129") then
+	if not p.extraTurn and claim(m, p, "A129") then
 		gold(m, p, "A129", p.roundUses.A129)
 	end
 	if not p.guarding and claim(m, p, "A136") then

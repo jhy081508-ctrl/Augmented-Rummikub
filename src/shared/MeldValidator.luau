@@ -17,13 +17,13 @@ local SPECIAL_QUOTA = {
 	A087 = { scope = "round", max = 1 },
 	A090 = { scope = "round", max = 1 },
 	A111 = { scope = "round", max = 2, perTurn = 1 },
-	C040 = { scope = "turn", max = 3 },
+	R2 = { scope = "round", max = 1 },
 }
 MeldValidator.SPECIAL_QUOTA = SPECIAL_QUOTA
 
 local SPECIAL_ORDER = {
 	"A081", "A082", "A083", "A084", "A085", "A086",
-	"A087", "A088", "A089", "A090", "A018", "A111", "C040",
+	"A087", "A088", "A089", "A090", "A018", "A111", "R5","R4","R3","R2",
 }
 MeldValidator.SPECIAL_ORDER = SPECIAL_ORDER
 
@@ -405,6 +405,33 @@ function MeldValidator.checkSpecial(ruleId, ids, jokers, tiles)
 	end
 	local normJokers = normalizeJokers(jokerIds, jokers)
 
+	if ruleId=="R2" or ruleId=="R3" or ruleId=="R4" or ruleId=="R5" then
+		local top=ruleId=="R5"
+		local seen={}
+		local same=true
+		for _,e in ipairs(eff) do
+			if seen[e.n] then return nil,"중복 숫자" end
+			seen[e.n]=e.id
+			if e.c~=eff[1].c then same=false end
+		end
+		for _,e in ipairs(eff) do
+			for step=1,2 do
+				local order={}
+				local last=e.n+(#eff-1)*step
+				local valid=top or (ruleId=="R2" and not same and step==1 and #eff==3 and last<=13)
+					or (ruleId=="R3" and same and #eff==3 and step==1 and last>13)
+					or (ruleId=="R4" and same and step==2 and last<=13)
+				if not valid or #eff<3 or #eff>13 then continue end
+				for k=0,#eff-1 do
+					local id=seen[(e.n+k*step-1)%13+1]
+					if not id then break end
+					table.insert(order,id)
+				end
+				if #order==#eff then return {kind="special",orderedIds=order,jokers=normJokers,hasJoker=#jokerIds>0,len=#eff,ruleId=ruleId} end
+			end
+		end
+		return nil,"규칙 시너지 조건 불일치"
+	end
 	if ruleId == "A081" then
 		local ok, order = isConsecutiveAnyColor(eff, 3, 3)
 		if ok then
@@ -564,6 +591,7 @@ function MeldValidator.checkSpecial(ruleId, ids, jokers, tiles)
 end
 
 local function ownsRule(ruleId, owned, activeCombos)
+	if type(ruleId)=="string" and ruleId:match("^R[2-5]$") then return ((activeCombos and activeCombos.rules) or 0)>=tonumber(ruleId:sub(2)) end
 	if ruleId == "C040" then
 		return activeCombos and activeCombos.C040 == true
 	end
@@ -708,7 +736,7 @@ function MeldValidator.listBindings(ids, tiles, owned, activeCombos, preferRuleI
 	end
 	-- A normal group with one joker is either missing a color in a set or
 	-- missing a number in a single-color interval. Avoid trying all 52 bindings.
-	local onlyNormal = not (activeCombos and activeCombos.C040)
+	local onlyNormal = not (activeCombos and (activeCombos.rules or 0)>=2)
 	if onlyNormal and owned then
 		for _,rid in ipairs(SPECIAL_ORDER) do
 			if owned[rid] then onlyNormal=false;break end

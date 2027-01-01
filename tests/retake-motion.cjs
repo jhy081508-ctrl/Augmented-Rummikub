@@ -2,9 +2,13 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const z = require("node:zlib");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const { createHash } = require("node:crypto");
 const { dictionary, pack, sharedValues, tracks, verify } = require("../scripts/motion.cjs");
 const { assemble, decode } = require("../scripts/shared-motion.cjs");
-const { exposures, shots } = require("../scripts/retake-motion.cjs");
+const { applyRetakes, exposures, shots } = require("../scripts/retake-motion.cjs");
 const { sourceRect } = require("../scripts/source-panel.cjs");
 
 test("the gallery and the rig see just the central panel of a phone capture", () => {
@@ -26,12 +30,55 @@ test("preserve the source cadence and render actual intermediate exposures", () 
     for (let t = 0; t < ticks; t += 7) input[t + 1] = true;
     const selected = exposures(key, input);
     for (let t = 0; t < ticks; t++) {
-      if (t < start || t > end) assert(!selected.includes(t));
+      if (t < start || t > end || (shot.preserve && t >= shot.preserve[0] && t <= shot.preserve[1]))
+        assert(!selected.includes(t));
       else if (input[t + 1] || t % 2 === 0 || shot.extra.some(([a, b]) => t >= a && t <= b))
         assert(selected.includes(t), key + " dropped tick " + t);
     }
     assert.deepEqual(selected, [...new Set(selected)].sort((a, b) => a - b));
   }
+});
+
+test("keep every source packet for the kick and cover the three new impact windows", () => {
+  const full = key => exposures(key, Array(tracks[key].ticks + 1).fill(true));
+  const gate = full("guy");
+  assert.deepEqual(gate.slice(118, 122), [118, 119, 150, 151]);
+  assert.equal(gate.length, tracks.guy.ticks - 30);
+  for (const [key, start, end] of [["saitama", 184, 205], ["luffy", 189, 211], ["tanjiro", 116, 158]]) {
+    const planned = exposures(key, []);
+    for (let i = start; i <= end; i++) assert(planned.includes(i), key + " missing impact tick " + i);
+  }
+});
+
+test("reject invalid or duplicate retakes before reading from disk", () => {
+  for (const names of [[], ["saitama", "saitama"], ["luffy", "../tanjiro"], [""], ["constructor"]]) {
+    assert.throws(() => applyRetakes({}, "missing.rbxl", "unused", names), /distinct shot names|unexpected profile/);
+  }
+});
+
+test("only install requested cuts and validate the entire selection before replacing anything", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rummy-shots-"));
+  const files = ["source", "guy.m2", "guy.json", "luffy.json"].map(name => path.join(dir, name));
+  t.after(() => {
+    for (const file of files) if (fs.existsSync(file)) fs.unlinkSync(file);
+    fs.rmdirSync(dir);
+  });
+  const sha = data => createHash("sha256").update(data).digest("hex");
+  const width = 320, book = Buffer.alloc(dictionary);
+  const packet = pack(Buffer.alloc(width * 180 / 32 * 2));
+  const packets = [pack(book), ...Array(tracks.guy.ticks).fill(packet)];
+  const film = assemble("guy", width, [], book, {width, book, packets});
+  const [source, clip, meta, stale] = files;
+  fs.writeFileSync(source, "original");
+  fs.writeFileSync(clip, film);
+  fs.writeFileSync(meta, JSON.stringify({source: sha("original"), film: sha(film)}));
+  fs.writeFileSync(stale, JSON.stringify({source: sha("different")}));
+  const saved = {films: new Map([["guy", "original"], ["luffy", "keep"]])};
+  assert.throws(() => applyRetakes(saved, source, dir, ["guy", "luffy"]), /different donor/);
+  assert.equal(saved.films.get("guy"), "original");
+  applyRetakes(saved, source, dir, ["guy"]);
+  assert.deepEqual(saved.films.get("guy"), sharedValues("guy", film));
+  assert.equal(saved.films.get("luffy"), "keep");
 });
 
 test("a partial take retains the dictionary, frame offsets and untouched packets", () => {

@@ -9,7 +9,7 @@ local Awakened = {}
 local say, claim = Midnight.say, Midnight.claim
 
 -- Tiles played over the whole match to reach level 2, 3, 4 and 5.
-local LEVELS = { 4, 9, 15, 22 }
+local LEVELS = { 6, 12, 18, 24 }
 local MANUAL = { A161 = true, A164 = true, A165 = true, A166 = true, A172 = true }
 
 local function level(xp)
@@ -52,7 +52,7 @@ end
 
 local function eclipse(m, p, turns)
 	for _, other in ipairs(m.players) do
-		if other ~= p and not (other.combos.C058 or other.combos.C053 or other.combos.C040) then
+		if other ~= p and not (other.combos.C053 or other.levels[8]==5) then
 			other.eclipsed = true
 			other.prison = math.max(other.prison, turns or 0)
 		end
@@ -158,13 +158,8 @@ local function clone(m, p, list)
 	end
 	if #free == 0 then return "그 숫자는 이미 네 색을 모두 가지고 있어요." end
 	m.TilePool.convertTile(m.tiles, list[2], n, free[State.rand(m, #free)], false)
-	if p.combos.C060 and not p.roundUses.C060 then
-		State.recordUsed(p, "C060")
-		p.pendingFreeConvert += 3
-		say(m, p, "C060", "분신 대열 · 자유 변환 +3" .. reward(m, p, "C060", 2), "combo", nil, "A172")
-	else
-		say(m, p, "A172", "분신 등장!", "convert")
-	end
+	if not p.roundUses.A172 then p.pendingHalfConvert+=1 end
+	say(m, p, "A172", "분신 등장!", "convert")
 	return nil
 end
 
@@ -187,26 +182,26 @@ function Awakened.cast(m, p, a, target)
 		return reverse(m, p, q)
 	elseif id == "A165" then
 		if p.combos.C055 then
-			local slashes, total, available = 0, 0, false
-			for _, other in ipairs(m.players) do
-				if other == p or other.pendingDrawPick then continue end
-				available = true
-				if Midnight.block(m, other) then continue end
-				local cuts = 0
-				for _ = 1, 2 do
-					if sever(m, other) then cuts += 1 end
+			local u=p.roundUses
+			if p.eclipsed or p.taunt or u.shrine or not (u.readyCombos and u.readyCombos.C055) then return "지금은 술식 해체를 쓸 수 없습니다." end
+			if (u.silence or -1)>=(u.turns or 0) and p.levels[8]<5 and not p.combos.C053 then return "궁극기 봉인 중입니다." end
+			local n,seen=0,{}
+			for _,g in ipairs(m.board) do for _,tid in ipairs(g.ids) do
+				local t=m.tiles[tid]
+				if not t or seen[tid] or (not t.special and not m.players[t.placedBy]) then return "제출자를 확인할 수 없는 보드입니다." end
+				seen[tid]=true
+			end end
+			for _,g in ipairs(m.board) do for _,tid in ipairs(g.ids) do
+				local t=m.tiles[tid]
+				if t.special then m.tiles[tid]=nil else
+					table.insert(m.players[t.placedBy].hand,tid)
+					t.placedBy=nil
+					n+=1
 				end
-				slashes += cuts
-				local _, dealt = finisher(m, p, "C055", 6 + cuts * 2, other, true, 2)
-				total += dealt
-			end
-			if not available then return "상대의 패 탐색이 끝나면 다시 시도하세요." end
-			if slashes > 0 then Midnight.heist(m, p, id) end
-			if slashes > 0 or total > 0 then State.recordUsed(p, "cutThrough") end
-			State.emitAugment(m, "combo", "C055", {
-				seat = p.seat, skill = id, cuts = slashes, locked = total,
-				text = "절단 " .. slashes .. "곳 · " .. total .. "장 2턴 봉인",
-			})
+			end end
+			m.board={}
+			u.shrine,u.slash=true,n>=6
+			State.emitAugment(m,"combo","C055",{seat=p.seat,skill=id,cuts=n,text="술식 해체 · "..n.."장 반환"..(if u.slash then " · 세계참 해금" else "")})
 			return nil
 		end
 		if q.pendingDrawPick then return "상대가 탐색 중이에요. 선택이 끝나면 다시 시도하세요." end
@@ -223,10 +218,11 @@ function Awakened.cast(m, p, a, target)
 		end
 		return nil
 	elseif id == "A166" then
+		if p.combos.C056 then return "특수 타일에서 기록하세요." end
 		if not isNormal(m, p, a.tile) then return "적을 숫자의 일반 패를 고르세요." end
 		p.noteNumber, p.noteTarget = m.tiles[a.tile].n, q.seat
 		local ev = { seat = p.seat, to = q.seat, fx = "write", text = "금지된 숫자를 적었다…" }
-		State.anchor(ev, p.seat, { a.tile })
+		State.anchor(ev,p.seat,{a.tile})
 		State.emitAugment(m, "luck", id, ev)
 		return nil
 	end
@@ -245,16 +241,19 @@ local function grow(m, p, used)
 	end
 end
 
+function Awakened.countBreath(m,p)
+	if not State.hasAugment(p,"A176") then return end
+	State.recordUsed(p,"breaths")
+	if p.roundUses.breaths==2 and claim(m,p,"A176") then State.grantReturn(m,p,1,"A176") end
+end
+
 local function catalysts(m, p, stats, colors, ranks, pair)
 	local n = 0
 	for _, count in ipairs(colors) do
 		if count > 0 then n += 1 end
 	end
 	local played = stats.placedCount or stats.usedCount
-	if played > 0 and State.hasAugment(p, "A176") then
-		State.recordUsed(p, "breaths")
-		if p.roundUses.breaths == 2 and claim(m, p, "A176") then State.grantReturn(m, p, 1, "A176") end
-	end
+	if played>0 then Awakened.countBreath(m,p) end
 	if pair and claim(m, p, "A174") then State.grantReturn(m, p, 1, "A174") end
 	if ranks[7] and claim(m, p, "A175") then
 		p.pendingFreeConvert += 1
@@ -272,6 +271,35 @@ local function catalysts(m, p, stats, colors, ranks, pair)
 	if played == 1 then half("A178") end
 end
 
+function Awakened.notesOnCommit(m,p,stats)
+	local ranks={}
+	for id in pairs(stats.placedIds) do
+		local t=m.tiles[id]
+		if not t.joker and not t.special then ranks[t.n]=true end
+	end
+	-- Rivals' notes spring on every submission.
+	for _, q in ipairs(m.players) do
+		if q ~= p and q.noteTarget == p.seat and ranks[q.noteNumber] then
+			local n = q.noteNumber
+			q.noteNumber, q.noteTarget = nil, nil
+			if q.combos.C056 then
+				q.roundUses.revealedNote=n
+				q.roundUses.verdict=(q.roundUses.verdict or 0)+1
+			end
+			if (q.roundUses.verdict or 0)>=2 then
+				Attack.resolve(m,q.seat,p.seat,4,{sourceId="A166",isSingleTarget=true})
+				Prism.claim(m, q, "C056", p.seat .. "번이 숨겨 둔 숫자 " .. n .. " 제출", n)
+				continue
+			end
+			State.emitAugment(m, "luck", "A166", {
+				seat = q.seat, to = p.seat, fx = "verdict", number = n, text = "적힌 숫자는 " .. n .. "!",
+			})
+			Attack.resolve(m, q.seat, p.seat, 4, { sourceId = "A166", isSingleTarget = true })
+		end
+	end
+
+end
+
 function Awakened.commit(m, p, stats)
 	local ranks, colors, pair = {}, { 0, 0, 0, 0 }, false
 	for id in pairs(stats.placedIds or stats.usedIds) do
@@ -282,34 +310,10 @@ function Awakened.commit(m, p, stats)
 			colors[t.c] += 1
 		end
 	end
-	-- Rivals' notes spring on every submission.
-	for _, q in ipairs(m.players) do
-		if q ~= p and (q.noteTarget == p.seat or q.combos.C056) and ranks[q.noteNumber] then
-			local n = q.noteNumber
-			q.noteNumber, q.noteTarget = nil, nil
-			if q.combos.C056 then
-				q.roundUses.A166=nil
-				q.roundUses.verdict=(q.roundUses.verdict or 0)+1
-			end
-			if (q.roundUses.verdict or 0)>=2 then
-				Prism.claim(m, q, "C056", p.seat .. "번이 숨겨 둔 숫자 " .. n .. " 제출", n)
-				continue
-			end
-			State.emitAugment(m, "luck", "A166", {
-				seat = q.seat, to = p.seat, fx = "verdict", number = n, text = "적힌 숫자는 " .. n .. "!",
-			})
-			Attack.resolve(m, q.seat, p.seat, 4, { sourceId = "A166", isSingleTarget = true })
-		end
-	end
+	Awakened.notesOnCommit(m,p,stats)
 	catalysts(m, p, stats, colors, ranks, pair)
-	grow(m, p, stats.usedCount)
-	if p.growth=="A159" and p.hunterXp>=LEVELS[#LEVELS] and not p.awakened then
-		p.awakened,p.soldiers="C052",8
-		State.recomputeCombos(m,p)
-	end
-
-	if colors[1] >= 2 and colors[2] >= 2 and claim(m, p, "A163") then
-		local strongest = p.combos.C051
+	if not (p.combos.C051 and stats.purple) and colors[1] >= 2 and colors[2] >= 2 and claim(m, p, "A163") then
+		local strongest = false
 		if strongest then eclipse(m, p) end
 		for _, q in ipairs(m.players) do
 			if q ~= p and (strongest or q.seat == State.getTarget(m, p.seat)) then
@@ -325,65 +329,20 @@ function Awakened.commit(m, p, stats)
 			end
 		end
 	end
-	if stats.usedCount >= 3 and State.hasAugment(p, "A159") then
-		State.recordUsed(p, "A159")
-		if m.round == 1 then p.stats.round1Triggers += 1 end
-		local lv = level(p.hunterXp)
-		if lv == 5 then
-			Midnight.sweep(m, p, "A159", 3, false)
-		else
-			hit(m, p, "A159", math.ceil(lv / 2))
-		end
-	end
-	local army = p.combos.C052
-	if army and p.soldiers > 0 then
-		-- Measure actual damage once per wave. Every opponent faces the same
-		-- army, even if earlier hits have already earned reinforcements.
-		State.recordUsed(p, "A160")
-		local power = p.soldiers
-		local _, total = finisher(m, p, "C052", power)
-		if p.roundUses.A160 >= 2 and power>=10 and total>0 then Prism.claim(m,p,"C052","군단 총공격") end
-		local recruited = math.min(12-power, total, 3)
-		p.soldiers += recruited
-		local credits = State.grantReturn(m, p, math.min(4, math.floor(total/2)), "C052", true)
-		local free = if total >= 6 then 2 else 0
-		p.pendingFreeConvert += free
-		State.emitAugment(m, "combo", "C052", {
-			seat=p.seat, fx="attack", power=power, soldiers=p.soldiers, joined=recruited,
-			credits=credits, free=free, text="병력 " .. p.soldiers .. "명 · 총 +" .. total .. "장",
-		})
-	elseif (p.links.C052 or State.hasAugment(p, "A160")) and p.soldiers > 0 and not p.roundUses.A160 then
+	if State.hasAugment(p,"A160") and p.soldiers > 0 and not p.roundUses.A160 then
 		State.recordUsed(p, "A160")
 		local source = if State.hasAugment(p, "A160") then "A160" else "link:C052"
 		Midnight.sweep(m, p, source, p.soldiers, false)
 	end
-	if p.combos.C057 then
-		p.dance = math.min(3, p.dance + 1)
-		State.recordUsed(p, "A168")
-		local power = p.dance * 4
-		local result = finisher(m, p, "C057", power)
-		local free = if (stats.handRun or 0) >= 3 then 2 else 1
-		p.pendingFreeConvert += free
-		local credits = State.grantReturn(m, p, p.dance, "C057", true)
-		State.emitAugment(m, "combo", "C057", {
-			seat=p.seat, skill="A168", heat=p.dance, text=result .. " · 변환 +" .. free .. " · 반납 +" .. credits,
-		})
-	elseif claim(m, p, "A168") then
+	if not stats.breathCast and claim(m,p,"A168") then
 		p.dance = math.min(3, p.dance + 1)
 		hit(m, p, "A168", p.dance)
 	end
 	local run = stats.handRun or 0
 	if run >= 3 and claim(m, p, "A169") then
-		if p.combos.C058 and not p.roundUses.C058 then
-			State.recordUsed(p, "C058")
-			local result = finisher(m, p, "C058", math.min(10, run * 2))
-			p.pendingFreeConvert += 2
-			say(m, p, "C058", run .. "연속 · " .. result .. " · 변환 +2", "combo", nil, "A169")
-		else
-			hit(m, p, "A169", math.min(5, run - 2))
-		end
+		hit(m,p,"A169",math.min(5,run-2))
 	end
-	if (stats.placedCount or stats.usedCount) == 1 and State.hasAugment(p, "A170") and not p.roundUses.A170 then
+	if (stats.placedCount or stats.usedCount) == 1 and not p.combos.C059 and State.hasAugment(p, "A170") and not p.roundUses.A170 then
 		p.boredom += 1
 		if State.rand(m, 100) <= p.boredom * 25 then
 			claim(m, p, "A170")
@@ -418,12 +377,11 @@ function Awakened.notes(p, own)
 		if c.C035 then out.C035 = if p.startedSoleLast then "4장 제출 · 2점" else "3장 남기기" end
 		if c.C044 then out.C044="조커 탐색" end
 		if c.C046 then out.C046 = "7 제출 " .. math.min(2, p.prismSevens) .. "/2" end
-		if c.C052 then out.C052 = "병력 " .. p.soldiers .. "명 · 출격 " .. (p.roundUses.A160 or 0) .. "회" end
-		if c.C055 and used.cutThrough then out.C055 = "절단 성공" end
-		if c.C057 then out.C057 = "연속 " .. (used.chain or 0) .. "/3" end
-		if c.C059 then out.C059 = "기력 " .. (used.power or 0) .. "/3" end
-		if c.C058 then out.C058=if (used.turns or 0)>=2 then "니카 각성" else "각성 준비" end
-		if c.C060 then out.C060 = "분신 "..(used.A172 or 0).."/2" end
+		if c.C055 then out.C055=if used.slash then "세계참 준비" else if used.shrine then "해체 완료" else "내 패 포함 6장 반환" end
+		if c.C057 then out.C057="검무 "..math.clamp((used.breath or 7)-6,0,3).."/3" end
+		if c.C059 then out.C059=if used.punch then "원펀치 준비" else "시도 "..(used.attempts or 0).."/3" end
+		if c.C058 then out.C058=if used.drum then "드럼 준비" else "기존 조합 4곳 확장" end
+		if c.C060 then out.C060="분신 "..(used.copies or 0).."/2" end
 		if c.C056 then out.C056="적중 "..(used.verdict or 0).."/2" end
 	end
 	if own and p.noteNumber then out.A166=p.noteNumber.."번" end
@@ -435,7 +393,7 @@ function Awakened.notes(p, own)
 		out.A167=if p.opened == 8 then "제8문 개방" else (p.opened or 0).."/8문" .. (if #missing > 0 then " · "..table.concat(missing,",") else "")
 	end
 	if State.hasAugment(p, "A170") and not p.roundUses.A170 then
-		out.A170 = if p.combos.C059 then "진심 "..(p.roundUses.power or 0).."/3" else math.min(100, (p.boredom + 1) * 25) .. "%"
+		out.A170 = if p.combos.C059 then "시도 "..(p.roundUses.attempts or 0).."/3" else math.min(100, (p.boredom + 1) * 25) .. "%"
 	end
 	if State.hasAugment(p, "A171") and not p.roundUses.A171 then out.A171 = "분노 " .. p.rage .. "/5" end
 	return out

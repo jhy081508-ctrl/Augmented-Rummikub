@@ -13,12 +13,12 @@ local ids = { "C052", "C051", "C053", "A161", "A162", "A163", "A160", "A166" }
 local finales = { "C038", "C055", "C056", "C057", "C058", "C059", "C060" }
 local examples = {
 	C038 = { text = "상대 전원 · 제한 시간 1초" },
-	C055 = { text = "2명 적중 · 총 16장 봉인", locked = 16, cuts = 2 },
+	C055 = { text = "술식 해체 · 6장 반환 · 세계참 해금", cuts = 6 },
 	C056 = { kind = "prism_win", text = "기록한 숫자 적중" },
-	C057 = { text = "전원 12장 공격 · 변환 +2 · 반납 +3", heat = 3 },
-	C058 = { text = "4연속 · 2명 적중 · 총 +16장 · 변환 +2" },
-	C059 = { kind = "prism_win", text = "진심 완충 · 4장 동시 제출" },
-	C060 = { text = "분신 성공 · 변환 +3 · 반납 +2" },
+	C057 = { text = "해의 호흡 · 검무 3단계 · 5장 공격", heat = 3 },
+	C058 = { text = "기어 5 · 네 조합 확장 · 해방의 드럼 해금" },
+	C059 = { kind = "prism_win", text = "진심 펀치 적중 · 원펀치 제출" },
+	C060 = { text = "본체와 분신 둘 · 세 조합 완성" },
 }
 local modes = {
 	C052 = { "attack", "unlock" }, C051 = { "attack", "reverse", "unlock" },
@@ -88,7 +88,7 @@ function Preview:finale(job)
 	sample.skill, sample.technique = Cues.legacy(sample, self.catalog)
 	local duration = self.vfx.timing(id, unlock)
 	runner.show = self.vfx.finale(runner.pool.layer, v.w, v.h, sample,
-		self.catalog.comboById[id], targets[1], false, self.catalog, true)
+		self.catalog.comboById[id], targets[1], false, self.catalog, true, v)
 	runner:collab(id, job.mode, false)
 	self.demo = { id = id, elapsed = 0, duration = duration }
 end

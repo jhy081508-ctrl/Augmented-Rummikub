@@ -23,9 +23,11 @@ local function sequence(seq)
 	return table.concat(parts, ",")
 end
 local cornerFree
-local function capture(name, frozenBoard)
+local function capture(name, frozenBoard, specimen)
 	local count = 0
-	if dump then
+	if dump and specimen then
+		print("FRAME", name, specimen.Size.X.Offset, specimen.Size.Y.Offset, 0, 0, 1, 0, "")
+	elseif dump then
 		-- Paint the full glass: the page sits inside the device insets.
 		print("FRAME", name .. "_" .. device[1], device[2] / scale.Scale, device[3] / scale.Scale, safe.l / scale.Scale, safe.t / scale.Scale, scale.Scale, device[8], frozenBoard or "")
 	end
@@ -106,6 +108,10 @@ local function capture(name, frozenBoard)
 			draw(kid, depth + 1, ww, hh)
 		end
 	end
+	if specimen then
+		draw(specimen, 0)
+		return
+	end
 	if panorama then
 		draw(panorama, 0, device[2] / scale.Scale, device[3] / scale.Scale)
 	end
@@ -129,6 +135,26 @@ local function click(parent, label)
 		end
 	end
 	error("missing active button " .. label)
+end
+local function measureCard(name, host)
+	for _, el in ipairs(host:GetDescendants()) do
+		local lab = el.Text
+		if lab and lab ~= "" then
+			local constraint = el:FindFirstChildOfClass("UITextSizeConstraint")
+			print(
+				"TEST",
+				name,
+				el.Size.X.Offset,
+				el.Size.Y.Offset,
+				el.Font,
+				el.TextSize,
+				el.TextWrapped,
+				el.TextScaled or false,
+				constraint and constraint.MinTextSize or el.TextSize,
+				(lab:gsub("\n", "|"))
+			)
+		end
+	end
 end
 local function choose(id)
 	for _, el in ipairs(popup:GetDescendants()) do
@@ -313,7 +339,7 @@ assert(requests[#requests].op == "equip" and requests[#requests].id == "quasar" 
 profile.wear.tile = "quasar"
 profile.wear.felt = "orion"
 profile.wear.aura = "lilac"
-for _, label in ipairs({ "프로필", "테이블", "타일", "이모티콘" }) do
+for _, label in ipairs({ "프로필", "보드", "타일", "이모티콘" }) do
 	click(popup, label)
 	capture("switch" .. label)
 	if label == "이모티콘" then
@@ -382,9 +408,9 @@ do
 	local state = lab.match:view(1)
 	state.lab = true
 	state.history = {
-		"PLAYER 2가 패를 1장 먹고 차례를 넘겼어요",
-		"루나 · 3장 제출",
-		"밤의 경비원이 방패를 세웠어요. 다음 공격을 막아요",
+		"2번 1장 뽑기",
+		"1번 3장 배치",
+		"2번 능력 사용: 방패",
 		"판 1 시작 (선공 1번)",
 		"첫 번째 무료 증강 선택 (30초)",
 	}
@@ -408,26 +434,6 @@ local function snapshot()
 end
 snapshot()
 capture("draft")
-local function measureCard(name, host)
-	for _, el in ipairs(host:GetDescendants()) do
-		local lab = el.Text
-		if lab and lab ~= "" then
-			local constraint = el:FindFirstChildOfClass("UITextSizeConstraint")
-			print(
-				"TEST",
-				name,
-				el.Size.X.Offset,
-				el.Size.Y.Offset,
-				el.Font,
-				el.TextSize,
-				el.TextWrapped,
-				el.TextScaled or false,
-				constraint and constraint.MinTextSize or el.TextSize,
-				(lab:gsub("\n", "|"))
-			)
-		end
-	end
-end
 local function checkCards(draft)
 	local w, h
 	for _, item in ipairs(page:GetDescendants()) do
@@ -458,19 +464,150 @@ advance(3)
 vfxLayer:ClearAllChildren()
 capture("turn")
 do
-	local before = s.pendingReturn
-	s.pendingReturn=2
-	redrawBoard()
+	-- Exercise the same rack keys, picker and payload on phones and desktops.
+	local before = {s.pendingReturn,s.pendingFreeConvert,s.pendingHalfConvert,s.active}
+	local set = if Wardrobe.byId.portrait_jinwoo then "jinwoo" else nil
+	if set then
+		profile.wear.tile,profile.wear.felt,profile.wear.aura = "portrait_jinwoo","board_jinwoo","profile_jinwoo"
+	end
+	s.pendingReturn,s.pendingFreeConvert,s.pendingHalfConvert=2,3,1
+	render()
+	assert(roundTimer and roundTimer.Text==formatMMSS(s.roundDeadline-2))
+	assert(roundTimer.TextTruncate==Enum.TextTruncate.None and roundTimer.Size.X.Offset>=49)
+	if port then
+		local base,corner,deadline=probe.AbsolutePosition,device[8],s.roundDeadline
+		local oldName = s.players[2].name
+		s.active, s.players[2].name, s.roundDeadline = 2,"아주아주긴플레이어닉네임",607
+		for _,fraction in ipairs({0.38,0.54}) do
+			device[8]=math.floor(viewport.X*fraction)
+			probe.AbsolutePosition=Vector2.new(device[8],0)
+			measure()
+			assert(roundTimer and roundTimer.Text=="10:05" and timer.Text~="" and roundTimer.Size.X.Offset>=49)
+			if audit then measureCard("portrait-clock-"..device[1],roundTimer.Parent) end
+			if fraction>0.5 then capture("round-clock") end
+		end
+		s.active, s.players[2].name, s.roundDeadline=before[4],oldName,deadline
+		probe.AbsolutePosition,device[8]=base,corner
+		measure()
+	end
+	capture("tickets")
+	local id,alt
+	for _,tid in ipairs(s.hand) do
+		if not Rules.isJokerTile(tiles[tid]) and not tiles[tid].sealed then
+			if id then alt=tid break end
+			id=tid
+		end
+	end
+	local function pick(tid)
+		for _,el in ipairs(popup:GetDescendants()) do
+			if el.Name=="Tile "..tid then el.Activated.fn() return end
+		end
+		error("normal tile missing")
+	end
+	local newColor, newNumber = tiles[id].c%4+1,tiles[id].n%13+1
+	local start = #requests
+	click(page,"자유 변환권 3")
+	assert(castMode=="free" and #requests==start)
+	local ordered={}
+	for _,tid in ipairs(Layout.order(s.hand,{},tiles,byNumber,recent)) do
+		if not Rules.isJokerTile(tiles[tid]) and not tiles[tid].sealed then table.insert(ordered,"Tile "..tid) end
+	end
+	local seen=0
+	for _,el in ipairs(popup:GetDescendants()) do
+		if el.Name:match("^Tile %d+$") then
+			seen+=1
+			assert(el.Name==ordered[seen], "the picker must follow the rack order")
+		end
+	end
+	assert(seen==#ordered)
+	pick(alt)
+	pick(id)
+	assert(#chosenTiles==1 and chosenTiles[1]==id and not pcall(click,popup,"1장 변환"))
+	click(popup,C.colors[newColor])
+	click(popup,tostring(newNumber))
+	if audit then measureCard("free-"..device[1],popup) end
+	capture("ticket-free")
+	click(popup,"1장 변환")
+	local req=requests[#requests]
+	assert(req.op=="convert" and req.mode=="free" and req.tile==id and req.color==newColor and req.number==newNumber)
+	s.active=2
+	render()
+	click(page,"반자유 변환권 1")
+	pick(id)
+	click(popup,tostring(newNumber))
+	click(popup,C.colors[newColor])
+	assert(number==tiles[id].n)
+	capture("ticket-half")
+	click(popup,"1장 변환")
+	req=requests[#requests]
+	assert(req.op=="convert" and req.mode=="half" and req.color==newColor and req.number==nil)
+	show("skills")
+	capture("ticket-skills")
+	click(popup,"반자유 변환권 1")
+	pick(id)
+	click(popup,C.colors[newColor])
+	click(popup,tostring(newNumber))
+	click(popup,"1장 변환")
+	req=requests[#requests]
+	assert(req.mode=="half" and req.number==newNumber and req.color==nil)
 	click(page,"선택 반납 2")
 	assert(castMode=="return")
-	local id
-	for _,tid in ipairs(s.hand) do if not tiles[tid].joker then id=tid break end end
 	togglePickTile(id,2)
+	capture("ticket-return")
 	click(popup,"1장 반납")
-	local req=requests[#requests]
+	req=requests[#requests]
 	assert(req.op=="returnChosen" and req.tiles[1]==id and #req.tiles==1)
-	s.pendingReturn=before
+	s.active=before[4]
+	s.prison=1
+	render()
+	assert(not pcall(click,page,"선택 반납 2") and not pcall(click,page,"자유 변환권 3"))
+	s.prison=0
+	s.turnEdited=true
 	redrawBoard()
+	assert(not pcall(click,page,"반자유 변환권 1"))
+	s.turnEdited=false
+	redrawBoard()
+	click(page,"자유 변환권 3")
+	click(popup,"뒤로")
+	assert(not modal and #requests==start+4)
+	if touch and not port then
+		local base,corner=probe.AbsolutePosition,device[8]
+		device[8]=math.floor(viewport.X*0.36)
+		probe.AbsolutePosition=Vector2.new(device[8],0)
+		measure()
+		local function clearOfFooter()
+			local last,back
+			for _,el in ipairs(popup:GetDescendants()) do
+				if el.Name=="Action · 13" then last=el.Position.Y.Offset+el.Size.Y.Offset end
+				if el.Name=="Action · 뒤로" then back=el.Position.Y.Offset end
+			end
+			assert(last and back and last<back,"all number choices must stay above the footer")
+		end
+		click(page,"자유 변환권 3")
+		pick(id)
+		clearOfFooter()
+		if audit then measureCard("narrow-picker-"..device[1],popup) end
+		show(nil)
+		for _,def in ipairs(C.items) do
+			if def.kind=="manual_free" or def.kind=="manual_half" then
+				startCast(def.id)
+				clearOfFooter()
+				show(nil)
+				break
+			end
+		end
+		probe.AbsolutePosition,device[8]=base,corner
+		measure()
+	end
+	show("settings")
+	capture("board-settings")
+	click(popup,"보드 꾸미기")
+	assert(modal=="closet")
+	if set then choose("board_jinwoo") end
+	show(nil)
+	profile.wear.tile,profile.wear.felt,profile.wear.aura = "ivory","ivory","ivory"
+	s.pendingReturn,s.pendingFreeConvert,s.pendingHalfConvert=before[1],before[2],before[3]
+	render()
 end
 for i = 1, 4 do assert(scoreRects[i] and scoreRects[i].w > 0) end
 assert(timer.AbsoluteSize and barWidth>0)
@@ -631,6 +768,10 @@ if touch then
 	assert(tile.Parent.ClassName=="Frame" and surface.area.ClassName=="Frame")
 	local first = {UserInputType="Touch",Position=Vector2.new(120,500)}
 	local second = {UserInputType="Touch",Position=Vector2.new(200,480)}
+	-- Prelude defaults every widget to the whole viewport. Model the actual
+	-- pressed button as well as the two drop surfaces for the drag test.
+	tile.AbsolutePosition=Vector2.new(100,472)
+	tile.AbsoluteSize=Vector2.new(40,56)
 	rackBox.AbsolutePosition=Vector2.new(0,440)
 	feltBox.AbsoluteSize=Vector2.new(600,400)
 	surface.area.AbsoluteSize=Vector2.new(600,400)

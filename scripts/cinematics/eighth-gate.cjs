@@ -240,8 +240,11 @@ function hero(g,face,t,x,y,s,angle,open,power,roar){
 async function build(restored){
   const [face,beast]=restored?[restored.portrait,null]:await Promise.all([art('guy'),art('guy-dragon')])
   const clouds={map:nebula(33)},smoke=vapor()
+  const close=restored&&require('./gate-closeup.cjs').gatePortrait(face,smoke)
   return function draw(g,t){
-    if(restored&&t>=2.48){
+    if(restored){
+      if(t<2.48)return close(g,t)
+      if(t>=3.125)return close(g,t,restored.picture(t))
       g.drawImage(restored.picture(t),0,0,W,H)
       return
     }

@@ -12,18 +12,21 @@ const { assemble, decode, run } = require("./shared-motion.cjs");
 // Windows are inclusive 48 Hz ticks. Always keep the original action
 // cadence. Extra exposures are evaluated in the scene, never cross-faded.
 const shots = {
-  sukuna:  { scene: "shrine",       replace: [62, 141], extra: [[62, 141]] },
-  guy:     { scene: "eighth-gate",  replace: [0, 119],  extra: [[39, 108]] },
+  sukuna:  { scene: "shrine",       replace: [62, 141], extra: [[62, 141]], limits: [16, 38, 177] },
+  // Use the donor's dictionary on both sides of the dragon kick. Even
+  // held frames in the kick must keep their exact packet offsets.
+  guy:     { scene: "eighth-gate",  preserve: [120, 149], extra: [[39, 108], [151, 171]], limits: [17, 40, 183] },
   luffy:   { scene: "dawn",         extra: [[18, 64], [87, 145], [161, 215]] },
   naruto:  { scene: "vortex",       extra: [[31, 124]], limits: [21, 51, 237] },
-  tanjiro: { scene: "embers",       extra: [[27, 48], [67, 153]] },
-  saitama: { scene: "impact",       extra: [[29, 59], [85, 201]] },
+  tanjiro: { scene: "embers",       extra: [[27, 48], [67, 158]] },
+  saitama: { scene: "impact",       extra: [[29, 59], [85, 205]], limits: [16, 38, 180] },
   light:   { scene: "verdict",      extra: [[11, 111]] },
   zilean:  { scene: "hourglass",    extra: [[36, 74], [87, 93]], limits: [25, 62, 286] },
 };
 
 function original(saved, key) {
-  const stem = "motion" + key, values = saved.films.get(key);
+  const stem = "motion" + key;
+  const values = require("./motion-pages.cjs").ungroup(saved.films.get(key), stem);
   const [format, size, ...counts] = values.get(stem).split(" ");
   assert.equal(format, "M2", "shot repair needs a shared M2 film");
   const width = Number(size), height = width * 9 / 16;
@@ -51,10 +54,11 @@ function original(saved, key) {
 }
 
 function exposures(key, packets) {
-  const track = tracks[key], { replace, extra } = shots[key];
+  const track = tracks[key], { replace, preserve, extra } = shots[key];
   const ticks = [];
   for (let i = 0; i < track.ticks; i++) {
     if (replace && (i < replace[0] || i > replace[1])) continue;
+    if (preserve && i >= preserve[0] && i <= preserve[1]) continue;
     if (packets[i + 1] || keep(track, i) || extra.some(([a, b]) => i >= a && i <= b)) ticks.push(i);
   }
   return ticks;
@@ -84,7 +88,7 @@ async function render(key, source, ticks, raw) {
 }
 
 function encode(key, source, ticks, raw, bin, palette) {
-  const partial = shots[key].replace;
+  const partial = shots[key].replace || shots[key].preserve;
   const limits = shots[key].limits || [18, 42, 198];
   const args = [raw, bin, ticks.length, source.width, ...limits];
   if (partial) {
@@ -102,13 +106,19 @@ function encode(key, source, ticks, raw, bin, palette) {
 
 const digest = data => createHash("sha256").update(data).digest("hex");
 
+function validateKeys(keys) {
+  assert(keys.length > 0 && keys.length === new Set(keys).size, "expected distinct shot names");
+  for (const key of keys) assert(Object.hasOwn(shots, key), "unexpected profile " + key);
+}
+
 // An explicit build is the only way to replace recovered films. Do not let
 // stale drafts from a different place override the new owner's portraits.
-function applyRetakes(saved, file, dir) {
+function applyRetakes(saved, file, dir, keys = Object.keys(shots)) {
   assert(saved && dir, "retakes require an original personal place and a retake directory");
+  validateKeys(keys);
   const source = digest(fs.readFileSync(file));
-  const films = new Map();
-  for (const key of Object.keys(shots)) {
+  const films = new Map(), cards = new Map();
+  for (const key of keys) {
     const meta = JSON.parse(fs.readFileSync(path.join(dir, key + ".json"), "utf8"));
     assert.equal(meta.source, source, "different donor for " + key);
     const bytes = fs.readFileSync(path.join(dir, key + ".m2"));
@@ -118,14 +128,20 @@ function applyRetakes(saved, file, dir) {
     verify(check);
     assert.equal(check.size, 0);
     films.set(key, values);
+    if (meta.card) {
+      const raw = fs.readFileSync(path.join(dir, key + ".card"));
+      assert.equal(meta.card, digest(raw), "incomplete illustration " + key);
+      cards.set(key, raw);
+    }
   }
+  if (cards.size) require("./illustrated-cards.cjs").install(saved, cards);
   for (const [key, values] of films) saved.films.set(key, values);
 }
 
 async function main(file, dir, ...keys) {
   assert(file && dir, "expected previous.rbxl output-directory [profiles...]");
   if (!keys.length) keys = Object.keys(shots);
-  for (const key of keys) assert(Object.hasOwn(shots, key), "unexpected profile " + key);
+  validateKeys(keys);
   const source = digest(fs.readFileSync(file));
   const saved = require("./place-media.cjs").recover(file, Object.keys(tracks));
   fs.mkdirSync(dir, { recursive: true });

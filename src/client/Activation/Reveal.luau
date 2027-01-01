@@ -1,6 +1,7 @@
 -- A recipe has three acts: the ingredients converge, the camera finds the
 -- illustration, then a single hit resolves into a legible print. The clock,
 -- recipe and actor belong to the caller. No remotes or private rack data.
+local BoardFrame = require(script.Parent:WaitForChild("BoardFrame"))
 local Profiles = require(script.Parent:WaitForChild("Profiles"))
 local Voice = require(script.Parent:WaitForChild("Voice"))
 local Reveal = { duration = 3.52, impact = 1.54, hold = 2.64 }
@@ -244,34 +245,12 @@ local function balance(s, u)
 	printSize(s.kicker, math.min(u * 0.067, width * 0.068, width * 0.97 / ems(s.kicker.Text)))
 end
 
--- Shop/draft snapshots have no board. Reserve a floating stage between
--- the public seats and the action bar instead of using the entire viewport.
-function Reveal.bounds(view)
-	if view.framed then return 0, 0, view.w, view.h end
-	local b = view.felt
-	if b then return b.x, b.y, b.w, b.h end
-	local w, h = view.w, view.h
-	local top = math.clamp(view.hudBottom or 0, 0, h * 0.24)
-	local bottom = math.min(h * 0.12, 78)
-	local aw = math.min(w * 0.89, 936)
-	local ah = math.min(h - top - bottom, h * 0.66, if w < h then 548 else 406)
-	return (w - aw) * 0.5, top + (h - top - bottom - ah) * 0.5, aw, ah
-end
+Reveal.bounds = BoardFrame.bounds
 
 local function layout(s, view)
-	local x, y, aw, ah = Reveal.bounds(view)
-	local cx, cy = x + aw * 0.5, y + ah * 0.5
-	local tall = aw < ah * 1.3
-	local w = if view.framed then aw else math.min(aw * 0.96, 884)
-	local h = math.min(
-		if view.framed then ah else math.min(ah * 0.94, if tall then 532 else 366),
-		w * (if tall then 1.27 else 0.55)
-	)
-	if not tall then
-		w = math.min(w, h * 4.6)
-	end
-	w, h = math.max(1, math.floor(w)), math.max(1, math.floor(h))
-	s.x, s.y = math.round(cx - w / 2), math.round(cy - h / 2)
+	local x, y, w, h = BoardFrame.bounds(view)
+	local tall = w < h * 1.32
+	s.x, s.y = x, y
 	if w == s.w and h == s.h and s.tall == tall then
 		return
 	end
@@ -634,7 +613,7 @@ function Reveal:draw(view, seconds, low, reduced)
 	local beat = if t < 1.54 then t elseif t < 1.605 then 1.54 else t - 0.065 * (1 - ramp(t, 1.605, 1.92))
 	local iris = pulse(t, 0.34, 0.545, 0.991)
 	local depth = if view.framed then 0 else 0.32
-	place(self.surround, self.x - 6, self.y - 6, w + 12, h + 12)
+	place(self.surround, self.x, self.y, w, h)
 	self.surround.BackgroundTransparency = 1 - depth * out(t, 0, 0.27) * (1 - ease(t, 3.14, Reveal.duration))
 	local opening = math.clamp(0.34 + 0.105 * (w / h - 2), 0.34, 0.62)
 	local aperture = (1 - (1 - opening) * iris) * out(t, 0, 0.213) * (1 - ease(t, 3.18, Reveal.duration))

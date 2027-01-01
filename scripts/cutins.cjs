@@ -1,5 +1,5 @@
 // Personal Studio build only. Never writes to play/, src/ or assets/packed/.
-// node scripts/cutins.cjs [private-recordings.luau] [--place | --compact] [--from-place=previous.rbxl] [--retakes=dir]
+// node scripts/cutins.cjs [private-recordings.luau] [--place | --compact] [--slim | --lean-art | --lean] [--characters=dir] [--lobby-print=file.png] [--from-place=previous.rbxl] [--retakes=dir [--only=name,...]]
 // --place packages available clips. --compact re-encodes the complete set.
 // Both write and size-check a local place without uploading it.
 // Original PNGs stay byte-for-byte in assets/collab/source and outside Git.
@@ -7,15 +7,26 @@ const fs = require("node:fs"), path = require("node:path"), z = require("node:zl
 const assert = require("node:assert/strict");
 const args = process.argv.slice(2);
 const compact = args.includes("--compact");
+const lean = args.includes("--lean");
+const leanArt = args.includes("--lean-art") || lean;
+const slim = args.includes("--slim") || leanArt;
+assert(!args.includes("--lean-art") || (!compact && !lean && !args.some(a => a.startsWith("--retakes="))), "choose just one media preset");
+const characters = args.filter(arg => arg.startsWith("--characters="));
+assert(characters.length <= 1 && !characters.includes("--characters="), "expected one --characters=directory");
+const prints = args.filter(arg => arg.startsWith("--lobby-print="));
+assert(prints.length <= 1 && !prints.includes("--lobby-print="), "expected one --lobby-print=file.png");
 const configFiles = args.filter(arg => !arg.startsWith("--"));
 assert(configFiles.length <= 1, "provide one recording table and use --from-place=path.rbxl for the previous place");
 assert(!(compact && args.includes("--place")), "choose --compact or --place");
+assert(!compact || !characters.length, "use --place for a private character build");
 const previous = "assets/collab/private/previous.rbxl";
 const explicit = args.filter(arg => arg.startsWith("--from-place="));
 const retakes = args.filter(arg => arg.startsWith("--retakes="));
+const only = args.filter(arg => arg.startsWith("--only="));
+assert(only.length <= retakes.length, "--only requires one --retakes directory");
 assert(explicit.length <= 1 && retakes.length <= 1 && args.every(arg => !arg.startsWith("--") ||
-  ["--compact", "--place", ...explicit, ...retakes].includes(arg)),
-  "expected --place, --compact, --from-place=path.rbxl or --retakes=dir");
+  ["--compact", "--place", "--slim", "--lean", "--lean-art", ...characters, ...prints, ...explicit, ...retakes, ...only].includes(arg)),
+  "expected --place, --compact, --slim, --lean-art, --lean, --characters=dir, --lobby-print=file.png, --from-place=path.rbxl or --retakes=dir [--only=name,...]");
 assert(!compact || !(explicit.length || retakes.length), "--compact re-renders the films; use --place to restore them");
 const donor = explicit.length ? explicit[0].slice("--from-place=".length) :
   (!compact && fs.existsSync(previous) ? previous : null);
@@ -25,9 +36,13 @@ const names = [...fs.readFileSync("src/client/Activation/Profiles.luau", "utf8")
 assert.equal(names.length, 10);
 const saved = donor ? require("./place-media.cjs").recover(donor, names) : null;
 if (retakes.length)
-  require("./retake-motion.cjs").applyRetakes(saved, donor, retakes[0].slice("--retakes=".length));
-const print = "assets/collab/private/ink-table.png";
-const localPrint = fs.existsSync(print);
+  require("./retake-motion.cjs").applyRetakes(saved, donor, retakes[0].slice("--retakes=".length),
+    only[0]?.slice("--only=".length).split(","));
+const print = prints.length ? prints[0].slice("--lobby-print=".length) : "assets/collab/private/ink-table.png";
+// A donor always wins over a stale local print unless the user explicitly
+// selected a replacement. Keep its character art, motion pages and voice bank.
+if (prints.length) assert(fs.statSync(print).isFile(), "missing lobby print");
+const localPrint = prints.length > 0 || (!(slim && saved?.printRatio) && fs.existsSync(print));
 // A complete private place can travel alone, without the original PNGs or encoder.
 const { createCanvas, ImageData } = !saved || localPrint ? require("@napi-rs/canvas") : {};
 const { PNG } = !saved || localPrint ? require("pngjs") : {};
@@ -79,8 +94,10 @@ function emitTexture(key, [header, ...chunks]) {
   chunks.forEach((chunk, i) => fs.writeFileSync(path.join(packedDir, key + "_" + (i + 1) + ".txt"), chunk));
 }
 if (saved) {
-  for (const [key, parts] of saved.textures)
+  for (const [key, parts] of saved.textures) {
+    if (characters.length && key.startsWith("char")) continue;
     if (key !== "rooftop" || !localPrint) emitTexture(key, parts);
+  }
 }
 function writeTexture(key, canvas) {
   const { width: w, height: h } = canvas;
@@ -133,12 +150,25 @@ const data = fs.readFileSync(config, "utf8").replace(/^(\s*)(\w+)\s*=\s*\{[ \t]*
   if (!item) return line;
   assert(!bound.has(key), "Duplicate portrait slot " + key);
   bound.add(key);
-  return line + "thumb = { " + item.thumb.join(", ") + " }, ";
+  return line + "thumb = { " + item.thumb.join(", ") + " }, " + (item.illustrated ? "illustrated = true, " : "");
 });
 for (const name of Object.keys(manifest)) assert(bound.has(name), "Missing portrait slot " + name);
 fs.writeFileSync(config, data);
 fs.writeFileSync(path.join(dir, "portraits.json"), JSON.stringify(manifest, null, 2));
-require("./motion.cjs").bundle(dir, manifest, compact ? require("./shared-motion.cjs").compact : null, saved?.films);
+require("./motion.cjs").bundle(dir, manifest, compact ? require("./shared-motion.cjs").compact : null, saved?.films, slim && !leanArt, lean);
+if (characters.length) {
+  require("./character-art.cjs").install(dir, path.resolve(characters[0].slice("--characters=".length)));
+} else if (saved?.textures.has("charfaces")) {
+  require("./character-art.cjs").restore(dir, saved.textures);
+}
+// Generate the printed scenery once for a new art build. Donor copies keep
+// their lossless sheet and can travel without the drawing libraries.
+if ((characters.length || !saved?.textures.has("charboards")) &&
+    fs.existsSync(path.join(packedDir, "charportraits.txt"))) {
+  require("./arena-art.cjs").install(dir);
+}
+if (slim) require("./texture-bank.cjs").repack(packedDir, leanArt);
+if (leanArt) require("./pack-locales.cjs").packLocales(dir);
 const missing = names.filter(key => !fs.existsSync(path.join(dir, "assets/motion", "motion" + key + ".txt")));
 if (missing.length) console.warn("No long film for " + missing.join(", ") +
   ". Use --from-place=previous.rbxl to retain the complete set from another computer.");

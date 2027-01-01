@@ -4,7 +4,7 @@ local preload = coroutine.create(Art.preload)
 repeat
 	assert(coroutine.resume(preload))
 until coroutine.status(preload) == "dead"
-local cases = requireFile("./tests/activation")(false)
+local cases = requireFile("./tests/activation")("motion")
 update(cases.plain.after[1], 141)
 advance(5)
 local view = activation.view()
@@ -18,13 +18,19 @@ local created, freed, uploads, hits = 0, 0, 0, 0
 local fail, missing = false, false
 local noArmy = false
 local sharedFilm = false
+local pagedFilm, pageReads = false, 0
 local fake = {}
+local titles = {sukuna={"shrine-title",194},light={"verdict-title",226},luffy={"nika-title",232}}
 local wideFilms = {luffy=true,naruto=true,saitama=true,tanjiro=true,sukuna=true}
 local allFilms = {gojo=288,jinwoo=216,guy=228,sukuna=240,light=264,saitama=252,naruto=216,luffy=264,tanjiro=234,zilean=240}
 function fake:FindFirstChild(name)
 	if sharedFilm then
 		local key = name:match("^motion(%a+)$")
 		if key and allFilms[key] then
+			if pagedFilm then
+				local tail = if allFilms[key] % 4 == 2 then " 1 0" else ""
+				return { Value = (if wideFilms[key] then "M3 640 1" else "M3 576 1") .. string.rep(" 1 0 -1 -1", allFilms[key] // 4) .. tail }
+			end
 			return { Value = (if wideFilms[key] then "M2 640 1" else "M2 576 1") .. string.rep(" 1 0 1 1", allFilms[key] // 4) .. (if allFilms[key] % 4 == 2 then " 1 0" else "") }
 		end
 	end
@@ -41,6 +47,12 @@ function fake:FindFirstChild(name)
 		local key, number = name:match("^motion(%a+)_(%d+)_1$")
 		local n = assert(tonumber(number))
 		assert(n <= allFilms[key] and n % 4 ~= 2)
+		if pagedFilm and n > 0 then
+			assert(n % 4 == 1, "sought a page continuation as a standalone packet")
+			pageReads += 1
+			local count = if n + 3 > allFilms[key] then "1" else "3"
+			return { Value = (if wideFilms[key] then "pagewide" else "page") .. count }
+		end
 		return { Value = if n == 0 then "book" elseif wideFilms[key] then "wide" else "shared" }
 	end
 	local index = tonumber(name:match("^motionjinwoo_(%d+)_1$"))
@@ -81,6 +93,18 @@ local shared, wide = sourceFor(576), sourceFor(640)
 local old = services.EncodingService.DecompressBuffer
 services.EncodingService.DecompressBuffer = function(o, data)
 	local key = buffer.tostring(data)
+	if key:sub(1, 4) == "page" then
+		local n = tonumber(key:sub(-1))
+		local packet = if key:find("wide") then wide else shared
+		local offset = 4 * (n + 1)
+		local page = buffer.create(offset + buffer.len(packet) * n)
+		for i = 0, n do
+			buffer.writeu32(page, i * 4, offset)
+			if i < n then buffer.copy(page, offset, packet) end
+			offset += buffer.len(packet)
+		end
+		return page
+	end
 	if key == "book" then
 		return palette
 	elseif key == "wide" then
@@ -137,7 +161,8 @@ end
 local function bounds(shot)
 	local r = shot.root
 	local w, h = r.Size.X.Offset, r.Size.Y.Offset
-	assert(r.Visible and w <= board.w + 1 and h <= board.h + 1)
+	assert(r.Visible and r.ClipsDescendants and math.abs(w-board.w)<=0.51 and math.abs(h-board.h)<=0.51)
+	assert(math.abs(r.Position.X.Offset-board.x)<=0.51 and math.abs(r.Position.Y.Offset-board.y)<=0.51)
 	assert(r.Position.Y.Offset >= board.y - 1 and r.Position.Y.Offset + h <= board.y + board.h + 1)
 	local pic = shot.picture
 	assert(math.abs(pic.Size.X.Offset * 9 / 16 - pic.Size.Y.Offset) < 1.1 and not r.Active)
@@ -344,7 +369,7 @@ assert(not activation:busy() and freed == created)
 shot = wave(0)
 assert(shot.motion and voice.uses[riseLine] == 2 and voice.current)
 bounds(shot)
-assert(shot.result.Text:find("병력") and shot.result.Text:find("총 +18장", 1, true), shot.result.Text)
+assert(shot.result.Text:find("3명 적중", 1, true) and shot.result.Text:find("총 +18장", 1, true), shot.result.Text)
 activation:reset()
 assert(not wave(1).motion and not voice.current)
 activation:newMatch()
@@ -418,6 +443,19 @@ for _, small in ipairs({ false, true }) do
 	book:close()
 	assert(freed == created)
 end
+-- Page-local reads across holds, then a nonsequential jump and rewind.
+pagedFilm = true
+book:open(recipe, 0, 0, view.w, view.h, false)
+book:show(false, true)
+do
+	local film = book.shot
+	assert(film.motion and film.pages.paged and pageReads == 1)
+	assert(film:draw(book.size, 3.25 / 48, false, false) and film.frame == 4 and pageReads == 1)
+	assert(film:draw(book.size, 60.25 / 48, false, false) and film.frame == 61 and pageReads == 2)
+	assert(film:draw(book.size, 2.25 / 48, false, false) and film.frame == 3 and pageReads == 3)
+	book:close()
+	assert(not film.pages and freed == created)
+end
 -- A shop reveal has no felt until the next round. Use the live event router
 -- and switch to the board while the same texture and clock are active.
 local function checkReveals()
@@ -438,13 +476,15 @@ local function checkReveals()
 			assert(not activation:busy())
 			ev.gate = 8
 		end
-		if def.character then
+		-- C038 became the stage-five time family in season six. Its
+		-- illustration and shot are still registered in Profiles.
+		if modules.Profiles.byId[id] then
 			activation:consume({ev},s,s,tiles,{})
 			activation:consume({ev},s,s,tiles,{})
 			activation:step(0.5)
 			local film = assert(activation.current.cutin,id)
-			assert(film.motion and film.shared and film.heading.Text == def.name, id)
-			assert(film.result.Text:find(def.winCondition,1,true))
+			assert(film.motion and film.shared and film.pages.paged and film.heading.Text == def.name, id)
+			assert(film.result.Text:find(def.winCondition or def.summary,1,true))
 			local function checkBox(stage)
 				local f = film.root
 				local w,h = f.Size.X.Offset, f.Size.Y.Offset
@@ -454,16 +494,36 @@ local function checkReveals()
 				local pw,ph = film.picture.Size.X.Offset, film.picture.Size.Y.Offset
 				assert(math.abs(pw*9/16-ph)<1)
 				assert(film.size.X == (if wideFilms[film.profile.key] then 640 else 576))
-				assert(pw*screen.pixelScale<=film.size.X+0.01 and ph*screen.pixelScale<=film.size.Y+0.01)
+				local fx,fy,fw,fh = modules.BoardFrame.bounds(screen)
+				assert(math.abs(x-fx)<=0.51 and math.abs(y-fy)<=0.51)
+				assert(math.abs(w-fw)<=0.51 and math.abs(h-fh)<=0.51 and f.ClipsDescendants)
+				local px,py = film.picture.Position.X.Offset,film.picture.Position.Y.Offset
+				assert(px>=0 and py>=0 and px+pw<=w+1 and py+ph<=h+1)
+				assert(pw>=math.min(fw,fh*16/9)*0.58-1)
+				if titles[film.profile.key] then
+					assert(not film.wash and film.backdrop and film.backdrop.Parent==f)
+					assert(film.backdrop.Rotation==film.feather.Rotation)
+					local copies=0
+					for _,obj in ipairs(f:GetDescendants()) do
+						if obj.ClassName=="ImageLabel" and obj.ImageContent==film.picture.ImageContent then
+							copies+=1
+						end
+					end
+					assert(copies==1,film.profile.key.." repeats lettering in the margins")
+				else
+					assert(film.wash.ImageContent==film.picture.ImageContent and not film.wash.Active)
+					assert(film.wash.Size.X.Offset==w and film.wash.Size.Y.Offset==h)
+				end
+				assert(film.surround.Size.X.Offset==w and film.surround.Size.Y.Offset==h)
 				local prev = 0
 				for _,obj in ipairs({film.by,film.heading,film.result}) do
 					local bx,by = obj.Position.X.Offset,obj.Position.Y.Offset
 					assert(by >= prev and bx>=0 and bx+obj.Size.X.Offset<=w+1)
 					prev = by + obj.Size.Y.Offset
-					assert(prev<=h+1 and (bx>=pw-1 or by>=ph-1))
+					assert(prev<=h+1 and (bx>=px+pw-1 or by>=py+ph-1))
 					if audit then
 						print("TEST",device[1].."-"..id..stage,obj.Size.X.Offset,obj.Size.Y.Offset,obj.Font,obj.TextSize,
-							obj.TextWrapped,obj.TextScaled,obj:FindFirstChildOfClass("UITextSizeConstraint").MinTextSize,obj.Text)
+							obj.TextWrapped,obj.TextScaled,obj:FindFirstChildOfClass("UITextSizeConstraint").MinTextSize,(obj.Text:gsub("\n","|")))
 					end
 				end
 				if audit and stage=="shop" and id=="C051" then print("PASS panel",device[1],w,h,pw,ph,screen.pixelScale) end
@@ -476,6 +536,49 @@ local function checkReveals()
 			assert(activation.current.cutin==film and image==film.image)
 			bounds(film)
 			checkBox("board")
+			if dump then
+				-- Export only the layout and exposure index. The offline renderer
+				-- reads the real 48 Hz image from the staged motion pages.
+				local key=film.profile.key
+				local at=if key=="jinwoo" then 2.90 elseif key=="light" then 3.54
+					elseif key=="luffy" then 1.2 else math.max(0.85,film.impact*0.74)
+				assert(film:draw(screen,at,touch,false))
+				local asset="film"..key.."_"..film.frame
+				film.picture.Name=asset
+				if film.wash then film.wash.Name=asset.."_ambient" end
+				capture("cinema-"..key)
+				film.picture.Name="Shot"
+				if film.wash then film.wash.Name="Ambient" end
+			end
+			local title=titles[film.profile.key]
+			if title then
+				-- The name is embedded in the late exposure, after the impact.
+				assert(film:draw(screen,title[2]/48,touch,false))
+				if modules.Portraits[film.profile.key].illustrated then
+					assert(film.signed and film.signedAt, film.profile.key.." must hand the title to the image")
+					assert(film.heading.Text=="판승 조건" and film.result.Text==def.winCondition)
+					assert(film.heading.TextTransparency==0 and film.result.TextTransparency==0)
+				else
+					assert(film.heading.Text==def.name)
+				end
+				checkBox("legend")
+				if dump then
+					film.picture.Name="film"..film.profile.key.."_"..film.frame
+					capture(title[1])
+					film.picture.Name="Shot"
+				end
+			end
+			-- Rotate during this same exposure. No replay, extra decoder or
+			-- attempt to preserve stale coordinates from the previous board.
+			local createdBefore,clockBefore=created,film.elapsed
+			local ow,oh=screen.w,screen.h
+			screen.w,screen.h=oh,ow
+			screen.felt={x=10,y=22,w=oh-20,h=math.max(90,ow*0.57)}
+			assert(film:draw(screen,clockBefore,touch,false))
+			checkBox("rotation")
+			assert(film.heading.Text==def.name, "early frame retained the final caption")
+			assert(film.elapsed==clockBefore and film.image==image and created==createdBefore)
+			screen.w,screen.h=ow,oh
 			screen.felt = nil
 			local ratio = screen.pixelScale
 			screen.pixelScale = ratio * 1.5
@@ -491,6 +594,13 @@ local function checkReveals()
 		local n = #def.requiredIds
 		assert(card.count.Text == (if n==1 then "각성" else n.."   /   "..n))
 		assert(card.w < screen.w and card.h < screen.h and card.surround.Size.X.Offset < screen.w)
+		screen.felt=board
+		assert(card:draw(screen,modules.Reveal.hold,false,true))
+		assert(card.root.ClipsDescendants and math.abs(card.w-board.w)<1 and math.abs(card.h-board.h)<1)
+		assert(math.abs(card.x-board.x)<1 and math.abs(card.y-board.y)<1)
+		if audit then measureCard("still-"..def.id.."-"..device[1],card.root) end
+		if dump and (def.id=="C051" or def.id=="C038") then capture("still-"..def.id) end
+		screen.felt=nil
 		card:destroy()
 	end
 	assert(count==10)

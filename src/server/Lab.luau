@@ -33,6 +33,19 @@ function Lab.new(Engine, C, ids, seed, now)
 	end
 	local m = Engine.new(seed, now, 2, { review = true })
 	local p, bot = m.players[1], m.players[2]
+	-- Discard opening offers before installing the exact practice loadout.
+	for _,player in ipairs(m.players) do player.offer={} player.ready=false end
+	for _,recipe in ipairs(C.combos) do
+		if recipe.stageIndex and #build==5 then
+			local matches=true
+			for _,id in ipairs(build) do if not table.find(recipe.requiredIds,id) then matches=false break end end
+			if matches then
+				p.matchCounts.bonusA180=1
+				p.matchCounts.bonusA181=1
+				break
+			end
+		end
+	end
 	local function grant(who, id)
 		assert(Engine.ShopService.grantAugment(m, who, id))
 	end

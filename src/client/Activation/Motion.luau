@@ -1,21 +1,23 @@
 -- Optional, locally packaged shots. The board, voice channel and queue
 -- remain owned by their callers. This player never yields in a frame callback.
 local Voice = require(script.Parent:WaitForChild("Voice"))
-local Reveal = require(script.Parent:WaitForChild("Reveal"))
+local Portraits = require(script.Parent:WaitForChild("Portraits"))
+local BoardFrame = require(script.Parent:WaitForChild("BoardFrame"))
+local Pages = require(script.Parent:WaitForChild("MotionPages"))
+local PixelCodec = require(script.Parent:WaitForChild("PixelCodec"))
 local Motion = { motion = true }
 Motion.__index = Motion
 
--- M1 has separate desktop and half-size mobile frames. M2 stores a single
--- bounded 16:9 track. Both use the same local 48 Hz clock and impact cues.
+-- All storage formats use the original local 48 Hz clock and impact cues.
 local tracks = {
-	luffy = { name = "SunGod", width = 1024, ticks = 264, impact = 203 / 48, ink = "180F2B", accent = "FFE38A" },
+	luffy = { name = "SunGod", width = 1024, ticks = 264, impact = 203 / 48, ink = "180F2B", accent = "FFE38A", backdrop = "293766", signedAt = 4.28, signedTitle = "태양의 신 니카" },
 	naruto = { name = "SpiralSquad", width = 1024, ticks = 216, impact = 88 / 48, ink = "181037", accent = "87E9FF" },
-	light = { name = "FinalStroke", width = 1024, ticks = 264, impact = 180 / 48, ink = "140612", accent = "FF9D8A" },
+	light = { name = "FinalStroke", width = 1024, ticks = 264, impact = 180 / 48, ink = "140612", accent = "FFB487", backdrop = "48131B", signedAt = 3.982, signedTitle = "최후의 한 줄" },
 	saitama = { name = "SeriousPunch", width = 1024, ticks = 252, impact = 187 / 48, ink = "160C19", accent = "FFC690" },
 	tanjiro = { name = "CrimsonDance", width = 1024, ticks = 234, impact = 135 / 48, ink = "27070E", accent = "FFCF81" },
 	zilean = { name = "TimeSingularity", width = 1024, ticks = 240, impact = 140 / 48, ink = "05192B", accent = "7BF9F3" },
 	guy = { name = "EighthGate", width = 1024, ticks = 228, impact = 150 / 48, ink = "1D070B", accent = "FFBB62" },
-	sukuna = { name = "Shrine", width = 1024, ticks = 240, impact = 134 / 48, ink = "17040D", accent = "FF847D" },
+	sukuna = { name = "Shrine", width = 1024, ticks = 240, impact = 134 / 48, ink = "17040D", accent = "FF847D", backdrop = "4E0B1A" },
 	gojo = { name = "InfiniteVoid", width = 1024, ticks = 288, impact = 4.30 },
 	jinwoo = { name = "ShadowArise", width = 896, ticks = 216, impact = 2.80 },
 }
@@ -34,9 +36,9 @@ end
 -- Each index is a horizontal span of 32, 8 or 4 pixels, with a literal for
 -- exceptional details. No inter-frame dependency or full sequence in RAM.
 local function decode(self, frame)
-	local data = unpackPacket(self, frame, self.chunks[frame])
+	local data, cursor, stop, literal, literalEnd = Pages.read(self.pages, frame, unpackPacket, self)
 	local rgba, palette = self.rgba, self.palette
-	local cursor, dst, stop = 0, 0, buffer.len(data)
+	local dst = 0
 	while cursor < stop do
 		local token = buffer.readu16(data, cursor)
 		cursor += 2
@@ -49,37 +51,27 @@ local function decode(self, frame)
 		elseif token < 65535 then
 			buffer.copy(rgba, dst, palette, 1310720 + token * 16, 16)
 			dst += 16
+		elseif literal then
+			buffer.copy(rgba, dst, data, literal, 16)
+			literal += 16
+			dst += 16
 		else
 			buffer.copy(rgba, dst, data, cursor, 16)
 			cursor += 16
 			dst += 16
 		end
 	end
-	assert(dst == buffer.len(rgba), "Truncated film frame")
+	assert(cursor == stop and literal == literalEnd and dst == buffer.len(rgba), "Truncated film frame")
 	self.image:WritePixelsBuffer(Vector2.zero, self.size, rgba)
 	self.frame = frame
 end
 
 local function init(self, header)
-	local words = string.split(header, " ")
 	local track = self.track
-	local shared = words[1] == "M2"
-	local offset = if shared then 3 else 2
-	local total = if shared then track.ticks else track.ticks * 3 / 2
-	assert((shared or words[1] == "M1") and #words == total + offset, "Unexpected film timeline")
-	local width = if shared then tonumber(words[2]) else track.width
-	assert(width and width >= 320 and width <= track.width and width % 64 == 0, "Unexpected film size")
+	local pages = Pages.parse(header, track)
+	local width, shared = pages.width, pages.shared
 	local size = Vector2.new(width, width * 9 / 16)
-	self.shared = shared
-	self.chunks = {}
-	for frame = 0, total do
-		local n = tonumber(words[frame + offset])
-		assert(n and n % 1 == 0 and n >= 0 and n <= 40)
-		if frame == 0 or frame > track.ticks or frame % 2 == 1 then
-			assert(n > 0)
-		end
-		self.chunks[frame] = n
-	end
+	self.shared, self.chunks, self.pages = shared, pages.chunks, pages
 	local service = game:GetService("AssetService")
 	if not shared and not self.mobile then
 		local ok, image = pcall(function()
@@ -100,6 +92,7 @@ local function init(self, header)
 	end
 	self.palette = unpackPacket(self, 0, self.chunks[0])
 	assert(buffer.len(self.palette) == dictionarySize)
+	if pages.lean then PixelCodec.restore(self.palette, 0) end
 	self.rgba = buffer.create(self.size.X * self.size.Y * 4)
 	decode(self, if self.secondary then track.ticks + 1 else 1)
 	local poster = self.poster
@@ -114,6 +107,19 @@ local function init(self, header)
 	picture.ImageContent = Content.fromObject(self.image)
 	picture.Parent = root
 	self.picture = picture
+	-- Some films have lettering baked into the shot. A crop in the margins
+	-- repeats it behind the caption, especially on a tall or very wide board.
+	if track.backdrop then
+		self.backdrop = kit.grad(root, Color3.fromHex(track.backdrop), ink)
+	else
+		local wash = Instance.new("ImageLabel")
+		wash.Name, wash.Active, wash.ZIndex = "Ambient", false, 1
+		wash.BackgroundTransparency, wash.ImageTransparency = 1, 1
+		wash.ImageContent, wash.ScaleType = picture.ImageContent, Enum.ScaleType.Crop
+		wash.ImageColor3 = Color3.fromHex("594E60")
+		wash.Parent = root
+		self.wash = wash
+	end
 	if self.caption then
 		local function fadeEdge(v, rotation, start)
 			local g = Instance.new("UIGradient")
@@ -145,6 +151,12 @@ local function init(self, header)
 			label.Name, label.Active, label.ZIndex = name, false, 3
 			return kit.fit(label, 8)
 		end
+		-- Only the new local tracks sign the recipe name in the illustration.
+		-- Earlier prints, the album preview and other recipes retain their own caption.
+		local slot = Portraits[poster.profile.key]
+		if slot and slot.illustrated and self.caption.condition and self.caption.title == track.signedTitle then
+			self.signedAt = track.signedAt
+		end
 		self.by = printLabel("Speaker", self.caption.byline, accent)
 		self.heading = printLabel("Title", self.caption.title or poster.profile.name, "FFF9EC")
 		self.result = printLabel("Result", self.caption.detail, if track.accent then "FFF6EB" else "F4FBFF")
@@ -166,6 +178,7 @@ local function release(self)
 		self.image:Destroy()
 	end
 	self.image, self.palette, self.rgba, self.bank, self.picture = nil, nil, nil, nil, nil
+	self.pages, self.chunks = nil, nil
 end
 
 function Motion.available(key)
@@ -290,51 +303,58 @@ local function place(obj, x, y, w, h)
 	obj.Size = UDim2.fromOffset(math.max(1, math.round(w)), math.max(1, math.round(h)))
 end
 
--- Limit the decoded picture in physical pixels, even when a UIScale
--- magnifies the board. Text and rules are native UI, outside the pixels.
+-- Changing zoom, orientation or caption never restarts the 48 Hz track.
 local function layout(self, view, seconds)
 	local live = self.caption ~= nil
-	local x, y, width, height = Reveal.bounds(view)
-	local scale = math.max(view.pixelScale or 1, 0.01)
+	local x, y, width, height = BoardFrame.bounds(view)
 	local score = if live and seconds >= self.impact then self.caption.score else nil
+	local signed = self.signedAt ~= nil and seconds >= self.signedAt
 	if self.left == x and self.top == y and self.width == width and self.height == height
-		and self.score == score and self.pixelScale == scale then return end
-	self.score, self.pixelScale = score, scale
+		and self.score == score and self.signed == signed then return end
+	self.score, self.signed = score, signed
 	self.left, self.top, self.width, self.height = x, y, width, height
 
-	local pad = if live then math.clamp(height * 0.03, 4, 10) else 0
-	local aw, ah = math.max(1, width - 2 * pad), math.max(1, height - 2 * pad)
-	local side = live and aw >= ah * 1.42 and aw >= 492
-	local rail = if side then math.clamp(aw * 0.345, 210, 286) else 0
-	local footer = if live and not side then math.min(124, ah * 0.34) else 0
-	local units = math.min((aw - rail) / 16, (ah - footer) / 9, self.size.X / (16 * scale))
-	-- Whole 16×9 blocks avoid rounding the two axes to different ratios.
-	if units >= 1 then units = math.floor(units) end
-	local w, h = math.max(1, 16 * units), math.max(1, 9 * units)
-	local cw = if side then rail else w
-	local ch = if side then h else footer
-	local totalW, totalH = w + rail, h + footer
-	local left, top = x + (width - totalW) / 2, y + (height - totalH) / 2
-	place(self.root, left, top, totalW, totalH)
-	place(self.picture, 0, 0, w, h)
+	local px, py, pw, ph, side, cw, ch = BoardFrame.cinema(width, height, live)
+	place(self.root, x, y, width, height)
+	if self.backdrop then
+		self.backdrop.Rotation = if side then 0 else 90
+	else
+		place(self.wash, 0, 0, width, height)
+	end
+	place(self.picture, px, py, pw, ph)
 	if not live then return end
-	place(self.surround, left - 4, top - 4, totalW + 8, totalH + 8)
-	self.trackWidth, self.trackY = totalW, totalH - 2
+	place(self.surround, x, y, width, height)
+	self.trackWidth, self.trackY = width, height - 2
 	self.feather.Rotation = if side then 0 else 90
-	local cx, cy = if side then w + cw / 2 else w / 2, if side then h / 2 else h + ch / 2
+	local cx, cy = width - cw / 2, height - ch / 2
 	local tw = cw * (if side then 0.89 else 0.94)
-	local u = math.min(ch, if side then 208 else 124)
+	local u = math.min(ch, if side then 254 else 164)
 	local function label(obj, offset, fraction, size)
-		local maximum = math.clamp(math.round(size), 10, 30)
+		local maximum = math.clamp(math.round(size), 10, 40)
 		obj:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = maximum
 		obj.TextSize = maximum
 		place(obj, cx - tw / 2, cy + u * offset, tw, u * fraction)
 	end
+	-- Keep the actor with the name. A trailing slash should never take the
+	-- last spot on a narrow line just before a wrapped player name.
+	local byline = self.caption.byline or ""
+	local legend, actor = byline:match("^(.-)%s+/%s+(.+)$")
+	if legend and actor then
+		local joined = legend .. "  ·  " .. actor
+		local em = 0
+		for _, cp in utf8.codes(joined) do
+			em += if cp == 32 then 0.32 elseif cp < 128 then 0.64 elseif cp == 183 then 0.36 else 1
+		end
+		self.by.Text = if em * math.min(19, u * 0.14) > tw then legend .. "\n" .. actor else joined
+	end
 	local detail = score or self.caption.detail
-	self.result.Text = if self.caption.condition then "판승 조건  ·  " .. detail else detail
-	label(self.by, -0.46, 0.17, math.min(16, u * 0.135))
-	label(self.heading, -0.285, 0.25, math.min(cw * 0.108, u * 0.205))
-	label(self.result, 0.056, 0.39, math.min(18, u * 0.145))
+	if self.signedAt then
+		self.heading.Text = if signed then "판승 조건" else self.caption.title
+	end
+	self.result.Text = if self.caption.condition and not signed then "판승 조건  ·  " .. detail else detail
+	label(self.by, -0.46, 0.17, math.min(20, u * 0.142))
+	label(self.heading, -0.285, 0.25, math.min(cw * 0.119, u * 0.218))
+	label(self.result, 0.056, 0.39, math.min(22, u * 0.156))
 	local gap = math.clamp(u * 0.047, 5, 9)
 	local length = math.min(tw * 0.37, 104)
 	local mid = math.round(cy)
@@ -364,6 +384,7 @@ function Motion:draw(view, seconds, low, reduced, scene)
 				warn("Motion interrupted", reason)
 				self.image:Destroy()
 				self.image, self.rgba, self.palette = nil, nil, nil
+				self.pages, self.chunks = nil, nil
 			end
 		end
 	end
@@ -383,6 +404,9 @@ function Motion:draw(view, seconds, low, reduced, scene)
 	layout(self, view, seconds)
 	local fade = math.clamp(math.max(1 - seconds / 0.12, (seconds - self.duration + 0.26) / 0.26), 0, 1)
 	self.picture.ImageTransparency = fade
+	if self.wash then
+		self.wash.ImageTransparency = 0.44 + 0.56 * fade
+	end
 	self.root.BackgroundTransparency = fade
 	if self.by then
 		local light = math.clamp((seconds - 0.21) / 0.25, 0, 1) * (1 - fade)
@@ -391,9 +415,15 @@ function Motion:draw(view, seconds, low, reduced, scene)
 		self.edge.Transparency = 1 - light * (0.47 + 0.47 * pulse)
 		self.trackLine.BackgroundTransparency = 1 - light * 0.86
 		place(self.trackLine, 0, self.trackY, self.trackWidth * seconds / self.duration, 2)
-		self.heading.TextTransparency = 1 - light
+		local copy = light
+		if self.signedAt then
+			local distance = seconds - self.signedAt
+			local blend = math.min(1, math.abs(distance) / (if distance < 0 then 0.09 else 0.15))
+			copy *= blend * blend * (3 - 2 * blend)
+		end
+		self.heading.TextTransparency = 1 - copy
 		self.by.TextTransparency = 1 - light
-		self.result.TextTransparency = 1 - light * math.clamp((seconds - 0.42) / 0.3, 0, 1)
+		self.result.TextTransparency = 1 - copy * math.clamp((seconds - 0.42) / 0.3, 0, 1)
 		self.gem.BackgroundTransparency = 1 - light
 		self.leftRule.BackgroundTransparency = 1 - light * 0.75
 		self.rightRule.BackgroundTransparency = self.leftRule.BackgroundTransparency

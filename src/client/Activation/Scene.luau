@@ -104,12 +104,13 @@ function Scene:track(view, t, low)
 	local framed = self.job.framed
 	if framed then
 		local place = self.job.spec.frame
-		self.cx = view.w * 0.5
+		local width, height = framed.w or view.w, framed.h or view.h
+		self.cx, self.headerX, self.narrow = width * 0.5, width * 0.5, width < 800
 		if place.foot then
-			self.d = math.min((framed.top - 8) / place.tall, view.w * 0.55, 270)
+			self.d = math.min((framed.top - 8) / place.tall, width * 0.55, 270)
 			self.cy = framed.top + 6 - place.foot * self.d
 		else
-			self.d = math.min(view.h * 0.5, view.w * 0.5)
+			self.d = math.min(height * 0.5, width * 0.5)
 			self.cy = framed.middle
 		end
 	end

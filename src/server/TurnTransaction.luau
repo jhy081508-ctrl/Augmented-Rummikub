@@ -7,22 +7,35 @@ local EffectQueue = require("./EffectQueue")
 
 local TimeControl = require("./TimeControl")
 local Prism = require("./Prism")
+local Six=require("./SeasonSix")
+local Special=require("./SpecialTiles")
 local TurnTransaction = {}
 
-local function beginTurn(m:MatchState.RoundState, seat, now)
+local function beginTurn(m:MatchState.RoundState, seat, now, extra)
 	m.active = seat
 	m.turn += 1
 	m.turnId += 1
 	m.revision += 1
 	m.stats.turns += 1
-	EffectQueue.onBaseTurnStart(m, seat, now)
+	local player=m.players[seat]
+	player.extraTurn=extra==true
+	if extra then
+		m.turnStartTime=now
+		m.deadline=now+m.C.turnSeconds
+		MatchState.snapshotTurnStart(m,player)
+	else
+		EffectQueue.onBaseTurnStart(m, seat, now)
+		if player.timeCap then m.deadline=math.min(m.deadline,now+player.timeCap) player.timeCap=nil end
+	end
 	if m.deadline > m.roundDeadline then
 		m.deadline = m.roundDeadline
 	end
 end
 
 local function startRound(m:MatchState.RoundState, now)
+	m.cleaveResume=nil
 	m.prismClaim, m.prismResult, m.review, m.lastPlay = nil, nil, nil, nil
+	for id,t in pairs(m.tiles) do if t.special then m.tiles[id]=nil end end
 	EffectQueue.onRoundStart(m)
 	m.phase = "turn"
 	m.roundDeadline = now + m.C.roundSeconds
@@ -109,6 +122,8 @@ local function settleRound(m:MatchState.RoundState, forcedWinnerSeat, reason, no
 
 	-- The round winner and the match winner may differ at the round cap.
 	if finish and finish.seat == winSeat then
+		local stats = m.players[winSeat].stats
+		stats.finishWins = (stats.finishWins or 0) + 1
 		m.prismResult = { seat = winSeat, id = finish.id, text = finish.text,
 			points = points, match = matchWinner == winSeat }
 		MatchState.emitAugment(m, "prism_win", finish.id, {
@@ -145,21 +160,6 @@ end
 local function settlePrism(m, now)
 	local claim = m.prismClaim
 	if not claim then return false end
-	local caster=m.players[claim.seat]
-	if m.C.comboById[claim.id].tier==3 then
-		for _,q in ipairs(m.players) do
-			if q==caster or q.roundUses.resist then continue end
-			for _,id in ipairs(q.comboIds or {}) do
-				if m.C.comboById[id].tier==3 then
-					q.roundUses.resist=1
-					m.prismClaim=nil
-					MatchState.logHistory(m,q.seat.."번 초월 저항 · "..claim.id.." 판승 저지")
-					MatchState.addEvent(m,"block",{seat=q.seat,text="초월 저항 · 특수 판승 저지"})
-					return false
-				end
-			end
-		end
-	end
 	settleRound(m, claim.seat, m.C.comboById[claim.id].name, now)
 	return true
 end
@@ -169,7 +169,11 @@ TurnTransaction.startRound = startRound
 
 local function advanceTurn(m:MatchState.RoundState, now)
 	local p = m.players[m.active]
-	MatchState.endEclipseTurn(p)
+	p.finish=nil
+	if not p.extraTurn then
+		p.taunt=nil
+		MatchState.endEclipseTurn(p)
+	end
 	-- Promote earned conversion rights right away so the player can use them off-turn too.
 	if p.nextTurnFreeConvert > 0 then
 		p.pendingFreeConvert += p.nextTurnFreeConvert
@@ -182,8 +186,12 @@ local function advanceTurn(m:MatchState.RoundState, now)
 	if p.roundUses.extra then
 		p.roundUses.extra=nil
 		MatchState.logHistory(m,p.seat.."번 · 추가 턴")
-		beginTurn(m,p.seat,now)
+		beginTurn(m,p.seat,now,true)
 	else
+		if m.cleaveResume then
+			m.active=m.cleaveResume
+			m.cleaveResume=nil
+		end
 		beginTurn(m, TimeControl.nextSeat(m), now)
 	end
 end
@@ -193,6 +201,17 @@ local function finishZeroPlaceTurn(m:MatchState.RoundState, seat, drew, now)
 		m.emptyPasses = 0
 	else
 		m.emptyPasses += 1
+	end
+	local player=m.players[seat]
+	Six.missions(m,player,nil)
+	if player.roundUses.breath then player.roundUses.breath=0 end
+	if not player.extraTurn then
+		for _,caster in ipairs(m.players) do
+			if caster.singular and caster.singular[seat] then
+				caster.singular[seat]=nil
+				if not next(caster.singular) then settleRound(m,caster.seat,"시간 특이점",now) return end
+			end
+		end
 	end
 	EffectQueue.onBaseTurnZeroPlace(m, seat)
 	if settlePrism(m, now) then return end
@@ -421,6 +440,22 @@ local function command(m:MatchState.RoundState, seat, action, now)
 		return "턴 시간이 초과됐어요."
 	end
 
+	if p.bet then
+		if op~="bet" or (action.choice~=1 and action.choice~=2) then return "추첨 결과를 선택하세요." end
+		local close=p.bet.id=="A067"
+		EffectQueue.resolveBet(m,p,action.choice)
+		if close and not p.finish then advanceTurn(m,now) end
+		return nil
+	end
+	if p.finish and op~="special" then
+		if op=="skipFinish" and seat==m.active then advanceTurn(m,now) return nil end
+		return "마무리 타일을 사용하거나 턴을 종료하세요."
+	end
+	if op=="mobileBuy" or op=="mobileRoll" then
+		if not p.owned.A182 or seat~=m.active or p.extraTurn or p.pendingDrawPick or p.retryActive or p.turnEdited or p.prison>0 or not p.shelf or p.offer~=p.shelf then return "기본 턴의 안전한 구간에서 이용하세요." end
+		if op=="mobileBuy" then return ShopService.buy(m,p,action.slot,action.replaceId) end
+		return ShopService.reroll(m,p)
+	end
 	-- Allow ANY seat to complete their pending tile discovery pick (on-turn or off-turn!).
 	if op == "pickDraw" then
 		if not p.pendingDrawPick then
@@ -461,7 +496,24 @@ local function command(m:MatchState.RoundState, seat, action, now)
 		if p.pendingDrawPick or (seat == m.active and p.retryActive) then
 			return "지금은 능력을 쓸 수 없어요."
 		end
+		local cleave=action.id=="A165" and p.combos.C055
+		local current=m.players[m.active]
+		if cleave and (current.pendingDrawPick or current.bet or current.finish or current.retryActive or m.cleaveResume) then
+			return "진행 중인 선택이나 마무리 턴이 끝나면 사용하세요."
+		end
 		local err = EffectQueue.executeManualAbility(m, seat, action, now)
+		if not err and cleave then
+			m.cleaveResume=m.active
+			if not current.extraTurn then
+				current.taunt=nil
+				MatchState.endEclipseTurn(current)
+			end
+			current.roundUses.breath=nil
+			m.turnDuration=m.C.turnSeconds
+			m.flashCaster=nil
+			beginTurn(m,seat,now,true)
+			return nil
+		end
 		if not err then settlePrism(m, now) end
 		return err
 	elseif op == "returnChosen" then
@@ -484,6 +536,21 @@ local function command(m:MatchState.RoundState, seat, action, now)
 		return "먼저 탐색 타일 중 1장을 선택하세요."
 	end
 
+	local plan
+	if op=="special" then
+		if action.turnId==nil and action.session~=nil then return "턴 정보를 다시 확인하세요." end
+		local err,mode,data=Special.prepare(m,p,action)
+		if err then return err end
+		if mode=="stay" then return nil end
+		if mode=="end" then advanceTurn(m,now) return nil end
+		if mode~="play" then
+			m.prismClaim={seat=seat,id=mode,text=m.C.comboById[mode].summary,rank=1}
+			settlePrism(m,now)
+			return nil
+		end
+		plan=data
+		op="play"
+	end
 	if op == "endRetry" then
 		if not p.retryActive then return "재시도 상태가 아니에요." end
 		p.retryActive = false
@@ -506,8 +573,10 @@ local function command(m:MatchState.RoundState, seat, action, now)
 			if not p.seals[id] then handSet[id] = true end
 		end
 		local specialRem = MatchState.specialRemaining(m, p)
-		local proposal = action.board
-		if p.eclipsed then
+		local proposal = if plan then plan.board else action.board
+		if plan and plan.key then handSet[plan.key]=true end
+		if plan and plan.second then handSet[plan.second.key]=true end
+		if p.eclipsed and not plan then
 			-- The player sees a blank surface. Append only their new melds to the
 			-- authoritative board. The normal validator rejects duplicate/foreign tiles.
 			if type(proposal) ~= "table" or #proposal > #p.hand then
@@ -517,12 +586,26 @@ local function command(m:MatchState.RoundState, seat, action, now)
 			for _, group in ipairs(proposal) do table.insert(merged, group) end
 			proposal = merged
 		end
-		local res, err = m.Rules.validate(m.board, p.turnH0, handSet, m.tiles, proposal, p.owned, p.combos, specialRem, seat)
+		local res, err = m.Rules.validate(m.board, p.turnH0, handSet, if plan then plan.tiles else m.tiles, proposal, p.owned, p.combos, specialRem, seat)
 		if not res then
 			return err
 		end
 		for id in pairs(res.placedIds or res.usedIds) do
 			if p.seals[id] then return "봉인된 패는 보드에 놓을 수 없어요." end
+		end
+		if not Special.allowed(m,p,res.board) then return "도발 또는 특수 타일로 고정된 조합입니다." end
+		res.previous=m.board
+		if plan then
+			m.tiles=plan.tiles
+			for _,part in ipairs({plan,plan.second}) do
+				if not part.key then continue end
+				res.placedIds[part.key]=nil
+				res.placedCount-=1
+				handSet[part.key]=nil
+			end
+		end
+		if not p.extraTurn then
+			for _,caster in ipairs(m.players) do if caster.singular and caster.singular[seat] then caster.singular=nil end end
 		end
 		-- Atomic commit!
 		m.board = res.board
@@ -551,17 +634,39 @@ local function command(m:MatchState.RoundState, seat, action, now)
 		MatchState.logHistory(m, tostring(seat) .. "번 " .. tostring(res.placedCount) .. "장 배치")
 
 		-- §4.2 Pipeline: effects -> attack/defense/reflect -> gold/convert -> next-seat clock marks.
-		EffectQueue.onCommit(m, seat, res)
+		if p.roundUses.breath and not plan then p.roundUses.breath=0 end
+		res.purple=plan and ((plan.second and plan.index<=2) or (plan.index==1 and p.roundUses.used2) or (plan.index==2 and p.roundUses.used1))
+		local wentOut=#p.hand==0
+		m.submissionId=(m.submissionId or 0)+1
+		res.submissionId=m.submissionId
+		res.breathCast=plan and plan.index>=7 and plan.index<=9
+		res.baseTurn=not p.extraTurn
+		if p.extraTurn then
+			-- Do not reapply base-turn income or submission passives.
+			local awakened=require("./Awakened")
+			awakened.notesOnCommit(m,p,res)
+			if res.breathCast then awakened.countBreath(m,p) end
+		else
+			EffectQueue.onCommit(m, seat, res)
+		end
+		local winner=Special.apply(m,p,plan)
+		if winner then Prism.claim(m,p,winner,m.C.comboById[winner].summary) end
 		Prism.commit(m, p, res)
+		if m.prismClaim and m.prismClaim.seat~=seat and wentOut then
+			m.prismClaim=nil settleRound(m,seat,"손패 0장 승리",now) return nil
+		end
 		if settlePrism(m, now) then return nil end
 
+		if p.levels[8]==5 and not p.extraTurn and p.roundUses.turns>=2 and #res.newSpecialRules>=3 then
+			settleRound(m,seat,"규칙 해방",now) return nil
+		end
 		-- §4.4 Win check MUST happen AFTER reflect/attacks (attacker hand may increase from reflect!).
 		if #p.hand == 0 then
 			settleRound(m, seat, "손패 0장 승리", now)
 			return nil
 		end
 
-		advanceTurn(m, now)
+		if not p.finish and not p.bet then advanceTurn(m, now) end
 		return nil
 	end
 	return "알 수 없는 명령이에요."
@@ -626,6 +731,12 @@ local function tick(m:MatchState.RoundState, now)
 			return true
 		end
 		local p = m.players[m.active]
+		if p and p.bet and (p.disconnected or now>=m.deadline) then
+			local close=p.bet.id=="A067"
+			EffectQueue.resolveBet(m,p,1)
+			if close then advanceTurn(m,now) return true end
+		end
+		if p and p.finish and (p.disconnected or now>=m.deadline) then advanceTurn(m,now) return true end
 		if p and p.disconnected then
 			-- §8 Disconnect auto-pass.
 			if p.pendingDrawPick then

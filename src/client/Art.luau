@@ -9,6 +9,7 @@ local hosted = {
 	chrome = 0, salon = 0, wordmark = 0, legends = 0, lounge = 0, stage = 0, letters = 0, activation = 0, signatures = 0, cutins = 0, finale = 0,
 }
 local sprites = require(script.Parent:WaitForChild("Sprites"))
+local PixelCodec = require(script.Parent:WaitForChild("Activation"):WaitForChild("PixelCodec"))
 local bank = {}
 local sheets = { "relics", "arsenal", "arcana", "legends" }
 -- Part name to its sheet and cut-out.
@@ -40,21 +41,31 @@ local function release()
 	end
 end
 
-local function load(key, patient)
-	local atlas = assert(script:WaitForChild("Atlas", 5), "Missing texture atlas")
-	local info = string.split(assert(atlas:WaitForChild(key, 5), "Missing atlas metadata").Value, " ")
-	local w, h, n = tonumber(info[1]), tonumber(info[2]), tonumber(info[3])
-	if (hosted[key] or 0) > 0 then
-		return { uri = "rbxassetid://" .. hosted[key], width = w, height = h }
-	end
+-- Release the joined Base64 and compressed buffer before yielding on a large print.
+local function unpackSheet(atlas, key, n)
 	local encode = game:GetService("EncodingService")
 	local pieces = table.create(n)
 	for i = 1, n do
 		pieces[i] = assert(atlas:WaitForChild(key .. "_" .. i, 5), "Missing texture chunk").Value
 	end
 	local data = encode:Base64Decode(buffer.fromstring(table.concat(pieces)))
-	local rgba = encode:DecompressBuffer(data, Enum.CompressionAlgorithm.Zstd)
+	return encode:DecompressBuffer(data, Enum.CompressionAlgorithm.Zstd)
+end
+
+local function load(key, patient, background)
+	local atlas = assert(script:WaitForChild("Atlas", 5), "Missing texture atlas")
+	local info = string.split(assert(atlas:WaitForChild(key, 5), "Missing atlas metadata").Value, " ")
+	local w, h, n = tonumber(info[1]), tonumber(info[2]), tonumber(info[3])
+	if (hosted[key] or 0) > 0 then
+		return { uri = "rbxassetid://" .. hosted[key], width = w, height = h }
+	end
+	local rgba = unpackSheet(atlas, key, n)
 	assert(buffer.len(rgba) == w * h * 4, "Unexpected atlas size")
+	if info[4] then
+		assert(info[4] == "D1" or info[4] == "D2", "Unknown atlas encoding")
+		PixelCodec.restore(rgba, if info[4] == "D2" then w * 4 else 0, if background then task.wait else nil)
+	end
+	if bank[key] then return bank[key] end
 	local service = game:GetService("AssetService")
 	local image = service:CreateEditableImage({ Size = Vector2.new(w, h) })
 	if not image and patient then
@@ -153,7 +164,8 @@ local function fetch(group, slot, embedded)
 		if ok then texture = result else why = result end
 	end
 	if not texture and embedded then
-		local ok, result = pcall(load, key, not thumbRect(slot))
+		local hasPreview = thumbRect(slot) ~= nil
+		local ok, result = pcall(load, key, not hasPreview, true)
 		if ok then texture = result else why = result end
 	end
 	loading[group] = nil
@@ -201,7 +213,7 @@ local function preloadPortraits()
 	if hasSheet and not bank[folio] then
 		-- Metadata is compiled into the personal copy. A not-yet-replicated
 		-- StringValue is awaited by load() instead of counted as a missing file.
-		local ok, result = pcall(load, folio, true)
+		local ok, result = pcall(load, folio, true, true)
 		if ok then
 			bank[folio] = result
 			for group, slot in pairs(portraits) do
@@ -272,6 +284,43 @@ local function sprite(p, key, index, x, y, w, h)
 		view.ScaleType = Enum.ScaleType.Crop
 	end
 	view.Parent = p
+	return view
+end
+
+-- Character prints use tightly packed, unequal rectangles. A partially
+-- replicated bank must never stall a touch handler or cover the number.
+local retryPrint = {}
+function Art.print(p, rect, x, y, w, h)
+	if not rect or w <= 0 or h <= 0 then return nil end
+	local key = rect.sheet
+	if not bank[key] then
+		if retryPrint[key] then return nil end
+		local atlas = script:FindFirstChild("Atlas")
+		local meta = atlas and atlas:FindFirstChild(key)
+		if not meta then return nil end
+		local n = tonumber(string.split(meta.Value, " ")[3])
+		if not n then return nil end
+		for i = 1, n do
+			if not atlas:FindFirstChild(key .. "_" .. i) then return nil end
+		end
+	end
+	local view = sprite(p, key, nil, x, y, w, h)
+	if not view then
+		-- A low-memory phone can release completed editable sheets off the
+		-- input path. This render keeps the regular, playable tile instead.
+		retryPrint[key] = true
+		task.defer(function()
+			local ok, result = pcall(load, key, true, true)
+			if ok then bank[key] = result else task.wait(10) end
+			retryPrint[key] = nil
+		end)
+		return nil
+	end
+	view.Name = key .. "_" .. rect.x .. "_" .. rect.y
+	view.Active = false
+	view.ImageRectOffset = Vector2.new(rect.x, rect.y)
+	view.ImageRectSize = Vector2.new(rect.w, rect.h)
+	view.ScaleType = Enum.ScaleType.Stretch
 	return view
 end
 
@@ -368,6 +417,8 @@ end
 -- Embossed lettering, centred in its box. Returns the frame and one entry per letter,
 -- or nil when the word needs a letter that is not on the sheet.
 function Art.words(p, word, x, y, w, h, tint)
+	-- Korean glyph sprites bypass the GUI translator. Use the caller's text fallback.
+	if Art.useLocalizedText and word:find("[\234-\237]") then return nil end
 	local run, total = {}, 0
 	for _, code in utf8.codes(word) do
 		local mark = utf8.char(code)
@@ -518,6 +569,8 @@ function Art.card(p, card, x, y, d)
 	local key, columns, cell = "crests", 6, 168
 	if not index then
 		index = tonumber(string.match(id, "^A(%d+)$") or "")
+		local emblem=({A180=9,A181=27,A182=17,A183=38,A184=45})[id]
+		if emblem then return Art.icon(p,emblem,x,y,d) end
 		if not index or index < 1 or index > 179 then return Art.icon(p, 13, x, y, d) end
 		key, columns, cell = if index > 90 then "tokens" else "medals", 10, 100
 		if index > 90 then index -= 90 end
@@ -528,6 +581,21 @@ function Art.card(p, card, x, y, d)
 	view.ScaleType = Enum.ScaleType.Stretch
 	view.ImageRectSize = Vector2.new(cell - 2, cell - 2)
 	view.ImageRectOffset = Vector2.new((index-1) % columns * cell + 1, math.floor((index-1)/columns) * cell + 1)
+	return view
+end
+function Art.special(parent,index,x,y,w,h)
+	local view=sprite(parent,"special60",nil,x,y,w,h)
+	if view then
+		local col,row=(index-1)%5,math.floor((index-1)/5)
+		local revised=index>=11 and index<=14
+		local sw=(if revised then {525,528,528,529} else {293,278,277,281,288})[col+1]
+		local sh=if revised then 688 else ({318,277,295})[row+1]
+		local scale=math.min(158/sw,198/sh)
+		local a,b=math.round(sw*scale),math.round(sh*scale)
+		view.ImageRectOffset=Vector2.new(col*160+math.floor((160-a)/2),row*200+math.floor((200-b)/2))
+		view.ImageRectSize=Vector2.new(a,b)
+		view.ScaleType=Enum.ScaleType.Stretch
+	end
 	return view
 end
 return Art

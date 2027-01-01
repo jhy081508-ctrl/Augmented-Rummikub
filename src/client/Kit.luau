@@ -3,6 +3,7 @@ local Tween = game:GetService("TweenService")
 local Art=require(script.Parent:WaitForChild("Art"))
 local Profiles = require(script.Parent:WaitForChild("Activation"):WaitForChild("Profiles"))
 local Wardrobe=require(game:GetService("ReplicatedStorage"):WaitForChild("Chaos"):WaitForChild("Wardrobe"))
+local Arena = require(script.Parent:WaitForChild("Arena"))
 local K = {wear={},players={}}
 local hex = Color3.fromHex
 local Style = require(script.Parent:WaitForChild("TableStyle"))
@@ -428,6 +429,65 @@ function K.sky(p, still)
 	return v
 end
 
+function K.arena(p, style, w, h, mode)
+	return Arena.paint(K, p, style, w, h, mode)
+end
+
+-- A milled edge, dark inset and a four-point star keep the wardrobe currency
+-- distinct from the numeric gold readout at the table.
+function K.coin(p, x, y, d)
+	local base = box(p, x, y + d * 0.055, d, d, hex("79411C"), d)
+	base.Name = "Mint"
+	local gold = box(base, 0, -d * 0.07, d, d, c.gold, d)
+	K.grad(gold, hex("FFF6BD"), hex("E88928"), 62)
+	K.stroke(gold, hex("F9DA89"), math.max(0.7, d * 0.033), 0.1)
+	local die = box(gold, d * 0.13, d * 0.13, d * 0.74, d * 0.74, c.bronze, d)
+	K.grad(die, hex("8C4219"), hex("ECAB47"), 44)
+	local seal = K.diamond(die, d * 0.37, d * 0.37, d * 0.32, c.gold)
+	K.grad(seal, hex("FFFBE3"), hex("FFDC6A"), 90)
+	box(seal, d * 0.10, d * 0.10, d * 0.12, d * 0.12, hex("AC6028"), 1)
+	box(gold, d * 0.13, d * 0.2, d * 0.19, d * 0.062, hex("FFF8D6"), 3).Rotation = -43
+	return base
+end
+
+function K.money(n)
+	local word = tostring(n or 0)
+	local chunks = {}
+	while #word > 3 do
+		table.insert(chunks, 1, word:sub(-3))
+		word = word:sub(1, -4)
+	end
+	table.insert(chunks, 1, word)
+	return table.concat(chunks, ",")
+end
+
+function K.wallet(p, x, y, w, h, profile, callback)
+	local chip = K.hit(p, x, y, w, h, callback, h / 2)
+	chip.Name = "Wallet"
+	chip.BackgroundTransparency = 0
+	K.grad(chip, hex("352D20"), hex("151B20"), 75)
+	local ready = profile.season and profile.season.ready > 0
+	K.stroke(chip, if ready then c.accent else c.bronze, 1.4, 0.12)
+	local d = math.min(30, h * 0.69)
+	K.coin(chip, 7, (h-d)/2 - 1, d)
+	local caption = if profile.coins then K.money(profile.coins) .. " 코인" elseif profile.busy then "···" else "확인"
+	local charge = callback and profile.coinOffers and w >= 120
+	if charge and profile.coins then caption = K.money(profile.coins) end
+	local arrow = if charge then 51 elseif callback then 22 else 8
+	K.fit(text(chip, d+11, -1, w-d-arrow-11, h, caption, 18, hex("FFE8AF"), "center", "display"), 10)
+	if callback then
+		if charge then
+			local action = box(chip, w-48, 5, 43, h-10, hex("F4C880"), (h-10)/2)
+			K.grad(action, hex("FFF3CE"), hex("E4A958"), 90)
+			K.fit(text(action, 2, -1, 39, h-10, "충전", 14, hex("312111"), "center", "bold"), 10)
+		else
+			text(chip, w-24, -2, 19, h, if profile.coinOffers then "+" else "›", 22, c.gold, "center")
+		end
+		if ready then K.diamond(chip, w-9, 4, 9, c.emerald) end
+	end
+	return chip
+end
+
 function K.pill(p, x, y, w, h, caption, tint, size)
 	local v = box(p, x, y, w, h, tint:Lerp(c.deep, 0.84), 5)
 	if not K.dress(v, "chip", w, h, 1, K.rich(tint)) then K.stroke(v, tint, 1.3, 0.3) end
@@ -688,6 +748,19 @@ end
 
 function K.badge(p, x, y, d, style)
 	local tint = hex(style.foil)
+	if style.profileArt then
+		local gap = math.clamp(d * 0.048, 1, 4)
+		local frame = box(p, x, y, d, d, hex(style.shadow), d * 0.24)
+		local print = Art.print(frame, style.profileArt, gap, gap, d - gap * 2, d - gap * 2)
+		if print then
+			K.grad(frame, tint, hex(style.rim), 60)
+			K.stroke(frame, hex(style.shadow), math.clamp(d * 0.025, 0.5, 1.5), 0.08)
+			return frame
+		end
+		frame:Destroy()
+		style = Wardrobe.style("ivory")
+		tint = hex(style.foil)
+	end
 	local medallion = box(p, x, y, d, d, hex(style.shadow), d / 2)
 	if K.dress(medallion, "medal", d, d, d * 0.05) then
 		K.glow(medallion, d / 2, d / 2, d * 0.95, hex(style.rim))
@@ -717,7 +790,20 @@ function K.badge(p, x, y, d, style)
 	return medallion
 end
 
-function K.sticker(p, index, x, y, d)
+function K.sticker(p, index, x, y, d, maxHeight)
+	local item = Wardrobe.emotes[index]
+	if item and item.art then
+		local rect = item.art
+		local height = maxHeight or d
+		local scale = math.min(d / rect.w, height / rect.h)
+		local w, h = rect.w * scale, rect.h * scale
+		local poster = Art.print(p, rect, x + (d - w) / 2, y + (height - h) / 2, w, h)
+		if poster then return poster end
+		-- The character IDs are outside the original four-by-four sheet.
+		local fallback = box(p, x, y, d, height, c.deep, 6)
+		K.fit(text(fallback, 2, 0, d - 4, height, item.name, 14, c.white, "center"), 8)
+		return fallback
+	end
 	local pic = Art.sticker(p, index, x, y, d)
 	if pic then
 		return pic
@@ -778,8 +864,33 @@ function K.avatar(p, x, y, size, seat, empty)
 	return v
 end
 
+local function portraitPrint(face, style, w, h, joker)
+	local rect = if joker then style.jokerArt or style.portrait else style.portrait
+	if not rect or w < 26 or h < 32 then return nil end
+	if style.finish == "portrait" then
+		return Art.print(face, rect, w * 0.034, h * 0.026, w * 0.932, h * 0.548)
+	end
+	local scale = math.min(w * 0.84 / rect.w, h * 0.439 / rect.h)
+	local pw, ph = rect.w * scale, rect.h * scale
+	local view = Art.print(face, rect, (w - pw) / 2, h * 0.27 - ph / 2, pw, ph)
+	if view and style.finish == "window" then
+		local mask = Instance.new("UICorner")
+		mask.CornerRadius = UDim.new(0, w * 0.095)
+		mask.Parent = view
+	end
+	return view
+end
+
 -- Tactile glossy Rummikub tile with specular top sheen, joker holo tint, and converted star badge.
 function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
+	if t.special then
+		local btn=K.hit(p,x,y,w,h,fn,8)
+		btn.Name="SpecialTile"..t.special
+		local art=Art.special(btn,t.special,0,chosen and -5 or 0,w,h)
+		if art and t.locked then art.ImageTransparency=0.42 end
+		if chosen then K.rackMark(btn) end
+		return btn,false
+	end
 	local player=t.placedBy and K.players[t.placedBy]
 	local placedSkin=if t.placedBy then (player and player.wear and player.wear.tile) or "ivory" else K.wear.tile
 	local style=Wardrobe.style(t.skin or placedSkin)
@@ -820,22 +931,37 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 		K.stroke(face, if chosen then c.accent elseif fresh then c.gold elseif isJ then hex("8E6BB0") else hex("8A7059"), if chosen then 2.8 elseif fresh or isJ then 1.7 else 1, if chosen or fresh then 0 else 0.5)
 	end
 
+	local portrait = (not isJ or style.finish == "portrait") and not blocked and not t.sealed
+		and (not subLabel or subLabel == "") and portraitPrint(face, style, w, h, isJ)
 	local decorated = w>=31 and Art.inlay(face,style,0,0,w,h-depth,if blocked then 0.72 elseif w>=48 then 0.03 else 0.17)
-	if not decorated and w>=39 then
+	if not decorated and not style.portrait and w>=39 then
 		K.motif(face,style,w*0.82,h*0.77,w*0.21,hex(style.rim),0.2)
 		local border=box(face,3,3,w-6,h-depth-6,nil,math.max(1,r-2))
 		K.stroke(border,hex(style.rim),if w>70 then 1.75 else 0.9,0.49)
 	end
 	local font = math.floor(math.min(w * (if decorated and t.n>=10 then 0.52 else 0.62), h * 0.50))
 	local value = if isJ then "J" else t.n
-	local mid, tall, wide = h * 0.33, h * 0.385, w * (if decorated and t.n >= 10 then 0.64 else 0.78)
+	local cx, mid, tall, wide = w / 2, h * 0.33, h * 0.385, w * (if decorated and t.n >= 10 then 0.64 else 0.78)
+	if portrait then
+		-- Keep the live glyph and the suit together on a clean ivory band.
+		cx, mid, tall, wide = w * 0.571, h * 0.689, h * 0.342, w * 0.64
+		if style.finish == "portrait" then
+			cx, mid, tall, wide = w * 0.558, h * 0.716, h * 0.305, w * 0.625
+		end
+	end
 	-- A light lower lip makes the numeral look engraved.
-	if w >= 34 then Art.numeral(face, value, w / 2, mid + 1.2, tall, wide, Color3.new(1, 1, 1), 0.25) end
-	if not Art.numeral(face, value, w / 2, mid, tall, wide, tint) then
-		text(face, 0, h * 0.06, w, h * 0.56, value, font, tint, "center", "display")
+	if w >= 34 then Art.numeral(face, value, cx, mid + 1.2, tall, wide, Color3.new(1, 1, 1), 0.25) end
+	if not Art.numeral(face, value, cx, mid, tall, wide, tint) then
+		if portrait then
+			K.fit(text(face, cx - wide / 2, mid - tall / 2, wide, tall, value, font, tint, "center", "display"), 7)
+		else
+			text(face, 0, h * 0.06, w, h * 0.56, value, font, tint, "center", "display")
+		end
 	end
 	if subLabel and subLabel ~= "" then
 		text(face, 1, h * 0.65, w - 2, h * 0.25, subLabel, math.max(9, math.floor(w * 0.21)), tint, "center", "display")
+	elseif portrait then
+		K.pip(face, w * 0.155, mid, math.max(3.5, w * 0.126), suit, tint)
 	else
 		K.pip(face, w * 0.5, h * 0.70, math.max(6, w * 0.17), suit, tint)
 	end
@@ -872,7 +998,25 @@ function K.tile(p, x, y, w, h, t, fn, chosen, fresh, blocked, subLabel)
 	if fn then
 		K.hover(v, movable, 3)
 	end
-	return v
+	return v, portrait ~= nil and portrait ~= false
+end
+
+-- A hand selection never needs a second copy of the face. Keep this inside
+-- the cell so even a very narrow second row cannot cover the row above.
+function K.rackMark(button)
+	local w, h = button.Size.X.Offset, button.Size.Y.Offset
+	local size = math.clamp(math.round(w * 0.34), 13, 19)
+	local mark = box(button, 1.5, 1.5, w - 3, h - 3, nil, math.round(w * 0.15))
+	mark.Name = "RackCheck"
+	mark.ZIndex = 10
+	mark.Active = false
+	K.stroke(mark, hex("FFCE61"), math.min(3, w * 0.07))
+	local badge = box(mark, w - size - 3, 0, size, size, hex("FFDA7C"), size / 2)
+	K.stroke(badge, c.night, 1.35)
+	local u = size / 16
+	box(badge, 3*u, 8*u, 5*u, 2.2*u, c.night, 1).Rotation = 43
+	box(badge, 6*u, 7*u, 8*u, 2.2*u, c.night, 1).Rotation = -48
+	return mark
 end
 
 function K.toast(p, x, y, w, h, caption, tint)

@@ -12,7 +12,7 @@ local function audit(m)
 	local function put(ids)
 		for _, id in ipairs(ids or {}) do
 			assert(not seen[id] and m.tiles[id], "tile duplicated or missing")
-			count += 1
+			if not m.tiles[id].special then count += 1 end
 			seen[id] = true
 		end
 	end
