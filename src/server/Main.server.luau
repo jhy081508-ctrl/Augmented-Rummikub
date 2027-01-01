@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local shared = ReplicatedStorage:WaitForChild("Chaos")
 local C = require(shared:WaitForChild("Catalog"))
 local Rules = require(shared:WaitForChild("Rules"))
+local Season = require(shared:WaitForChild("Season"))
 local Engine = require(script.Parent:WaitForChild("Engine"))(C, Rules)
 
 local Dressing = require(script.Parent:WaitForChild("Dressing"))
@@ -60,7 +61,7 @@ local function seatOf(r, player)
 	return 0
 end
 
-local function send(player, err, candidate)
+local function send(player, err, candidate, bonus)
 	local lab = labs[player]
 	if lab then
 		local view = lab.match:view(1)
@@ -90,7 +91,8 @@ local function send(player, err, candidate)
 		}
 	s.session = if r then r.session else 0
 	s.count = if r then #r.seats else 0
-	s.profile = Dressing.view(player)
+	s.profile = Dressing.view(player, s.phase == "lobby")
+	s.bonus = bonus
 	s.error = err
 	s.testMode = test
 	if r then
@@ -114,7 +116,20 @@ local function send(player, err, candidate)
 	remote:FireClient(player, s)
 end
 
+local function settleCosmetics(r)
+	local match = r.match
+	if not match or not match.winner or r.testMode or r.paidSession == r.session then return end
+	r.paidSession = r.session
+	local receipt = (game.JobId or "offline") .. "/" .. r.session
+	for index, seat in ipairs(r.seats) do
+		if seat.player and not seat.bot and seat.playedSession == r.session then
+			Dressing.reward(seat.player, receipt, r.session, Season.snapshot(match, index))
+		end
+	end
+end
+
 local function broadcast(r, refreshList)
+	settleCosmetics(r)
 	for player, current in pairs(joined) do
 		if not labs[player] and player.Parent == Players and (current == r or (refreshList and not current)) then
 			send(player)
@@ -220,11 +235,11 @@ remote.OnServerEvent:Connect(function(player, action)
 				end
 			end
 		end
-		Dressing.join(player, function()
+		Dressing.join(player, function(personal)
 			if joined[player] == nil then
 				return
 			end
-			if labs[player] or not joined[player] then
+			if personal or labs[player] or not joined[player] then
 				send(player)
 			else
 				broadcast(joined[player], false)
@@ -247,7 +262,29 @@ remote.OnServerEvent:Connect(function(player, action)
 		return
 	end
 	local seat = seatOf(r, player)
-	if op == "equip" then
+	if op == "passClaim" or op == "promoRedeem" or op == "promoCreate" or op == "promoRevoke" or op == "promoList"
+		or (op == "studioTopUp" and game:GetService("RunService"):IsStudio()) then
+		if lab or (r and r.match) then
+			send(player, "대기실에서 이용할 수 있어요.")
+			return
+		end
+		local bonus = Dressing.bonus(player, action, t)
+		bonus.op = op
+		if joined[player] ~= nil and player.Parent == Players then send(player, nil, nil, bonus) end
+		return
+	elseif op == "coinBuy" or op == "closetRetry" then
+		if lab or (r and r.match) then
+			send(player, "대기실에서 구매할 수 있어요.")
+			return
+		end
+		if op == "closetRetry" then
+			Dressing.retry(player, t)
+		else
+			local message = Dressing.buy(player, action.key or action.pack, t)
+			if joined[player] ~= nil and player.Parent == Players then send(player, message) end
+		end
+		return
+	elseif op == "equip" then
 		if not Dressing.equip(player, action.slot, action.id) then
 			send(player, "사용할 수 없는 꾸미기 아이템이에요.")
 		elseif r then
@@ -408,6 +445,9 @@ remote.OnServerEvent:Connect(function(player, action)
 	if err then
 		send(player, err)
 	else
+		if op == "play" or op == "draw" or op == "pickDraw" then
+			r.seats[seat].playedSession = r.session
+		end
 		broadcast(r, false)
 	end
 end)

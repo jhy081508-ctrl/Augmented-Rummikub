@@ -1,6 +1,7 @@
 -- RUMMY CHAOS Engine facade combining all modular server services.
 -- Preserves factory signature `require(".../Engine")(C, Rules)` for Roblox & standalone CLI tests.
 
+local Special=require("./SpecialTiles")
 local TilePool = require("./TilePool")
 local MatchState = require("./MatchState")
 local AttackResolver = require("./AttackResolver")
@@ -66,7 +67,7 @@ return function(C, Rules)
 				visibleMap[id] = true
 				local t = self.tiles[id]
 				table.insert(visible, {
-					id = t.id,
+					id = t.id, special=t.special,
 					n = t.n,
 					c = t.c,
 					joker = t.joker,
@@ -132,19 +133,29 @@ return function(C, Rules)
 				returnStamp = p.returnStamp,
 				missStreak = p.missStreak,
 				sevens = p.sevens,
-				notes = Awakened.notes(p, i == seat),
+				recordTarget=if p.combos.C056 and p.noteNumber then p.noteTarget else nil,
+				recordHits=p.roundUses.verdict, revealedNote=p.roundUses.revealedNote, recordSeat=p.roundUses.noteSeat, notes = (function()
+					local notes=Awakened.notes(p,i==seat)
+					if i==seat then
+						for id,mission in pairs(p.missions) do
+							if p.owned[id] then notes[id]=mission.step.."/3 · "..mission.status end
+						end
+					end
+					return notes
+				end)(),
 			})
 		end
 
 		local offerView = {}
-		local slotCount = if self.phase == "shop" then (C.shopSlots or 4) else 3
+		local mobile = me and me.owned.A182 and self.phase=="turn" and me.shelf and me.offer==me.shelf
+		local slotCount = if mobile or self.phase == "shop" then (C.shopSlots or 4) else 3
 		if me then
 			for slot = 1, slotCount do
 				local o = me.offer[slot]
 				if o and o ~= false then
 					local def = C.byId[o.id]
 					local cost, tag = 0, nil
-					if self.phase=="shop" then cost,tag=ShopService.quotePrice(self,me,def) end
+					if mobile or self.phase=="shop" then cost,tag=ShopService.quotePrice(self,me,def) end
 					offerView[slot] = {
 						slot = slot,
 						id = o.id,
@@ -188,6 +199,7 @@ return function(C, Rules)
 			end
 		end
 
+		if me and me.combos.C056 then manualRem.A166=nil usedMap.A166=nil end
 		if jokerFull then usedMap.A015 = true end
 		return {
 			jokerFull = jokerFull == true,
@@ -214,6 +226,11 @@ return function(C, Rules)
 			prismResult = self.prismResult and table.clone(self.prismResult),
 			hand = if me then table.clone(me.hand) else {},
 			visible = visible,
+			specialCards=if me and self.phase=="turn" then Special.cards(me) else {},
+			levels=if me then table.clone(me.levels) else {},
+			missions=if me then table.clone(me.missions) else {},
+			bet=me and me.bet, mobile=mobile==true,finish=me and me.finish,
+			six=if me then {slash=me.roundUses.slash,shrine=me.roundUses.shrine,body=me.roundUses.body,copies=me.roundUses.copies,note=me.noteNumber,verdict=me.roundUses.verdict,attempts=me.roundUses.attempts,missed=me.roundUses.missed,bodyN=me.roundUses.bodyN,bodyC=me.roundUses.bodyC,xp=me.hunterXp,shops=self.shopNumber} else {},
 			players = playerViews,
 			offer = offerView,
 			orders = if me then ShopService.orders(self, me) else {},

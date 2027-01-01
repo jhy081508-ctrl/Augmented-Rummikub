@@ -11,7 +11,6 @@ if (fontDir) {
 // RAW_SLICES=1 draws nine-slice corners as if UIScale did not shrink them. Both ways must look right.
 const rawSlices = !!process.env.RAW_SLICES;
 const worker = process.argv.includes("--batch");
-const zlib = require("node:zlib");
 const out = "tools/preview/";
 let ctx,
   W,
@@ -101,8 +100,10 @@ function frame(p) {
   canvas = createCanvas(Math.round(W * px), Math.round(H * px));
   ctx = canvas.getContext("2d");
   ctx.scale(px, px);
-  ctx.fillStyle = "#091921";
-  ctx.fillRect(0, 0, W, H);
+  if (!shot.startsWith("swatch-")) {
+    ctx.fillStyle = "#091921";
+    ctx.fillRect(0, 0, W, H);
+  }
   level = 0;
 }
 function render(p) {
@@ -166,9 +167,28 @@ function render(p) {
   if (p[27] === "ImageLabel") {
     let [key, index, corner] = name.split("_"),
       im = imgs[key];
+    if (key.startsWith("film") && process.env.PREVIEW_MOTION) {
+      const id = key + "_" + index;
+      if (!imgs[id]) {
+        const { width, height, rgba } = require("./preview-film.cjs")(process.env.PREVIEW_MOTION, key.slice(4), Number(index));
+        const still = createCanvas(width, height);
+        still.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
+        imgs[id] = still;
+      }
+      im = imgs[id];
+      p = p.slice();
+      if (corner === "ambient") {
+        const scale = Math.max(w / im.width, h / im.height);
+        p[37] = (im.width - w / scale) / 2; p[38] = (im.height - h / scale) / 2;
+        p[39] = w / scale; p[40] = h / scale;
+      } else p[37] = "";
+    }
     if (!im) return;
     ctx.globalAlpha = 1 - p[24];
-    if (key === "medals" || key === "tokens" || key === "crests" || key === "salon" || key === "chrome" || key === "stage" || key === "letters" || key === "activation" || key === "signatures" || key === "cutins" || key === "finale" || key.startsWith("portrait") || key === "wordmark") part(im, p, w, h);
+    if (key.startsWith("char") || key.startsWith("film")) {
+      if (r > 0) ctx.clip();
+      part(im, p, w, h);
+    } else if (key === "medals" || key === "tokens" || key === "crests" || key === "salon" || key === "chrome" || key === "stage" || key === "letters" || key === "activation" || key === "signatures" || key === "cutins" || key === "finale" || key.startsWith("portrait") || key === "wordmark") part(im, p, w, h);
     else if (+index) {
       let cols = key === "inlay" || key === "gilding" ? 3 : 4,
         sw = im.width / cols,
@@ -358,14 +378,14 @@ function drawBatch() {
   // Render the exact packed pixels from the shipped atlases.
   const dir = process.env.PREVIEW_ATLAS || "assets/packed";
   const packed = (key) => fs.readFileSync(dir + "/" + key + ".txt", "utf8");
-  for (let f of fs.readdirSync(dir).filter((f) => /^[a-z]+\.txt$/.test(f))) {
+  for (let f of fs.readdirSync(dir).filter((f) => /^[a-z][a-z0-9]*\.txt$/.test(f))) {
     const key = f.split(".")[0];
     const [w, h, n] = packed(key).split(" ").map(Number);
     const data = Buffer.from(
       Array.from({ length: n }, (_, i) => packed(key + "_" + (i + 1))).join(""),
       "base64",
     );
-    const rgba = zlib.zstdDecompressSync(data);
+    const rgba = require("./pixel-codec.cjs").unpackSheet(data, packed(key));
     let im = createCanvas(w, h);
     im.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba), w, h), 0, 0);
     imgs[key] = im;

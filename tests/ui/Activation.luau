@@ -2,6 +2,9 @@
 local preload = coroutine.create(Art.preload)
 repeat assert(coroutine.resume(preload)) until coroutine.status(preload) == "dead"
 assert(Art.activationReady() ~= texturesDisabled)
+-- This suite measures the short *unvoiced* shutter at Profiles.impact.
+-- Motion and Voice fixtures drive playback with their own recording clocks.
+activation.voice:setEnabled(false)
 local cases = requireFile("./tests/activation")()
 local viewportName = device[1]
 local timings, peaks, samples = {}, {}, {}
@@ -161,6 +164,11 @@ local function checkCase(spec, index)
 				framed = true
 				assert(activation.show.Name == "Collab " .. id and job.duration == Vfx.timing(id, job.acquire, job.mode))
 				assert(scene.p.root.Parent.Name == "Stage")
+				local x,y,w,h=modules.BoardFrame.bounds(activation.view())
+				local mask=activation.show
+				assert(mask.ClipsDescendants and not mask.Active)
+				assert(math.abs(mask.Position.X.Offset-x)<1 and math.abs(mask.Position.Y.Offset-y)<1)
+				assert(math.abs(mask.Size.X.Offset-w)<1 and math.abs(mask.Size.Y.Offset-h)<1)
 			end
 			table.insert(samples, delta)
 			timings[id] = (timings[id] or 0) + delta
@@ -169,6 +177,7 @@ local function checkCase(spec, index)
 			if isFirst and not captured and scene.t >= still then
 				captured = true
 				checkScene(scene)
+				if audit and activation.show then measureCard(key.."-"..viewportName,activation.show) end
 				if skills[key] and current.framed then
 					local shown = false
 					for _, item in ipairs(activation.show:GetDescendants()) do
@@ -519,7 +528,20 @@ a:step(0.1)
 assert(not a.current.simple)
 local elapsed = a.elapsed / a.current.job.duration
 show("settings")
-click(popup, "꺼짐")
+local function toggleMotion(expected)
+	for _,button in ipairs(popup:GetDescendants()) do
+		if button.Name == "Action · "..expected then
+			for _,caption in ipairs(button:GetDescendants()) do
+				if caption.Text=="모션 줄이기" then
+					button.Activated.fn()
+					return
+				end
+			end
+		end
+	end
+	error("motion setting missing")
+end
+toggleMotion("꺼짐")
 assert(reduceMotion and a.reduced and a.current.simple and a.current.job.duration == 0.72)
 assert(math.abs(a.elapsed / a.current.job.duration - elapsed) < 0.0001)
 finish()
@@ -527,12 +549,7 @@ a:push(ward(), 3)
 a:step(0.1)
 assert(a.current.simple and a.current.job.duration == 0.72)
 finish()
-for _, button in ipairs(popup:GetDescendants()) do
-	if button.Name == "Action · 켜짐" and button.Position.Y.Offset > 240 then
-		button.Activated.fn()
-		break
-	end
-end
+toggleMotion("켜짐")
 show(nil)
 assert(not reduceMotion and not a.reduced)
 -- A collab keeps the common title band with reduced motion, and a toggle in

@@ -104,6 +104,7 @@ end
 function task.spawn(fn, ...)
 	task.delay(0, fn, ...)
 end
+task.defer = task.spawn
 function task.wait(dt)
 	if recording and dt then
 		local suspended = coroutine.running()
@@ -193,6 +194,7 @@ local function sample(t)
 end
 local signals = {
 	FocusLost = true,
+	Focused = true,
 	SelectionGained = true,
 	SelectionLost = true,
 	MouseEnter = true,
@@ -335,7 +337,11 @@ local function setSize(spec)
 	events = {}
 	local decodedLength
 	atlas = {
-		FindFirstChild = function(_, name) return bundledPortraits and bundledPortraits[name] end,
+		FindFirstChild = function(self, name)
+			local key = name:match("^(%a+)_1$") or name
+			if bundledPortraits and bundledPortraits[key] then return self:WaitForChild(name) end
+			return nil
+		end,
 		WaitForChild = function(_, name)
 			if name:find("_") then
 				return { Value = "pixels" }
@@ -362,6 +368,9 @@ local function setSize(spec)
 	}
 	child = {
 		Parent = script,
+		FindFirstChild = function(_, name)
+			return if name == "Atlas" then atlas else nil
+		end,
 		WaitForChild = function(_, name)
 			return if name == "Atlas" then atlas else name
 		end,
@@ -372,6 +381,7 @@ local function setSize(spec)
 	end
 	local signalsRemote = Instance.new("RemoteEvent")
 	local folder = {
+		FindFirstChild = function() return nil end,
 		WaitForChild = function(_, key)
 			return if key == "Match" then remote elseif key == "Reactions" then signalsRemote else key
 		end,
@@ -387,6 +397,7 @@ local function setSize(spec)
 			end,
 		},
 		Players = { LocalPlayer = {
+			UserId = 77,
 			CharacterAdded = signal(),
 			WaitForChild = function()
 				return pg
@@ -399,7 +410,17 @@ local function setSize(spec)
 		end },
 		UserInputService = Instance.new("Input"),
 		RunService = Instance.new("Run"),
-		MarketplaceService = {},
+		MarketplaceService = {
+			PromptProductPurchaseFinished = signal(), prompts = {}, quotes = {},
+			GetProductInfoAsync = function(self, id, kind)
+				assert(kind == Enum.InfoType.Product)
+				return assert(self.quotes[id], "product unavailable")
+			end,
+			PromptProductPurchase = function(self, player, id)
+				assert(player == services.Players.LocalPlayer and not services.RunService:IsStudio())
+				table.insert(self.prompts, id)
+			end,
+		},
 		TweenService = {
 			Create = function(_, obj, info, props)
 				return {

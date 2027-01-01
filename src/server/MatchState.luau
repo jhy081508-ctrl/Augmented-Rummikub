@@ -71,6 +71,7 @@ local function newPlayer(seat, startingGold)
 			shopRerolls = 0,
 			round1Triggers = 0,
 			collabRound2 = false,
+			completedCollabs = {},
 		},
 		-- Shop/draft state
 		offer = {},
@@ -96,7 +97,7 @@ local function newPlayer(seat, startingGold)
 		sevens = 0,
 		clockGuard = false,
 		skippedOnce = false,
-		nextTurnFreeConvert = 0,
+		levels = table.create(8,0), missions = {}, nextTurnFreeConvert = 0,
 		nextTurnHalfConvert = 0,
 		pendingFreeConvert = 0,
 		pendingHalfConvert = 0,
@@ -217,7 +218,7 @@ function MatchState.grantReturn(m, p, count, source, silent)
 		local t = m.tiles[id]
 		if id ~= reserved and not p.seals[id] and not t.joker and t.n ~= 0 then eligible += 1 end
 	end
-	local room = math.min(if source=="C036" or source=="C039" then #p.hand else 4, eligible, #p.hand - 1) - p.pendingReturn
+	local room = math.min(if source=="nuke" or source=="C036" or source=="C039" then #p.hand else 4, eligible, #p.hand - 1) - p.pendingReturn
 	local granted = math.clamp(room, 0, count)
 	if granted > 0 then
 		p.pendingReturn += granted
@@ -258,6 +259,15 @@ function MatchState.addGold(m, p, amount)
 end
 
 function MatchState.recomputeCombos(m, p)
+	local before=p.levels
+	p.levels=table.create(8,0)
+	for _,d in ipairs(m.C.combos) do
+		if d.stageIndex then p.levels[d.stageIndex]=m.C.stage(d,p.owned) end
+	end
+	if p.levels[3]==5 and not p.matchCounts.goldFive then
+		p.matchCounts.goldFive=1
+		MatchState.addGold(m,p,3)
+	end
 	local prev = p.combos or {}
 	local oldLinks = p.links
 	local activeMap, ids, names, links = m.C.comboList(p.owned)
@@ -275,14 +285,36 @@ function MatchState.recomputeCombos(m, p)
 			})
 		end
 	end
+	activeMap.rules=p.levels[8]
 	p.combos = activeMap
+	if m.phase=="turn" and p.roundUses.readyCombos then
+		for _,recipe in ipairs(m.C.anime) do
+			p.roundUses.readyCombos[recipe.id]=activeMap[recipe.id]
+		end
+	end
 	p.comboNames = names
 	p.comboIds = ids
 	if m.round <= 2 and #ids > 0 then
 		p.stats.collabRound2 = true
 	end
 	for _, cid in ipairs(ids) do
+		local d=m.C.comboById[cid]
+		if d.stageIndex then
+			local level=p.levels[d.stageIndex]
+			if level~=(before[d.stageIndex] or 0) then
+				local key="max"..cid
+				if level==5 and not p.matchCounts[key] then
+					p.matchCounts[key]=1
+					p.stats.completedCollabs[cid]=true
+					MatchState.emitAugment(m,"collab_unlock",cid,{seat=p.seat,text=d.name.." · 5단계 완성"})
+				else
+					MatchState.addEvent(m,"pair",{seat=p.seat,text=d.family.." · "..level.."단계 활성"})
+				end
+			end
+			continue
+		end
 		if not prev[cid] then
+			p.stats.completedCollabs[cid] = true
 			local cdef = m.C.comboById[cid]
 			if cdef then MatchState.logHistory(m,p.seat.."번 · "..cdef.name.." · "..cdef.desc) end
 			MatchState.emitAugment(m, "collab_unlock", cid, {

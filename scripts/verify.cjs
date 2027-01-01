@@ -22,6 +22,9 @@ for (const [, type, body] of model.matchAll(
 }
 // Optional release gate for a shareable place built without personal media.
 if (args.includes("--public")) {
+  assert(![...values.keys()].some(k => k.startsWith("char")), "private wardrobe atlas in public file");
+  const packs = (scripts.get("CharacterPacks") || "").replace(/^\s*--.*$/gm, "");
+  assert(/^\s*return\s*\{\s*\}\s*$/.test(packs), "private wardrobe in public file");
   assert(![...values.keys()].some(k => k.startsWith("portrait")), "bundled personal portrait in public file");
   assert(![...values.keys()].some(k => k.startsWith("motion")), "private film in public file");
   assert((scripts.get("Art") || "").includes("Art.inkTable = nil"), "personal lobby print in public file");
@@ -74,5 +77,12 @@ for (const key of Array.from(values.keys()).filter((key) => !key.includes("_")))
   pixels += w * h;
 }
 assert.equal(values.size, 0, "orphaned atlas fragments");
-assert.equal(sheets, 21 + packed.filter(name => /^portrait[a-z]+\.txt$/.test(name)).length);
+const prints = packed.filter(name => /^char[a-z]+\.txt$/.test(name));
+if (prints.length) {
+  const expected = ["charfaces", "charemotes", "charcovers"];
+  if (prints.length > 3) expected.push(...require("./portrait-series.cjs").keys);
+  if (prints.includes("charboards.txt")) expected.push("charboards");
+  assert.deepEqual(prints.sort(), expected.map(k => k + ".txt").sort(), "incomplete wardrobe atlas");
+}
+assert.equal(sheets, 21 + Number(packed.includes("special60.txt")) + prints.length + packed.filter(name => /^portrait[a-z]+\.txt$/.test(name)).length);
 console.log("PASS Rojo", total, "scripts", sheets, "atlases", parts, "values", pixels, "pixels");

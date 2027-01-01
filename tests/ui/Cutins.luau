@@ -5,7 +5,7 @@ repeat
 	assert(coroutine.resume(preload))
 until coroutine.status(preload) == "dead"
 local profiles, cutin = modules.Profiles, modules.Cutin
-local cases = requireFile("./tests/activation")(not movie)
+local cases = requireFile("./tests/activation")(if unlocks or movie then "unlock" else "routing")
 update(cases.plain.after[1], 141)
 advance(5)
 local view = activation.view()
@@ -20,6 +20,13 @@ for index, p in ipairs(profiles.order) do
 		byline = if id then "루나   /   " .. (profiles.title(C, p.ids[2]) or p.name) else "연습실",
 		detail = if id then "콜라보 발동" else "미연결 프리셋",
 	})
+	if p.key == "sukuna" or p.key == "light" or p.key == "luffy" then
+		local copies = 0
+		for _, node in ipairs(shot.root:GetDescendants()) do
+			if node.ClassName == "TextLabel" and node.Text == label then copies += 1 end
+		end
+		assert(copies == 1 and not shot.shadow, p.key .. " fallback must use one title")
+	end
 	local known = bundledPortraits["portrait" .. p.key:gsub("_", "")]
 	assert((shot.slot ~= nil) == (known ~= nil and not texturesDisabled), p.key)
 	local steps = if movie then 38 else 31
@@ -31,6 +38,18 @@ for index, p in ipairs(profiles.order) do
 		assert(root.Position.Y.Offset + root.Size.Y.Offset <= board.y + board.h + 1)
 		assert(root.Position.X.Offset + root.Size.X.Offset <= board.x + board.w + 1)
 		assert(shot.title.Text == label and shot.title.TextScaled)
+		if p.key == "sukuna" or p.key == "light" or p.key == "luffy" then
+			assert(shot.title.TextStrokeTransparency >= shot.title.TextTransparency)
+		end
+		if t>=0.2 and t<=1.15 then
+			assert(root.ClipsDescendants and math.abs(root.Size.X.Offset-board.w)<=1 and math.abs(root.Size.Y.Offset-board.h)<=1)
+			assert(math.abs(root.Position.X.Offset-board.x)<=1 and math.abs(root.Position.Y.Offset-board.y)<=1)
+			for _,field in ipairs({shot.actor,shot.title,shot.detail}) do
+				assert(field.Position.X.Offset>=0 and field.Position.X.Offset+field.Size.X.Offset<=board.w+1)
+				assert(field.Position.Y.Offset>=0 and field.Position.Y.Offset+field.Size.Y.Offset<=board.h+1)
+			end
+		end
+		if audit and f==18 then measureCard("cast-"..p.key.."-"..device[1], root) end
 		if movie then
 			capture(string.format("clipcut-%02d-%03d", index, f), "cast")
 		elseif f == 18 then
@@ -56,7 +75,7 @@ end
 -- per seat and spectator. Receiving the same packet twice cannot start it twice.
 local presentations = 0
 for _, p in ipairs(profiles.order) do
-	for _, id in ipairs(p.ids) do
+	for _, id in ipairs(if unlocks then { p.recipe } else p.ids) do
 		local example = assert(cases[id], id)
 		for viewer, after in pairs(example.after) do
 			local tiles, finish = {}, nil

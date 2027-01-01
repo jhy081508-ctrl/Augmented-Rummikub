@@ -31,6 +31,8 @@ function Layout.screen(w, h, touch, corner)
 		scale = scale,
 		pad = if touch then 10 else 12,
 		corner = math.ceil(math.clamp(cw, 0, W * 0.42)),
+		systemCorner = math.ceil(cw),
+		systemHeight = math.ceil(ch),
 		row = if touch then math.ceil(math.clamp(ch * 0.9, 64, 92)) else math.ceil(math.clamp(ch, 66, 72)),
 	}
 end
@@ -230,8 +232,8 @@ function Layout.recipes(recipes, owned, interested)
 				match = true
 			end
 		end
-		if match or not interested then
-			table.insert(items, { recipe = recipe, have = have, left = #reqs - have, index = i })
+		if match or recipe.id==interested or not interested then
+			table.insert(items, { recipe = recipe, have = have, left = if recipe.stageIndex then math.max(0,5-have) else #reqs - have, index = i })
 		end
 	end
 	table.sort(items, function(a, b)

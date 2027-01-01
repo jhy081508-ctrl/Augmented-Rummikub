@@ -50,9 +50,9 @@ local function tablePrint(canvas, img, layout)
 	local _, _, _, center, titleY = bounds(layout)
 	local free = 2 * (layout.w - center)
 	local top = layout.row * (if layout.portrait then 0.91 else 0.64)
-	local height = math.min(free * 0.83, (titleY - top) / 0.78)
+	local height = math.min(free * 0.83, (titleY - top) / 0.825)
 	local width = height * Art.inkTable
-	local y = top + math.max(0, titleY - top - height * 0.78) / 2
+	local y = top + math.max(0, titleY - top - height * 0.825) / 2
 	-- The artwork is on the full glass, the title is inside DeviceSafeInsets.
 	-- Project both axes with the same scale so the print cannot stretch.
 	local glass = layout.glass
@@ -64,8 +64,8 @@ local function tablePrint(canvas, img, layout)
 	wash.Rotation = 90
 	wash.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.10, 0.04),
-		NumberSequenceKeypoint.new(0.18, 0), NumberSequenceKeypoint.new(0.63, 0),
-		NumberSequenceKeypoint.new(0.76, 0.56), NumberSequenceKeypoint.new(0.91, 0.95),
+		NumberSequenceKeypoint.new(0.18, 0), NumberSequenceKeypoint.new(0.775, 0),
+		NumberSequenceKeypoint.new(0.84, 0.40), NumberSequenceKeypoint.new(0.94, 0.95),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	wash.Parent = img
@@ -119,7 +119,7 @@ local function sorted(rooms)
 end
 
 -- send(op, args) talks to the server, refresh() redraws the page.
-function Home.new(send, refresh)
+function Home.new(send, refresh, openProfile)
 	local api = {}
 	local hints = false
 
@@ -178,8 +178,20 @@ function Home.new(send, refresh)
 		local rooms = sorted(s.rooms)
 		local dock = Ink.panel(page, x, y, w, h)
 		heading(dock, "열린 방", tostring(#rooms))
-		local note = s.error or (if #rooms > 0 then "빈자리가 있는 방부터 보여요" else "")
-		K.fit(text(dock, 190, 14, w - 214, 36, note, 15, if s.error then c.danger else c.sub, "right", "bold"), 10)
+		if openProfile and s.profile and not s.error then
+			local profile = s.profile
+			local size = math.clamp(w*0.27, 122, 160)
+			local link = K.hit(dock, w-68, 5, 49, 46, function() openProfile(s) end, 10)
+			link.Name = "MyProfile"
+			K.badge(link, 5, 4, 38, Wardrobe.style(profile.wear and profile.wear.aura))
+			local function pass() openProfile(s, "season") end
+			K.wallet(dock, w-76-size, 8, size, 39, profile, function() openProfile(s, "coins") end)
+			local ready = profile.season and profile.season.ready > 0
+			btn(dock, w-188-size, 8, 104, 42, if ready then "보상 받기" else "패스 · 쿠폰", if ready then "primary" else "quiet", pass, 15)
+		else
+			local note = s.error or (if #rooms > 0 then "빈자리가 있는 방부터 보여요" else "")
+			K.fit(text(dock, 190, 14, w - 214, 36, note, 15, if s.error then c.danger else c.sub, "right", "bold"), 10)
+		end
 		box(dock, 22, 55, w - 44, 1, c.gold).BackgroundTransparency = 0.78
 
 		local foot = 92
@@ -223,7 +235,12 @@ function Home.new(send, refresh)
 	local function waiting(page, s, x, y, w, h, o)
 		local dock = Ink.panel(page, x, y, w, h)
 		heading(dock, "대기실", s.count .. "/" .. C.seats)
-		if s.error then K.fit(text(dock, 196, 14, w - 344, 36, s.error, 14, c.danger, "right", "bold"), 9) end
+		if s.error then
+			K.fit(text(dock, 196, 14, w - 344, 36, s.error, 14, c.danger, "right", "bold"), 9)
+		elseif s.profile and openProfile then
+			local span = math.min(165, w - 336)
+			K.wallet(dock, w - 154 - span, 10, span, 39, s.profile, function() openProfile(s, "coins") end)
+		end
 		btn(dock, w - 142, 9, 122, 44, "방 나가기", "secondary", function() send("roomLeave") end, 16)
 		box(dock, 22, 59, w - 44, 1, c.gold).BackgroundTransparency = 0.78
 
@@ -278,6 +295,10 @@ function Home.new(send, refresh)
 				K.badge(card, 10, (ch - d) / 2, d, Wardrobe.style(p.wear and p.wear.aura))
 				K.fit(text(card, d + 20, ch / 2 - 25, cw - d - 30, 26, p.name, 18, c.white, "left", "bold"), 11)
 				text(card, d + 20, ch / 2 + 1, cw - d - 30, 20, role, 14, if i == 1 then c.gold else c.white)
+			end
+			if i == s.seat and taken and openProfile then
+				local hit = K.hit(card, 0, 0, cw, ch, function() openProfile(s) end, 8)
+				hit.Name = "MyProfile"
 			end
 		end
 

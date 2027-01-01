@@ -22,6 +22,21 @@
           "Ink": {
             "$path": "src/client/Ink.luau"
           },
+          "MatchLog": {
+            "$path": "src/client/MatchLog.luau"
+          },
+          "Arena": {
+            "$path": "src/client/Arena.luau"
+          },
+          "HandTickets": {
+            "$path": "src/client/HandTickets.luau"
+          },
+          "CoinTopUp": {
+            "$path": "src/client/CoinTopUp.luau"
+          },
+          "SeasonView": {
+            "$path": "src/client/SeasonView.luau"
+          },
           "Kit": {
             "$path": "src/client/Kit.luau"
           },

@@ -246,21 +246,25 @@ function seal(g,t){
     g.restore();g.restore()
   }
 }
+// Keep the journal independent of the following portrait.
+function opening(g,t,clouds){
+  city(g,t,clouds,491,170,111+19*t)
+  passage(g,t,false)
+  const z=out(t,.02,1.12)
+  journal(g,t,ease(t,.06,1.12),0,-.24+.36*z,1760-966*z)
+  passage(g,t,true)
+  feather(g,148+33*cos(4*t),96+t*336,352,.91+.98*t)
+  feather(g,938-65*t,631-590*t,326,-.77+t*1.3,true)
+  if(t>.79)page(g,-324+(t-.79)*3020,0,290,323,405,.23,.04,-.12,t*5,false)
+  solid(g,'#12040e',1-ease(t,0,.2))
+}
 async function build(restored){
   const img=restored?.portrait??await portrait('light'),clouds={map:nebula(39)}
   const m={head:crop(img,mask),shoulders:crop(img,shoulders),tip:crop(img,hairTip),locks:crop(img,fringe),book:crop(img,book)}
   return (g,t)=>{
     const impact=hit(t,3.75,9)
     if(t<1.04){
-      city(g,t,clouds,491,170,111+19*t)
-      passage(g,t,false)
-      const z=out(t,.02,1.12)
-      journal(g,t,ease(t,.06,1.12),0,-.24+.36*z,1760-966*z)
-      passage(g,t,true)
-      feather(g,148+33*cos(4*t),96+t*336,352,.91+.98*t)
-      feather(g,938-65*t,631-590*t,326,-.77+t*1.3,true)
-      if(t>.79)page(g,-324+(t-.79)*3020,0,290,323,405,.23,.04,-.12,t*5,false)
-      solid(g,'#12040e',1-ease(t,0,.2))
+      opening(g,t,clouds)
     }else if(t<2.51){
       const z=out(t,1.04,1.55),rush=ease(t,1.81,2.59)
       city(g,t,clouds,421,243,179)
@@ -299,4 +303,4 @@ async function build(restored){
     solid(g,'#10030b',ease(t,5.17,5.5))
   }
 }
-module.exports={build,ticks:264,impact:180/48,study:[.19,.56,.86,1.16,1.48,2.06,2.43,2.67,2.96,3.34,3.6,3.75,3.91,4.25,4.77,5.16]}
+module.exports={build,opening,feather,page,ticks:264,impact:180/48,study:[.19,.56,.86,1.16,1.48,2.06,2.43,2.67,2.96,3.34,3.6,3.75,3.91,4.25,4.77,5.16]}

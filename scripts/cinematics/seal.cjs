@@ -2,7 +2,7 @@
 // exposure. Paths are holdout mattes, never replacement hands or costume.
 const {
   W,H,canvas,ctx,at,fade,fill,solid,grad,glow,flare,edges,path,shape,
-  ease,bell,hit,out,mix,clamp,radial,
+  ease,bell,hit,mix,clamp,radial,
 }=require('./stage.cjs')
 const {reflection,flecks}=require('./portrait.cjs')
 const {sin}=Math
@@ -16,8 +16,8 @@ const hands=path(`M318 578 C347 552 387 524 396 503 Q400 496 415 487
 const seam='M522 239 L521 276 Q523 298 523 317 C518 342 523 364 522 390 Q515 445 520 497 L522 581'
 const face=path(`M409 -3 H718 L711 54 728 40 721 77 736 73 Q710 91 710 112
   L690 115 674 160 692 131 Q700 124 710 133 L690 188 Q700 194 678 251
-  Q673 265 653 260 L634 313 C585 354 550 382 525 382 Q503 383 413 306
-  L401 262 378 257 Q358 221 361 193 C339 78 365 129 387 179
+  Q673 265 653 260 C646 276 641 303 634 312 C614 330 545 382 525 382
+  C496 381 445 331 420 308 Q412 300 403 260 Q388 253 378 257 Q358 221 361 193 C339 78 365 129 387 179
   L390 97 370 104 371 95 360 96 363 90 350 79 352 74 341 65 354 65 349 44 398 19 389 23Z`)
 const coat=path(`M45 577 Q13 488 65 441 L117 445 Q127 381 209 379 L283 367
   L304 319 Q287 304 306 277 Q310 254 390 254 L510 266 653 254
@@ -58,6 +58,46 @@ function underpaint(src){
   return coatPlate
 }
 
+// Register the ink on either cheek along a single continuous arc. Keep
+// the original double markings, cheek colour, eyes, smile and fingers.
+// Only the strip running from the ear down to the hand is affected.
+function cheekPlane(plate){
+  const p=ctx(plate),im=p.getImageData(0,0,W,H),src=im.data.slice()
+  const ink=[
+    [412,413.7,415.5,417.25,418.2,419.25,420,421,422,424.7,430.5,436,441,446.75,452,457.5,463,468.25,473.8,479.5,485],
+    [644.6,642,640,639,638,636.3,635.1,633.6,632,630,627.5,625.75,620,614,607,600.8,594.5,588.5,583.5,577.5,571.5],
+  ]
+  for(let i=0;i<2;i++){
+    const side=i===0?1:-1
+    for(let y=256;y<355;y++){
+      const h=y-255,j=Math.floor(h/5)
+      const arr=ink[i],v=h/5-j,a=arr[j],b=arr[j+1]
+      const p=(b-(arr[j-1]??a))*.5,q=((arr[j+2]??b)-a)*.5
+      const from=a+v*(p+v*(3*(b-a)-2*p-q+v*(2*(a-b)+p+q)))
+      const aim=arr[0]+side*(.31*h+.00332*h*h+.000010*h**3)
+      const d=(aim-from)*ease(h,0,24)*(1-ease(h,77,99))
+      const edge=mix(from-10.1*side,from-11.7*side,ease(h,35,78))
+      for(let k=-34;k<41;k++){
+        const x=Math.floor(from+d)+side*k
+        const px=x-d*(1-ease(k,4,37))
+        const f=Math.floor(px),u=px-f
+        const a=(y*W+f)*4,b=(y*W+x)*4
+        for(let c=0;c<4;c++)im.data[b+c]=mix(src[a+c],src[a+c+4],u)
+        // The original outline is not parallel to its inner ink on either
+        // side. Use the same half-pixel contour throughout the active arc.
+        const coverage=ease(h,8,27)*(1-ease(h,76,97))
+        const inside=(x-edge-d)*side
+        if(inside<4){
+          im.data[b+3]=mix(im.data[b+3],255*ease(inside,-.7,.7),coverage)
+          const w=(1-ease(inside,1,3.5))*coverage
+          for(let c=0;c<3;c++)im.data[b+c]=mix(im.data[b+c],[46,9,23][c],w)
+        }
+      }
+    }
+  }
+  p.putImageData(im,0,0)
+}
+
 function prepare(pic){
   const src=canvas(),g=ctx(src)
   g.imageSmoothingQuality='high'
@@ -91,6 +131,7 @@ function prepare(pic){
   shape(f,'M511 329 Q525 335 541 330 Q523 340 511 329Z','#80142062')
   shape(f,'M464 339 Q527 397 586 341 Q529 406 464 339Z','#53101a')
   f.restore()
+  cheekPlane(head)
   const lids=eyes.map(({mask,x})=>{
     const layer=canvas(),m=ctx(layer)
     m.filter='blur(3.2px)'
@@ -121,15 +162,15 @@ function gaze(g,plates,t,open,strength){
       g.drawImage(plates.lids[i],-x,-y)
       g.restore()
       // Close the remaining slit completely on contact.
-      if(v<.32){
-        fade(g,1-ease(v,.01,.32))
+      if(v<.53){
+        fade(g,1-ease(v,.26,.53))
         g.scale(side,1)
         g.drawImage(plates.lids[i],-x,-y)
         g.restore()
       }
       glow(g,-1,3,47,25,'#510720',.32,.08,'source-over')
-      shape(g,`M-38 ${lid-3} Q-12 ${k-1} 41 ${end} Q-11 ${k+5} -38 ${lid-3}Z`,'#350716')
-      shape(g,`M-32 ${lid-12} Q-11 ${k-13} 28 ${end-5} Q-12 ${k-10} -32 ${lid-12}Z`,'#6b0f2273')
+      shape(g,`M-38 ${lid-5} Q-12 ${k-1} 41 ${end} Q-11 ${k+6} -38 ${lid-5}Z`,'#3a0b18')
+      shape(g,`M-32 ${lid-11} Q-11 ${k-10} 28 ${end-5} Q-12 ${k-8} -32 ${lid-11}Z`,'#6b0f2260')
       g.restore();g.restore()
     }
     const a=strength*ease(v,.51,.96)
@@ -146,10 +187,13 @@ function sealShot(pic){
     const strike=hit(t,1.958,10)
     const power=.19*open+ease(t,1.86,1.99)*.67+strike*.66
     // Wide entrance, short anticipation, then open into a controlled dolly.
-    const push=ease(t,1.36,2.19),release=out(t,2.24,2.86)
-    const s=1.035+.62*push-.37*release+.028*strike
-    const roll=-.047+.068*join-.034*release
-    const x=514+14*(1-join)-11*release,y=259-33*(1-join)-14*release
+    const push=ease(t,1.36,2.19),release=ease(t,2.43,2.79)
+    // Open the eyes in close-up and settle back on the hand seal before
+    // the blade makes contact. Keep the entire jawline in the held frame.
+    const lock=ease(t,1.76,2.012)*(1-ease(t,2.095,2.365))
+    const s=1.043+.563*push-.333*release+.055*strike+.87*lock
+    const roll=-.058+.069*join-.068*lock-.028*release
+    const x=514+14*(1-join)-11*release-8*lock,y=258-27*(1-join)-14*release+102*lock
     fill(g,'#0f0212')
     at(g,512,288,1.04+.24*push,-.012*join)
     g.drawImage(plates.back,-512,-288)
@@ -171,6 +215,12 @@ function sealShot(pic){
     at(g,524+5*bow,332+lift,1.024+.009*push,-.011-.026*bow+.016*join,1.028-.022*bow)
     g.translate(-524,-332)
     g.drawImage(plates.head,0,0)
+    glow(g,525,340,185,66,'#4c0618',.19,.012,'source-over')
+    // The lantern's shadow falls across the jaw first, leaving a quiet,
+    // narrow pool of reflected red light along the original eye line.
+    g.save()
+    glow(g,522,133,247,79,'#200115',.42,.02,'source-over')
+    g.restore()
     gaze(g,plates,t,open,power)
     g.restore()
     // Pivot the two original hands around the wrists. Once the index
@@ -198,8 +248,9 @@ function sealShot(pic){
     solid(g,'#130015',.035+.23*bow+.09*(1-join))
     glow(g,505,174,439,185,'#160016',bow*.8,-.04,'source-over')
     const streak=bell(t,1.82,1.99,2.24)
-    glow(g,512,193,434,58,'#fc1037',.26*streak)
-    flare(g,510,330,182,'#f02232',.34*strike,-.05)
+    const eyeLine=y-47*s
+    glow(g,512,eyeLine,434,58,'#fc1037',.21*streak,roll)
+    flare(g,512,eyeLine,484,'#fa254b',.14*streak+.38*strike,roll)
     flecks(g,t,439,39,'#ff3442',.62+power*.24,68+41*push,true)
     edges(g,514,235,.98)
   }

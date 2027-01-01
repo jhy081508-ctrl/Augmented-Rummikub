@@ -2,6 +2,7 @@
 -- Painted parts on a layer above the page. Nothing on it takes input, and
 -- without textures every effect falls back to its name plate and words.
 local TweenService = game:GetService("TweenService")
+local BoardFrame = require(script.Parent:WaitForChild("Activation"):WaitForChild("BoardFrame"))
 local K = require(script.Parent:WaitForChild("Kit"))
 local Art = require(script.Parent:WaitForChild("Art"))
 local Signature = require(script.Parent:WaitForChild("Signature"))
@@ -326,12 +327,16 @@ end
 ---- Cut-in --------------------------------------------------------------------
 
 -- Dim the whole glass, also beside the notch. Returns a function that lifts it.
-local function shade(host, W, H, tint, depth)
+local function shade(host, W, H, tint, depth, clipped)
 	local dark = box(host, -500, -500, W + 1000, H + 1000, c.deep)
 	dark.ZIndex = 0
 	dark.BackgroundTransparency = 1
 	tween(dark, { BackgroundTransparency = depth }, 0.16)
 	local edge = put(host, "vignette", W / 2, H / 2, W + 460, H + 460, K.rich(tint):Lerp(c.deep, 0.8), 1, 0)
+	if clipped then
+		dark.Position, dark.Size = UDim2.fromScale(0, 0), UDim2.fromScale(1, 1)
+		if edge then edge.Position, edge.Size = UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1.2, 1.2) end
+	end
 	tween(edge, { ImageTransparency = 0.1 }, 0.16)
 	return function(dur)
 		tween(dark, { BackgroundTransparency = 1 }, dur)
@@ -1095,12 +1100,33 @@ end
 local iridescence = ColorSequence.new(stops)
 
 -- A pair is an immediate perk, never a cut-in. It leaves the board usable.
-function Vfx.pair(layer, W, recipe)
+-- Layout changes must not replay a tween, sound, or a scoring event.
+-- A live shot uses felt coordinates, while the Studio gallery is isolated.
+local fitPair, fitFinale
+function Vfx.reflow(view)
+	if fitPair and not fitPair(view) then fitPair = nil end
+	if fitFinale and not fitFinale(view) then fitFinale = nil end
+end
+
+function Vfx.pair(layer, W, recipe, view)
 	for _, v in ipairs(layer:GetChildren()) do
 		if v.Name == "PairBonus" then v:Destroy() end
 	end
-	local width = math.min(W - 28, 534)
+	local width = math.min((if view then select(3, BoardFrame.bounds(view)) else W) - 28, 534)
 	local p = box(layer, (W - width) / 2, 78, width, 64, c.deep, 13)
+	if view then
+		local scale = Instance.new("UIScale")
+		scale.Parent = p
+		p.AnchorPoint = Vector2.new(0.5, 0)
+		fitPair = function(current)
+			if not p.Parent then return false end
+			local x, y, w, h = BoardFrame.bounds(current)
+			p.Position = UDim2.fromOffset(x + w / 2, y + math.min(9, h * 0.05))
+			scale.Scale = math.min((w - 12) / width, h / 72, 1)
+			return true
+		end
+		fitPair(view)
+	end
 	p.ZIndex, p.Name = 31, "PairBonus"
 	K.stroke(p, c.accent, 1.6, 0.08)
 	K.emblem(p, 9, 6, 52, recipe, c.accent)
@@ -1180,18 +1206,39 @@ function Vfx.scoreClock(ev)
 end
 
 -- A sandboxed finale leaves the headline of the running match alone.
-function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
+function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox, view)
 	if not layer or not layer.Parent or not recipe then return end
 	if not sandbox then
 		if headline then headline:Destroy() end
 		if cutIn and cutIn.Parent then cutIn:Destroy() end
 	end
 	local tint = themes[recipe.id] or c.gold
-	local host = box(layer, 0, 0, W, H, nil)
-	host.Name = "Collab " .. recipe.id
-	host.ZIndex = 33
-	if not sandbox then headline, liveClock = host, nil end
-	local cx, cy = W / 2, math.floor(H * (if W < 800 then 0.4 else 0.45))
+	view = view or { framed = true, w = W, h = H }
+	local x, y, fw, fh = BoardFrame.bounds(view)
+	local frame = box(layer, x, y, fw, fh, nil)
+	frame.Name, frame.ZIndex = "Collab " .. recipe.id, 33
+	frame.ClipsDescendants, frame.Active = true, false
+	-- Title, recipe seals and trails are authored in fixed units. Scale this
+	-- local canvas, never the player's rack or the entire screen.
+	local trails = ev.trail and #ev.trail > 0
+	local k = math.min(fw / 520, fh / (if trails then 390 else 310), 1.35)
+	W, H = fw / k, fh / k
+	local host = box(frame, 0, 0, W, H, nil)
+	host.Name, host.Active, host.ZIndex = "Canvas", false, 2
+	host.AnchorPoint, host.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+	local scale = Instance.new("UIScale")
+	scale.Scale, scale.Parent = k, host
+	if not sandbox then
+		headline, liveClock = frame, nil
+		fitFinale = function(current)
+			if not frame.Parent then return false end
+			local left, top, width, height = BoardFrame.bounds(current)
+			frame.Position, frame.Size = UDim2.fromOffset(left, top), UDim2.fromOffset(width, height)
+			scale.Scale = math.min(width / math.min(W, 840), height / H, 1.35)
+			return true
+		end
+	end
+	local cx, cy = W / 2, H * (if trails then 0.42 else 0.5)
 	local unlock, win = ev.kind == "collab_unlock", ev.kind == "prism_win"
 	local duration, impact = Vfx.timing(recipe.id, unlock, if win then "finish" else ev.mode)
 	local unique = not unlock and not reduced and Art.signatureReady() and Signature[recipe.id]
@@ -1211,10 +1258,9 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 	}
 	if not sandbox and not reduced and ev.kind == "combo" and recipe.id == "C038" then
 		o.clock = impact - Vfx.finaleBurst
-		liveClock = { seat = ev.seat, host = host, options = o }
+		liveClock = { seat = ev.seat, host = frame, options = o }
 	end
-	local lift = shade(host, W, H, tint, if reduced then 0.72 elseif win then 0.13 else 0.34)
-	if reduced then cy = math.min(190, H * 0.36) end
+	local lift = shade(frame, fw, fh, tint, if reduced then 0.40 elseif win then 0.13 else 0.25, true)
 	local focusY = cy
 	if unique then
 		local extra = if ev.trail and #ev.trail > 0 then 36 else 0
@@ -1316,10 +1362,10 @@ function Vfx.finale(layer, W, H, ev, recipe, who, reduced, C, sandbox)
 			lift(0.2)
 			task.wait(0.23 / Vfx.pace)
 		end
-		host:Destroy()
-		if headline == host then headline, liveClock = nil, nil end
+		frame:Destroy()
+		if headline == frame then headline, liveClock, fitFinale = nil, nil, nil end
 	end)
-	return host, stage, cy - (if W < 800 then 89 else 86), focusY
+	return frame, stage, cy - (if W < 800 then 89 else 86), focusY
 end
 
 -- No glow, camera motion or particles over the next draft.

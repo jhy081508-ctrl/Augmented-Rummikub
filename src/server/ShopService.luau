@@ -21,7 +21,7 @@ end
 local function pickUnownedFromList(m, p, list, excludeSet)
 	local pool = {}
 	for _, id in ipairs(list) do
-		if not ((id=="A159" or id=="A167") and (m.phase~="draft1" or #p.build>0)) and not p.owned[id] and not (excludeSet and excludeSet[id]) then
+		if not (#m.players==2 and id=="A091") and not ((id=="A159" or id=="A167") and (m.phase~="draft1" or #p.build>0)) and not p.owned[id] and not (excludeSet and excludeSet[id]) then
 			table.insert(pool, id)
 		end
 	end
@@ -52,6 +52,7 @@ end
 function ShopService.grantAugment(m, p, augId, replaceId)
 	local C = m.C
 	local def = C.byId[augId]
+	if augId=="A091" and #m.players==2 then return false,"2인전 제외 증강입니다." end
 	if not def then
 		return false, "알 수 없는 증강체예요."
 	end
@@ -78,7 +79,7 @@ function ShopService.grantAugment(m, p, augId, replaceId)
 		p.growth, p.gold, p.gates, p.training = augId, 0, {}, 0
 	end
 	-- A free pick or mystery pack can also grant a card on the shelf.
-	if m.phase == "shop" then
+	if m.phase == "shop" or m.phase=="turn" then
 		for slot, offer in ipairs(p.offer) do
 			if offer and offer.id == augId then p.offer[slot] = false end
 		end
@@ -107,6 +108,19 @@ function ShopService.grantAugment(m, p, augId, replaceId)
 	end
 
 	MatchState.recomputeCombos(m, p)
+	if (augId=="A180" or augId=="A181") and not p.matchCounts["bonus"..augId] then
+		p.matchCounts["bonus"..augId]=1
+		local tier=def.tier+1
+		local bonus=pickUnownedTier(m,p,tier,{A180=true,A181=true,A159=true,A167=true},false)
+		if bonus then
+			MatchState.addEvent(m,"effect",{seat=p.seat,source=augId,text=def.name.." · "..C.byId[bonus].name.." 획득"})
+			if #p.build<C.limit then ShopService.grantAugment(m,p,bonus)
+			else table.insert(p.pendingFreeOffers,{id=bonus,tier=tier,source=augId}) end
+		end
+	end
+	if augId=="A183" or augId=="A184" then
+		p.missions[augId]=p.missions[augId] or {step=0,after=m.turnId,status="대기"}
+	end
 	return true
 end
 
@@ -114,7 +128,7 @@ end
 -- whose component was acquired most recently gets a second ticket.
 local function collabCandidate(m, p, used, minTier, maxTier)
 	local best, fewest, newest = {}, math.huge, 0
-	for _, combo in ipairs(m.C.combos) do
+	for _, combo in ipairs(m.C.anime) do
 		local missing = {}
 		for _, id in ipairs(combo.requiredIds) do
 			if not p.owned[id] then
@@ -149,7 +163,7 @@ end
 -- counting ordinary two-card links as character offers.
 local function characterStarters(C, tier)
 	local ids = {}
-	for _, recipe in ipairs(C.combos) do
+	for _, recipe in ipairs(C.anime) do
 		local id = recipe.requiredIds[1]
 		if recipe.character and C.byId[id].tier == tier then
 			table.insert(ids, id)
@@ -286,21 +300,22 @@ function ShopService.quotePrice(m, p, augDef)
 	local flags = {}
 	if p.shopBoughtCount == 0 then
 		if MatchState.hasAugment(p, "A022") then
-			discount += 2
+			discount = math.max(discount,2)
 			flags.first = true
 		end
 		if MatchState.hasAugment(p, "A030") then
-			discount += 4
+			discount = math.max(discount,4)
 			flags.first = true
 		end
 	end
 	if MatchState.hasCollab(p, "C039") then
-		discount += 4
+		discount = math.max(discount,4)
 	end
 	if augDef.tier == 3 and MatchState.hasAugment(p, "A027") and not p.usedBlackMarketDiscount then
-		discount += 2
+		discount = math.max(discount,2)
 		flags.blackMarket = true
 	end
+	if p.shopBoughtCount==0 then discount=math.max(discount,({0,1,2,3,5})[p.levels[3]] or 0) end
 	local final = if discount > 0 then math.max(1, base - discount) else base
 	return final, if flags.blackMarket then "bm" elseif flags.first then "first" else nil
 end
@@ -317,7 +332,7 @@ function ShopService.orders(m, p)
 	for slot, offer in ipairs(p.offer) do
 		if offer then stocked[offer.id] = slot end
 	end
-	for _, recipe in ipairs(m.C.combos) do
+	for _, recipe in ipairs(m.C.anime) do
 		local missing = {}
 		for _, id in ipairs(recipe.requiredIds) do
 			if not p.owned[id] then table.insert(missing, id) end
@@ -403,7 +418,32 @@ local function rollShopSlots(m, p, preserveLocked)
 		else slots[slot]=false end
 		candidate=nil
 	end
+	if m.phase=="shop" and (m.shopNumber or 0)>=4 and not p.matchCounts.forced then
+		local missing
+		for _,recipe in ipairs(C.anime) do
+			if #recipe.requiredIds~=3 then continue end
+			local need={}
+			for _,id in ipairs(recipe.requiredIds) do if not p.owned[id] then table.insert(need,id) end end
+			if #need==1 then
+				if p.focus==recipe.id then missing=need[1] break end
+				missing=missing or need[1]
+			end
+		end
+		if p.waiting~=missing then p.waiting=missing p.missCount=0 p.seenAt=nil end
+		if missing then
+			if not preserveLocked and (p.missCount or 0)>=2 then
+				if not used[missing] then
+					slots[1]={id=missing,tier=C.byId[missing].tier,collabHint=true}
+					used[missing]=true
+					p.matchCounts.forced=1
+				end
+			end
+			if used[missing] then p.missCount=0 p.seenAt=m.shopNumber
+			elseif not preserveLocked then p.missCount=(p.missCount or 0)+1 end
+		end
+	end
 	p.offer = slots
+	p.shelf=slots
 end
 
 local function enqueueFreeAugment(m, p, tier, source)
@@ -421,6 +461,7 @@ end
 
 function ShopService.startShop(m, now)
 	local C = m.C
+	m.shopNumber=(m.shopNumber or 0)+1
 	m.phase = "shop"
 	m.deadline = now + C.shopSeconds
 	m.revision += 1
@@ -434,10 +475,14 @@ function ShopService.startShop(m, now)
 		p.shopItemsBought = {}
 		p.usedBeggarFree = false
 		p.usedBlackMarketDiscount = false
-		p.freeRerolls = 1
+		p.freeRerolls = (if p.levels[3]==5 then 2 else 1)
 			+ (if MatchState.hasAugment(p, "A025") then 1 else 0)
 			+ (if MatchState.hasAugment(p, "A106") then 1 else 0)
-		p.pendingFreeOffers = {}
+		local retained={}
+		for _,bonus in ipairs(p.pendingFreeOffers) do
+			if (bonus.source=="A180" or bonus.source=="A181") and not p.owned[bonus.id] then table.insert(retained,bonus) end
+		end
+		p.pendingFreeOffers=retained
 		while p.pendingFreePrism > 0 do
 			p.pendingFreePrism -= 1
 			enqueueFreeAugment(m, p, 3, "free_prism")
@@ -612,7 +657,7 @@ function ShopService.buyItem(m, p, itemId, replaceId)
 		end
 		local tier = rollTier(m, { 20, 45, 27, 8 })
 		local exclude={}
-		for _,r in ipairs(m.C.combos) do for _,id in ipairs(r.requiredIds) do exclude[id]=true end end
+		for _,r in ipairs(m.C.anime) do for _,id in ipairs(r.requiredIds) do exclude[id]=true end end
 		local picked = pickUnownedTier(m, p, tier, exclude, true)
 		if not picked then
 			return "획득할 수 있는 새 증강체가 없어요."

@@ -51,13 +51,15 @@ function compactPlace(source, output) {
     assert(end <= data.length, "truncated Rojo block");
     last = header.toString("ascii", 0, 4);
     const stored = data.subarray(i + 16, end);
-    if (last === "PROP" && rawSize > 1024 * 1024 && (!len || stored.readUInt32LE() !== 0xfd2fb528)) {
+    if (last === "PROP" && rawSize > 32 * 1024 && (!len || stored.readUInt32LE() !== 0xfd2fb528)) {
       const raw = len ? lz4(stored, rawSize) : stored;
-      const packed = z.zstdCompressSync(raw, { params: { [z.constants.ZSTD_c_compressionLevel]: 3 } });
+      const level = rawSize > 8 * 1024 * 1024 ? 3 : 17;
+      const packed = z.zstdCompressSync(raw, { params: { [z.constants.ZSTD_c_compressionLevel]: level } });
       assert(z.zstdDecompressSync(packed).equals(raw), "property mismatch");
       const copy = Buffer.from(header);
       copy.writeUInt32LE(packed.length, 4);
-      chunks.push(copy, packed);
+      if (packed.length < stored.length) chunks.push(copy, packed);
+      else chunks.push(data.subarray(i, end));
     } else {
       chunks.push(data.subarray(i, end));
     }

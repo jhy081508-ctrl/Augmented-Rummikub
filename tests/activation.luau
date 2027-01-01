@@ -71,7 +71,52 @@ local function find(case, viewer, source, kind)
 	error("Missing " .. source .. " " .. kind .. " event")
 end
 
+-- The motion player needs a plain table and a three-target server packet.
+-- Its playback contract is independent of the season's win conditions.
+local function renderCases(mode)
+	local data = {}
+	local m = fresh()
+	data.plain = results(m, function() submit(m, 1, true) end)
+	if mode == "motion" then
+		m = fresh({}, {}, 4)
+		data.C052 = results(m, function()
+			for seat = 2, 4 do
+				assert(Attack.resolve(m, 1, seat, 6, { sourceId = "C052", unbound = true }) == 6)
+			end
+		end)
+		return data
+	end
+	-- Test the actual unlock packet for each 6.0 recipe. The two growth
+	-- recipes activate on awakening and the time family needs five items.
+	for _, recipe in ipairs(C.combos) do
+		if recipe.stageIndex and recipe.id ~= "C038" then continue end
+		local id = recipe.id
+		local list = table.clone(recipe.requiredIds)
+		if recipe.stageIndex then
+			table.sort(list, function(a,b)
+				local x,y = C.byId[a].tier,C.byId[b].tier
+				return x > y or (x == y and a < b)
+			end)
+			while #list > 5 do table.remove(list) end
+		end
+		local last = if #list > 1 then table.remove(list) else nil
+		local game, actor = fresh(list, {}, 4)
+		data[id] = results(game, function()
+			if last then
+				assert(Engine.ShopService.grantAugment(game, actor, last))
+			else
+				actor.awakened = id
+				if id == "C053" then actor.opened = 8 end
+				State.recomputeCombos(game, actor)
+			end
+		end)
+		assert(find(data[id], 0, id, "collab_unlock"))
+	end
+	return data
+end
+
 local function cases(includeSingles)
+	if includeSingles == "motion" or includeSingles == "unlock" then return renderCases(includeSingles) end
 	local data = {}
 	do
 		local m, p, q = fresh({ "A161" })
@@ -147,6 +192,9 @@ local function cases(includeSingles)
 		assert(reveal.fx == "verdict" and reveal.number == 5 and not p.noteNumber)
 		assert(find(data.verdict, 0, "A166", "attack").amount == 4)
 	end
+	if includeSingles == "routing" then
+		for id, capture in pairs(renderCases("unlock")) do data[id] = capture end
+	else
 	do
 		local m = fresh({ "A161", "A162", "A163" }, {}, 4)
 		data.reverseAll = results(m, function() command(m, 1, { op = "use", id = "A161", target = 2 }) end)
@@ -238,6 +286,7 @@ local function cases(includeSingles)
 		data.C059 = results(m, function() command(m,1,{op="play",board=board}) end)
 		assert(find(data.C059,0,"C059","prism_win"))
 	end
+	end
 	if includeSingles then
 		-- Capture the remaining linked IDs through the actual rule engine.
 		for _, id in ipairs({"A053","A054","A060","A159","A164","A165","A167","A168","A169","A170","A171","A172"}) do
@@ -274,7 +323,18 @@ local function cases(includeSingles)
 			for _,ev in ipairs(data[id].after[0].events) do
 				if ev.source==id then produced=true end
 			end
-			if id=="A167" then assert(not produced,"training must be quiet") else assert(produced,id.." missing from public feed") end
+			if id=="A167" then
+				assert(not produced,"training must be quiet")
+			elseif id=="A159" and includeSingles=="routing" then
+				-- Season six awards the level bonus quietly. Keep testing the
+				-- client's ability to render the previous public replay format.
+				assert(not produced and p.hunterXp==6)
+				data[id]=results(m,function()
+					State.emitAugment(m,"convert",id,{seat=1,text="레벨 업! · 자유 변환 +1"})
+				end)
+			else
+				assert(produced,id.." missing from public feed")
+			end
 		end
 	end
 	return data

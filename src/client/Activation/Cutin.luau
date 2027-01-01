@@ -1,5 +1,6 @@
 -- One non-interactive, clipped composition per cast. Time is supplied by the
 -- existing controller heartbeat, never by a timer that can outlive this view.
+local BoardFrame = require(script.Parent:WaitForChild("BoardFrame"))
 local Profiles = require(script.Parent:WaitForChild("Profiles"))
 local Motifs = require(script.Parent:WaitForChild("Motifs"))
 local Cutin = {}
@@ -21,6 +22,7 @@ local function mask(obj, angle, ...)
 	end
 	grad.Transparency = NumberSequence.new(stops)
 	grad.Rotation, grad.Parent = angle, obj
+	return grad
 end
 
 local function layer(self, name, z, color)
@@ -116,14 +118,18 @@ function Cutin.new(parent, kit, art, profile, data, missing)
 	self.photo = portrait(self)
 	self.photo.ZIndex = 4
 	self.shade = layer(self, "Shade", 12, black)
-	mask(self.shade, 14, { 0, 0.03 }, { 0.30, 0.035 }, { 0.445, 0.09 }, { 0.576, 1 }, { 1, 1 })
+	self.shading = mask(self.shade, 14, { 0, 0.03 }, { 0.30, 0.035 }, { 0.445, 0.09 }, { 0.576, 1 }, { 1, 1 })
 	self.top, self.bottom = layer(self, "CutTop", 16, self.light), layer(self, "CutBase", 16, self.main)
 	self.stroke = layer(self, "Ruling", 15, self.main)
 	mask(self.stroke, 0, { 0, 0 }, { 0.49, 0.1 }, { 1, 1 })
 	self.diamond = layer(self, "Pip", 17, self.light)
 	self.diamond.Rotation = 45
 	self.title = label(self, "ActiveSkill", data.title, white, 16)
-	self.shadow = label(self, "PrintOffset", data.title, self.main, 15)
+	if profile.key == "sukuna" or profile.key == "light" or profile.key == "luffy" then
+		self.title.TextStrokeColor3 = black
+	else
+		self.shadow = label(self, "PrintOffset", data.title, self.main, 15)
+	end
 	self.actor = label(self, "Source", data.byline or profile.name, self.light, 16)
 	self.detail = label(self, "Outcome", data.detail or "", white, 16)
 	return self
@@ -189,64 +195,34 @@ function Cutin:destroy()
 	table.clear(self.echoes)
 end
 
--- Use the current public board rectangle when present. At results the board
--- has already gone away, so anchor to the safe area instead. Leave the rack,
--- turn controls and the Roblox corner outside the mask.
-local function openStrip(felt, scene, h)
-	if not scene or not felt then
-		return nil
-	end
-	local bottom = felt.y
-	for id in pairs(scene.view.pieces) do
-		local _, y, _, height = scene:piece(id)
-		if y and y >= felt.y and y < felt.y + felt.h then
-			bottom = math.max(bottom, y + height * 0.5)
-		end
-	end
-	local gap = felt.y + felt.h - bottom
-	if gap >= h + 8 then
-		return bottom + gap * 0.5
-	end
-end
-
-local function layout(self, view, scene)
-	local felt = view.felt
-	local W, H = view.w, view.h
-	local space = if felt then felt.h else H * 0.54
-	local avail = if felt then felt.w else W
-	local h = math.min(space * 0.69, H * 0.34, avail * 0.388, 268)
-	local w = math.min(avail * 0.986, h * 5.45)
-	if not felt then
-		h = math.min(h, H * 0.26)
-	end
-	local cx = if felt then felt.x + felt.w * 0.5 else W * 0.5
-	if self.board ~= felt or self.h ~= h or self.w ~= w then
-		self.board = felt
-		self.openY = openStrip(felt, scene, h)
-	end
-	local cy = self.openY or (if felt then felt.y + felt.h * 0.515 else H * 0.35)
-	self.x, self.y = cx - w * 0.5, cy - h * 0.5
+local function layout(self, view)
+	local x, y, w, h = BoardFrame.bounds(view)
+	self.x, self.y = x, y
 	if self.w == w and self.h == h then
 		return
 	end
 	self.w, self.h = w, h
+	self.tall = w < h * 1.32
+	self.shading.Rotation = if self.tall then -90 else 14
 	self.relative = math.clamp(w / h / 4.05, 0.63, 1)
 	for _, v in ipairs({ self.base, self.dye, self.shade }) do
 		frame(v, 0, 0, w, h)
 	end
 	frame(self.top, 0, 0, w, math.max(h * 0.009, 1))
 	frame(self.bottom, 0, h - math.max(h * 0.017, 1), w, math.max(h * 0.017, 1))
-	self.margin = w * 0.037
-	self.caption = w * (if w / h < 3.4 then 0.42 else 0.404)
+	self.margin = w * (if self.tall then 0.065 else 0.037)
+	self.caption = w * (if self.tall then 0.87 elseif w / h < 3.4 then 0.42 else 0.404)
+	local u = if self.tall then h * 0.43 else h
+	self.typeHeight = u
 	local function fit(obj, font)
 		local cap = obj:FindFirstChildOfClass("UITextSizeConstraint")
-		obj.TextSize = math.max(7, math.floor(font + 0.5))
+		obj.TextSize = math.max(7, math.floor(math.min(font, 72) + 0.5))
 		cap.MaxTextSize = obj.TextSize
 	end
-	fit(self.title, h * 0.243)
-	fit(self.shadow, h * 0.243)
-	fit(self.actor, h * 0.105)
-	fit(self.detail, h * 0.103)
+	fit(self.title, u * 0.243)
+	if self.shadow then fit(self.shadow, u * 0.243) end
+	fit(self.actor, u * 0.105)
+	fit(self.detail, u * 0.103)
 end
 
 local function placePortrait(s, t)
@@ -258,22 +234,24 @@ local function placePortrait(s, t)
 	local accent = if s.reduced then 0 else blast
 	if not s.slot then
 		local zoom = 1.23 + 0.15 * (1 - arrive) + 0.045 * accent
-		frame(v, (0.695 + drift) * w, h * 0.565, h * zoom * kx, h * zoom * ky)
+		local span = if s.tall then math.min(h * 0.61, w) else h
+		local cx, cy = if s.tall then 0.50 else 0.695, if s.tall then 0.30 else 0.565
+		frame(v, (cx + drift) * w, h * cy, span * zoom * kx, span * zoom * ky)
 		if not s.geometric then
 			v.ImageColor3, v.ImageTransparency = tint or s.light, 1 - arrive * s.alpha
 		end
-		s.cx, s.cy = 0.695 + drift, 0.42
+		s.cx, s.cy = cx + drift, if s.tall then 0.27 else 0.42
 		return
 	end
 	local sw, sh = s.sourceW, s.sourceH
 	local aim = s.slot.aim or { 0.5, 0.39 }
-	local pw, ph = w * 0.668 * kx, h * 1.11 * ky
+	local pw, ph = w * (if s.tall then 1.08 else 0.668) * kx, h * (if s.tall then 0.70 else 1.11) * ky
 	local zoom = (1.04 + 0.19 * (1 - arrive) + 0.038 * ramp(t, 0.49, 1.16) + 0.04 * accent)
 	local k = math.max(pw / sw, ph / sh) * zoom
 	local rw, rh = math.min(sw, math.ceil(pw / k)), math.min(sh, math.ceil(ph / k))
 	local left = math.clamp(math.floor(sw * aim[1] - 0.53 * rw), 0, sw - rw)
 	local top = math.clamp(math.floor(sh * aim[2] - 0.44 * rh), 0, sh - rh)
-	local x, y = w * (0.704 + drift), h * 0.494
+	local x, y = w * ((if s.tall then 0.5 else 0.704) + drift), h * (if s.tall then 0.31 else 0.494)
 	frame(v, x, y, pw, ph)
 	v.ImageRectOffset, v.ImageRectSize = point(s.ox + left, s.oy + top), point(rw, rh)
 	v.ImageTransparency = 1 - arrive * s.alpha
@@ -293,7 +271,8 @@ local function placePortrait(s, t)
 end
 
 local function caption(s, t)
-	local w, h = s.w, s.h
+	local w, h = s.w, s.typeHeight
+	local base = if s.tall then s.h * 0.556 else 0
 	local fade = out(t, 0.31, 0.55) * s.alpha
 	local show = out(t, 0.43, 0.62 - 0.07 * s.hush)
 	local detail = ramp(t, 0.56, 0.76) * s.alpha * (1 - s.hush)
@@ -301,13 +280,18 @@ local function caption(s, t)
 	local width = s.caption
 	local high, low = white, s.light
 	local d = math.max(3, h * 0.043)
-	frame(s.diamond, tx + h * 0.011, 0.215 * h, d, d)
-	frame(s.actor, tx + h * 0.11, 0.147 * h, width - h * 0.11, h * 0.18)
-	frame(s.title, tx, 0.316 * h, width, h * 0.329)
-	frame(s.shadow, tx + h * 0.011, 0.326 * h, width, h * 0.329)
-	frame(s.stroke, tx, 0.683 * h, width * show, math.max(1, h * 0.009))
-	frame(s.detail, tx, 0.715 * h, width, h * 0.162)
-	s.title.TextTransparency, s.shadow.TextTransparency = 1 - show * s.alpha, 1 - 0.54 * show * s.alpha
+	frame(s.diamond, tx + h * 0.011, base + 0.215 * h, d, d)
+	frame(s.actor, tx + h * 0.11, base + 0.147 * h, width - h * 0.11, h * 0.18)
+	frame(s.title, tx, base + 0.316 * h, width, h * 0.329)
+	frame(s.stroke, tx, base + 0.683 * h, width * show, math.max(1, h * 0.009))
+	frame(s.detail, tx, base + 0.715 * h, width, h * 0.162)
+	s.title.TextTransparency = 1 - show * s.alpha
+	if s.shadow then
+		frame(s.shadow, tx + h * 0.011, base + 0.326 * h, width, h * 0.329)
+		s.shadow.TextTransparency = 1 - 0.54 * show * s.alpha
+	else
+		s.title.TextStrokeTransparency = 1 - 0.4 * show * s.alpha
+	end
 	s.detail.TextTransparency, s.actor.TextTransparency = 1 - detail, 1 - fade
 	s.diamond.BackgroundTransparency, s.stroke.BackgroundTransparency = 1 - fade, 1 - 0.80 * fade
 	s.shade.BackgroundColor3 = black
@@ -320,7 +304,7 @@ function Cutin:draw(view, seconds, low, reduced, scene)
 		return false
 	end
 	refreshPortrait(self)
-	layout(self, view, scene)
+	layout(self, view)
 	local w, h = self.w, self.h
 	if self.low ~= (low or reduced) then
 		for _, sprite in pairs(self.plates) do
